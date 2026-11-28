@@ -148,6 +148,10 @@ const TUNE = {
   gearG: 3.2,
   braceSoft: 0.12,
   parkGearStiff: 0.08,
+  driveCgFwd: 0.14,    // 지상 출발 때 무게중심을 뒷바퀴보다 앞으로 옮기는 정도(바퀴 사이 거리 비율)
+  holdK: 30, holdC: 10, // ↑를 안 누를 때 땅에서 기수를 눌러 주는 세기(조종사가 조종간을 살짝 미는 것)
+  driveTrimMax: 4,     // 그때 꼬리날개 각도 최대(°). 크면 꼬리날개가 실속해서 오히려 기수가 들림
+  driveTrimMul: 2.0,    // 지상 출발 때 꼬리날개를 맞추는 속도(보통 속도 × 이 값). 크면 더 빨라야 저절로 뜸
   driveGearStiff: 0.1,  // 지상 출발 때 내 비행기 바퀴 다리 부드러움 배수  // 세워 둔 기체의 바퀴 다리 부드러움 배수 (작으면 단단)      // 바퀴 다리 버팀대 부드러움 (작으면 다리가 앞뒤로 덜 흔들림)           // 바퀴 다리가 휘지 않고 버티는 무게 배수 (세게 내리면 휨)       // 바퀴 다리가 무게에 눌리는 길이(m)
   contactW: 70,
   wheelContactW: 420,   // 바퀴는 땅에 덜 파묻힘 (작으면 바퀴가 땅에 푹 꺼짐)         // 땅에 닿을 때 부드러움 (작을수록 푹신)
@@ -525,9 +529,10 @@ function makeSim(cfg){
   B.fus.forEach(i=>{s.m[i]*=1+beta*(s.x[i]-xc);});
   // 세워 둔 기체: 진짜처럼 무게중심이 뒷바퀴보다 조금 앞에 오게 (꼬리로 주저앉지 않게)
   if(cfg.park&&!P.heli){const mw=B.wheels.find(w=>w.main),nw=B.wheels.find(w=>!w.main);
-    if(mw&&nw){const xm=s.x[mw.n[0]],xn=s.x[nw.n[0]];const tgt=xm+0.14*(xn-xm);let M2=0,Mx2=0;for(let i=0;i<n;i++){M2+=s.m[i];Mx2+=s.m[i]*s.x[i];}
+    if(mw&&nw){const xm=s.x[mw.n[0]],xn=s.x[nw.n[0]];const tgt=xm+(cfg.drive?TUNE.driveCgFwd:0.14)*(xn-xm);let M2=0,Mx2=0;for(let i=0;i<n;i++){M2+=s.m[i];Mx2+=s.m[i]*s.x[i];}
+      if((Mx2/M2-tgt)*Math.sign(xn-xm)<0){
       let fm2=0,fx2=0;B.fus.forEach(i=>{fm2+=s.m[i];fx2+=s.m[i]*s.x[i];});const xc2=fx2/fm2;let sd2=0;B.fus.forEach(i=>{sd2+=s.m[i]*(s.x[i]-xc2)*s.x[i];});
-      const b2=clamp((tgt*M2-Mx2)/sd2,-0.9/Math.max(1e-6,dmax),0.9/Math.max(1e-6,-dmin));B.fus.forEach(i=>{s.m[i]*=Math.max(0.1,1+b2*(s.x[i]-xc2));});}}
+      const b2=clamp((tgt*M2-Mx2)/sd2,-0.9/Math.max(1e-6,dmax),0.9/Math.max(1e-6,-dmin));B.fus.forEach(i=>{s.m[i]*=Math.max(0.1,1+b2*(s.x[i]-xc2));});}}}
   // 화물 포함 무게중심
   let Mt=0,cx=0,cy=0;for(let i=0;i<n;i++){Mt+=s.m[i];cx+=s.m[i]*s.x[i];cy+=s.m[i]*s.y[i];}cx/=Mt;cy/=Mt;
   s.M=Mt;s.cg0={x:cx,y:cy};
@@ -567,7 +572,11 @@ function makeSim(cfg){
 function applyFlight(s){
   const P=s.P,B=s.B,tb=s.tb,wingSurf=s.wingS,hsSurf=s.hsS;const n=s.n;const C=s.cfg;
   if(C.park){// 땅에 세워 둠: 수평, 바퀴가 땅에 닿게, 멈춰 있음
-    s.hsBase=0;hsSurf.inc=0;s.trimInfo={alw:0,thb:0,it:0,xnp:tb.xnp,target:tb.target,cx:tb.cx,beta:tb.beta};
+    s.hsBase=0;
+    // 내가 모는 비행기: 꼬리날개를 '아주 빠를 때 수평으로 나는' 각도에 맞춤 → 활주로를 달려도 저절로 뜨지 않고, ↑를 눌러야 뜸
+    if(C.drive&&wingSurf){const Vt=P.spd[2]/3.6*TUNE.driveTrimMul,Wt=tb.Mt*9.81,Sw=wingSurf.area,a=tb.cx-tb.xw,bb=tb.cx-tb.xt;const q=0.5*TUNE.rho*Vt*Vt;
+      const Lw=Wt*bb/(bb-a),Lt=Wt-Lw;let alw=(Lw/(q*Sw)-wingSurf.cl0)/wingSurf.cla;const thb=alw-tb.phiW-wingSurf.inc;const alt=clamp(Lt/(q*hsSurf.area)/hsSurf.cla,-0.25,0.25);s.hsBase=clamp(alt-thb-tb.phiT,-6*DEG,TUNE.driveTrimMax*DEG);}
+    hsSurf.inc=s.hsBase-(C.elev||0)*DEG;s.trimInfo={alw:0,thb:0,it:hsSurf.inc/DEG,xnp:tb.xnp,target:tb.target,cx:tb.cx,beta:tb.beta};
     const X0=C.x0||0,sg=s.mir;let Y0=-1e9;
     // 앞바퀴·뒷바퀴가 둘 다 땅에 닿게 기울기 맞춤
     let th=0;const mw=B.wheels.find(w=>w.main),nw=B.wheels.find(w=>!w.main);
@@ -577,7 +586,7 @@ function applyFlight(s){
     for(let i=0;i<LX.length;i++){const gx=X0+LX[i]*sg;const need=baseY(gx)+s.rad[i]-LY[i];if(need>Y0)Y0=need;}
     Y0+=0.02;
     for(let i=0;i<LX.length;i++){s.x[i]=s.ox[i]=X0+LX[i]*sg;s.y[i]=s.oy[i]=Y0+LY[i];s.vx[i]=0;s.vy[i]=0;}
-    placePersons(s,0,0);s.V0=0;s.th0=0;s.trail.length=0;return;}
+    placePersons(s,0,0);s.V0=0;s.th0=0;s.trail.length=0;{const A=B.G[0][B.FR],Z=B.G[B.NS][B.FR];s.pitch0=Math.atan2(s.y[A]-s.y[Z],(s.x[A]-s.x[Z])*s.mir);}return;}
   const V=C.spd/3.6;const gam0=C.gam*DEG,Wt=tb.Mt*9.81,Sw=wingSurf?wingSurf.area:1;
   const a=tb.cx-tb.xw,bb=tb.cx-tb.xt;let alw,Lw,Lt,q;
   if(!wingSurf){alw=(C.att!=null?C.att:-4)*DEG;q=1;Lw=0;Lt=0;}
@@ -697,6 +706,11 @@ function computeForces(s){
     for(let k=0;k<sf.nodes.length;k++){const nd=sf.nodes[k];ax[nd]+=Fx*sf.wts[k]/s.m[nd];ay[nd]+=Fy*sf.wts[k]/s.m[nd];}
   }
   const pw=s.cfg.pow/100;
+  if(s.cfg.drive&&s.onGround&&s.wingS&&(s.cfg.elev||0)<=0.5&&s.pitch0!=null){const B=s.B;const A=B.G[0][B.FR],Z=B.G[B.NS][B.FR];
+    if(s.comp[A]===s.comp[Z]&&s.comp[A]===s.mainComp){const dx=s.x[A]-s.x[Z],dy=s.y[A]-s.y[Z];const d=Math.sqrt(dx*dx+dy*dy)||1;const th=Math.atan2(dy,dx*s.mir);const err=s.pitch0-1.0*DEG-th;
+      const om=((s.vy[A]-s.vy[Z])*dx-(s.vx[A]-s.vx[Z])*dy)/(d*d)*s.mir;
+      if(err<0||om>0){const I=s.tb.Mt*(d/3.5)**2;const tau=I*(Math.min(0,err)*TUNE.holdK-om*TUNE.holdC);if(tau<0){const f=tau/d;const nx=-dy/d,ny=dx/d;
+        ax[A]+=f*nx*s.mir/s.m[A];ay[A]+=f*ny*s.mir/s.m[A];ax[Z]-=f*nx*s.mir/s.m[Z];ay[Z]-=f*ny*s.mir/s.m[Z];}}}}
   if(s.rotor)rotorForce(s,pw);
   if(pw>0)for(const e of s.engines){
     if(!e.alive)continue;const nn=e.n;
@@ -1889,7 +1903,7 @@ function frameStats(s,dt){
   s.lastV=[c.vx,c.vy];s.lastMain=s.mainComp;
   if(!s.trail.length||hyp(c.x-s.trail[s.trail.length-1][0],c.y-s.trail[s.trail.length-1][1])>s.P.len*0.08){s.trail.push([c.x,c.y]);if(s.trail.length>4000)s.trail.shift();}
   // 처음 닿음
-  if(s.cfg.drive){let any=false;for(let i=0;i<s.n;i++){if(s.kind[i]<7&&(s.hit[i]>0||s.contact[i]>0)){any=true;break;}}s.airT=any?0:(s.airT||0)+dt;if(s.airT>1)s.wasAir=true;}
+  if(s.cfg.drive){let any=false;for(let i=0;i<s.n;i++){if(s.kind[i]<7&&(s.hit[i]>0||s.contact[i]>0)){any=true;break;}}s.airT=any?0:(s.airT||0)+dt;if(s.airT>1)s.wasAir=true;s.onGround=s.wheels.some(w=>s.contact[w.n[0]]>0||s.hit[w.n[0]]>0||s.y[w.n[0]]-w.r<baseY(s.x[w.n[0]])+0.15);}
   if(s.impactT<0){let touched=false,byWheel=true;for(let i=0;i<s.n;i++){if(s.kind[i]>=7)continue;if(s.hit[i]>0||s.contact[i]>0||(TER.water&&s.y[i]<0&&s.x[i]<TER.waterEnd)){touched=true;if(s.kind[i]!==5)byWheel=false;}}
     if(touched&&s.cfg.drive&&!s.wasAir){let hard=false;for(let i=0;i<s.n;i++){if(s.kind[i]>=7||s.kind[i]===5||s.kind[i]===4)continue;if(s.hit[i]>2.5||s.contact[i]>4){hard=true;break;}}if(!hard)touched=false;}
     if(touched){s.impactT=s.t;s.impact={v:hyp(c.vx,c.vy),vs:-c.vy,ang:Math.atan2(c.vy,c.vx)/DEG,x:c.x,byWheel};if(set.slow)STATE.slowT=TUNE.slowmoTime;}}
