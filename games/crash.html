@@ -1859,7 +1859,7 @@ function updateHud(){
   let hurt=0,loose=0,dead=0,np=0,outN=0,fireD=0,savedN=0;for(const s of SIMS){const q=s.persons;np+=q.n;for(let k=0;k<q.n;k++){if(q.saved[k])savedN++;if(q.hurt[k])hurt++;if(q.dead[k])dead++;if(q.loose[k])loose++;if(q.ev[k]>=2)outN++;if(q.fireDead[k])fireD++;}}const pp={n:np};
   const slowV=V<25;const stall=!slowV&&!sf.dead&&Math.abs(sf.lastA||0)>sf.stall;
   hudEl.innerHTML='<div class="t">'+S.P.name+'</div><div class="g">'+
-   '<span>속도</span><b>'+fmt(V*3.6)+' km/h</b>'+
+   ((set.mode==='ground'||set.mode==='land')?'<span>엔진 출력</span><b>'+Math.round(set.pow)+' %'+(STATE.brake?' · 브레이크':'')+'</b>':'')+'<span>속도</span><b>'+fmt(V*3.6)+' km/h</b>'+
    '<span>땅까지 높이</span><b>'+fmt(Math.max(0,alt-S.P.len*0.04))+' m</b>'+
    '<span>내려가는 속도</span><b>'+fmt(-c.vy,1)+' m/s</b>'+
    '<span>기수 각도</span><b>'+(isNaN(pitch)?'-':fmt(pitch,1)+'°')+'</b>'+
@@ -1955,7 +1955,7 @@ function restart(run){
   set.extra.forEach(e=>SIMS.push(makeSim(exCfg(e))));
   STATE.slowT=0;STATE.paused=false;cam.free=false;resEl.style.display='none';
   document.getElementById('bPause').textContent='일시정지';
-  Shake.tr=0;STATE.ready=!run;updateHud();syncUI();
+  Shake.tr=0;STATE.ready=!run;if(run)groundThrottle();updateHud();syncUI();
 }
 
 /* ===================== 메인 루프 ===================== */
@@ -2035,7 +2035,7 @@ function syncUI(){
   const P=PLANES[set.plane];
   document.querySelectorAll('#planeList button').forEach(b=>b.classList.toggle('on',b.dataset.k===set.plane));
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===set.mode));
-  $('modeInfo').textContent=set.mode==='land'?'활주로에 부드럽게 내립니다. ↑↓ 기수, W/S 엔진 출력, B 브레이크. 초록 점선을 따라가면 됩니다.':set.mode==='ground'?'땅에 세워 둔 내 비행기를 몹니다. W/S 엔진 출력, B 브레이크, ↑↓ 기수. 빠르게 달리다 ↑를 누르면 뜹니다. 비행기 가운데 동그라미를 끌면 출발 위치가 바뀝니다.':'';
+  $('modeInfo').textContent=set.mode==='land'?'활주로에 부드럽게 내립니다. ↑↓ 기수, W/S 엔진 출력, B 브레이크. 초록 점선을 따라가면 됩니다.':set.mode==='ground'?'땅에 세워 둔 내 비행기를 몹니다. 실행하면 엔진이 이륙 출력(100%)으로 올라가 달립니다. W/S 엔진 출력, B 브레이크, ↑↓ 기수. 빠르게 달리다 ↑를 누르면 뜹니다. 비행기 가운데 동그라미를 끌면 출발 위치가 바뀝니다.':'';
   $('landPad').style.display=(set.mode==='land'||set.mode==='ground')?'flex':'none';
   document.querySelectorAll('#sceneSeg button').forEach(b=>b.classList.toggle('on',b.dataset.k===set.scene));
   document.querySelectorAll('#toolSeg button').forEach(b=>b.classList.toggle('on',STATE.tool===b.dataset.t));
@@ -2109,7 +2109,8 @@ window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.ty
   if((set.mode==='land'||set.mode==='ground')&&['ArrowUp','ArrowDown','KeyW','KeyS','KeyB'].includes(e.code)){e.preventDefault();KEYS.add(e.code);if(e.code==='KeyB')STATE.brake=true;if(STATE.ready&&e.code!=='KeyB')go();return;}
   if(e.code==='Space'){e.preventDefault();SND.init();if(STATE.ready)go();else if(S&&S.done)restart(true);else togglePause();}
   else if(e.code==='KeyR'){SND.init();restart(true);}});
-function go(){if(STATE.ready&&S){STATE.ready=false;syncUI();}else restart(true);}
+function groundThrottle(){if(set.mode==='ground'&&set.pow<5&&S){set.pow=100;S.cfg.pow=100;const v=$('vPow');if(v)v.textContent='100 %';}}
+function go(){if(STATE.ready&&S){STATE.ready=false;groundThrottle();syncUI();}else restart(true);}
 
 /* ===================== 시작 ===================== */
 load();buildUI();syncUI();syncBar();restart();
