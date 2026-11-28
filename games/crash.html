@@ -67,7 +67,7 @@ button.mini{padding:0 6px;font-size:10.5px;margin-left:4px;vertical-align:1px}
 <div id="panel">
   <div class="hd"><h1>비행기 추락 실험실</h1><button id="hidePanel">접기</button></div>
   <div class="ver">옆에서 보는 2D 물리 · 쇠가 휘고 끊어짐</div>
-  <div class="seg" id="modeSeg" style="margin-bottom:2px"><button data-m="crash">추락 실험</button><button data-m="land">착륙 연습</button></div>
+  <div class="seg" id="modeSeg" style="margin-bottom:2px"><button data-m="crash">추락 실험</button><button data-m="land">착륙 연습</button><button data-m="ground">지상 출발</button></div>
   <div class="info" id="modeInfo"></div>
   <div class="sec">기종</div>
   <div class="plist" id="planeList"></div>
@@ -147,7 +147,8 @@ const TUNE = {
   gearSink: 0.22,
   gearG: 3.2,
   braceSoft: 0.12,
-  parkGearStiff: 0.08,  // 세워 둔 기체의 바퀴 다리 부드러움 배수 (작으면 단단)      // 바퀴 다리 버팀대 부드러움 (작으면 다리가 앞뒤로 덜 흔들림)           // 바퀴 다리가 휘지 않고 버티는 무게 배수 (세게 내리면 휨)       // 바퀴 다리가 무게에 눌리는 길이(m)
+  parkGearStiff: 0.08,
+  driveGearStiff: 0.1,  // 지상 출발 때 내 비행기 바퀴 다리 부드러움 배수  // 세워 둔 기체의 바퀴 다리 부드러움 배수 (작으면 단단)      // 바퀴 다리 버팀대 부드러움 (작으면 다리가 앞뒤로 덜 흔들림)           // 바퀴 다리가 휘지 않고 버티는 무게 배수 (세게 내리면 휨)       // 바퀴 다리가 무게에 눌리는 길이(m)
   contactW: 70,
   wheelContactW: 420,   // 바퀴는 땅에 덜 파묻힘 (작으면 바퀴가 땅에 푹 꺼짐)         // 땅에 닿을 때 부드러움 (작을수록 푹신)
   maxPen: 0.3,          // 땅 속으로 이만큼 넘게는 안 들어감(m)
@@ -297,7 +298,7 @@ const TER={x0:-3000,dx:0.5,n:0,h:null,h0:null,scar:null,kind:null,water:false,sc
 function buildTerrain(scene,xEst,wallArg){
   const r0=mulberry32(12345+scene.length*77);
   const n=Math.ceil((32000-TER.x0)/TER.dx);
-  TER.n=n;TER.h=new Float32Array(n);TER.scar=new Float32Array(n);TER.kind=new Uint8Array(n);TER.scene=scene;TER.water=scene==='sea'||scene==='seawall';TER.waterEnd=Infinity;TER.xEst=xEst;TER.rwA=set.mode==='land'?xEst-350:xEst-1400;TER.rwB=xEst+3200;
+  TER.n=n;TER.h=new Float32Array(n);TER.scar=new Float32Array(n);TER.kind=new Uint8Array(n);TER.scene=scene;TER.water=scene==='sea'||scene==='seawall';TER.waterEnd=Infinity;TER.xEst=xEst;TER.rwA=set.mode==='land'?xEst-350:set.mode==='ground'?xEst-60:xEst-1400;TER.rwB=xEst+3200;
   const wallX=wallArg!=null?wallArg:xEst-110;if(scene==='seawall'){TER.waterEnd=wallX+1.2;TER.rwA=wallX+160;TER.rwB=wallX+3400;TER.wallX=wallX;}
   const ph=[r0()*6,r0()*6,r0()*6];
   const xm=Math.max(60,xEst*0.72);
@@ -474,13 +475,13 @@ function buildPlaneLocal(P,gearDown){
 }
 
 /* ===================== 시뮬레이션 상태 ===================== */
-const set={plane:'b738',scene:'runway',alt:60,spd:270,gam:-4,pow:0,elev:0,fill:100,gear:false,fire:true,slow:true,att:null,mode:'crash',obs:[],placed:[],extra:[],exType:'a320'};
+const set={plane:'b738',scene:'runway',alt:60,spd:270,gam:-4,pow:0,elev:0,fill:100,gear:false,fire:true,slow:true,att:null,mode:'crash',gx:60,obs:[],placed:[],extra:[],exType:'a320'};
 let S=null;
 const STATE={tool:null,brake:false,ready:true,seed:1,mode:'run',paused:false,ts:1,slowT:0,view:'inside',stress:false,trail:true,follow:true,wide:false,sound:true,t:0};
 
 function exCfg(e){const P=PLANES[e.type];if(e.ground)return{plane:e.type,gear:true,fill:set.fill,spd:0,gam:0,alt:0,att:0,elev:0,pow:0,x0:e.x,mir:Math.cos((e.ang||0)*DEG)<0,park:true};let a=((e.ang%360)+540)%360-180;const mir=Math.cos(a*DEG)<0;let g=mir?(a>0?180-a:-180-a):a;g=clamp(g,-85,85);
   return{plane:e.type,gear:!!P.fixedGear,fill:set.fill,spd:clamp(e.spd,P.spd[0],P.spd[1]),gam:Math.round(g),alt:Math.max(3,e.alt),att:null,elev:0,pow:P.heli?75:60,x0:e.x,mir};}
-function primaryCfg(){return{land:set.mode==='land',plane:set.plane,gear:set.gear,fill:set.fill,spd:set.spd,gam:set.gam,alt:set.alt,att:set.att,elev:set.elev,pow:set.pow,x0:0,mir:false};}
+function primaryCfg(){if(set.mode==='ground')return{plane:set.plane,gear:true,fill:set.fill,spd:0,gam:0,alt:0,att:0,elev:set.elev,pow:set.pow,x0:set.gx,mir:false,park:true,drive:true};return{land:set.mode==='land',plane:set.plane,gear:set.gear,fill:set.fill,spd:set.spd,gam:set.gam,alt:set.alt,att:set.att,elev:set.elev,pow:set.pow,x0:0,mir:false};}
 function makeSim(cfg){
   cfg=cfg||primaryCfg();const P=PLANES[cfg.plane];
   rnd=mulberry32(STATE.seed+(cfg.x0?7919:0));
@@ -523,7 +524,7 @@ function makeSim(cfg){
   let beta=(target*M-Mx)/sd;const lim=0.8;beta=clamp(beta,-lim/dmax,lim/-dmin);
   B.fus.forEach(i=>{s.m[i]*=1+beta*(s.x[i]-xc);});
   // 세워 둔 기체: 진짜처럼 무게중심이 뒷바퀴보다 조금 앞에 오게 (꼬리로 주저앉지 않게)
-  if(cfg.park){const mw=B.wheels.find(w=>w.main),nw=B.wheels.find(w=>!w.main);
+  if(cfg.park&&!P.heli){const mw=B.wheels.find(w=>w.main),nw=B.wheels.find(w=>!w.main);
     if(mw&&nw){const xm=s.x[mw.n[0]],xn=s.x[nw.n[0]];const tgt=xm+0.14*(xn-xm);let M2=0,Mx2=0;for(let i=0;i<n;i++){M2+=s.m[i];Mx2+=s.m[i]*s.x[i];}
       let fm2=0,fx2=0;B.fus.forEach(i=>{fm2+=s.m[i];fx2+=s.m[i]*s.x[i];});const xc2=fx2/fm2;let sd2=0;B.fus.forEach(i=>{sd2+=s.m[i]*(s.x[i]-xc2)*s.x[i];});
       const b2=clamp((tgt*M2-Mx2)/sd2,-0.9/Math.max(1e-6,dmax),0.9/Math.max(1e-6,-dmin));B.fus.forEach(i=>{s.m[i]*=Math.max(0.1,1+b2*(s.x[i]-xc2));});}}
@@ -535,7 +536,7 @@ function makeSim(cfg){
   // 바퀴 다리 부드러움
   const nMain=B.wheels.filter(w=>w.main).length;
   const gLoad=new Float64Array(nb);
-  for(let b=0;b<nb;b++){const sf=B.beams[b].soft;if(sf){const share=sf===1?0.92/Math.max(1,nMain):0.15;const load=share*Mt*9.81;gLoad[b]=load;const pk=cfg.park?TUNE.parkGearStiff:1;if(B.beams[b].brace){s.alpha[b]=TUNE.gearSink/load*TUNE.braceSoft*pk;continue;}s.alpha[b]=TUNE.gearSink/load*pk;} else s.alpha[b]=1e-11;}
+  for(let b=0;b<nb;b++){const sf=B.beams[b].soft;if(sf){const share=sf===1?0.92/Math.max(1,nMain):0.15;const load=share*Mt*9.81;gLoad[b]=load;const pk=cfg.park?(cfg.drive?TUNE.driveGearStiff:TUNE.parkGearStiff):1;if(B.beams[b].brace){s.alpha[b]=TUNE.gearSink/load*TUNE.braceSoft*pk;continue;}s.alpha[b]=TUNE.gearSink/load*pk;} else s.alpha[b]=1e-11;}
   // 힘 재기(평소 비행·착륙에서 받는 힘) → 휘는 힘·끊어지는 힘
   const liftPins=W?B.wn:[B.rotor.hub];const F1=calibrate(s,liftPins,1);let F2=null;
   const wheelNodes=[];B.wheels.forEach(w=>w.n.forEach(q=>wheelNodes.push(q)));
@@ -747,7 +748,7 @@ function groundCollide(s,h){
     x[i]+=nx*push;y[i]+=ny*push;
     const vdx=x[i]-ox[i],vdy=y[i]-oy[i];const dn=vdx*nx+vdy*ny;
     const tx=vdx-dn*nx,ty=vdy-dn*ny;const tl=hyp(tx,ty);
-    if(tl>1e-9){const mu=isWheel?((s.cfg.park||STATE.brake&&s===S)?0.38:TUNE.rollFric):TUNE.fric[kd];
+    if(tl>1e-9){const mu=isWheel?(((s.cfg.park&&!s.cfg.drive)||STATE.brake&&s===S)?0.38:TUNE.rollFric):TUNE.fric[kd];
       const plow=soft*Math.min(pen,0.6)*0.012;
       const lim=mu*push+plow*tl;const red=Math.min(tl,lim)/tl;x[i]-=tx*red;y[i]-=ty*red;}
     {const mo=TUNE.groundBounce*h;const dn2=(x[i]-ox[i])*nx+(y[i]-oy[i])*ny;if(dn2>mo){const e=dn2-mo;ox[i]+=nx*e;oy[i]+=ny*e;}}
@@ -1819,18 +1820,19 @@ function exGeom(i){const z=SIMS[i+1],e=set.extra[i];if(!z||!e)return null;const 
   return{c,k,tip:[c.x+Math.cos(e.ang*DEG)*V*k,c.y+Math.sin(e.ang*DEG)*V*k]};}
 function drawExArrows(){for(let i=0;i<set.extra.length;i++){const g=exGeom(i);if(!g)continue;const hot=ARW.drag&&ARW.drag.ex===i||ARW.hover&&ARW.hover.ex===i;
   arrowLine([g.c.x,g.c.y],g.tip,hot?'#e2c4ff':'#c58cff',4.2);const S0=scale();ctx.strokeStyle='#fff';ctx.lineWidth=2*DPR/S0;ctx.beginPath();ctx.arc(g.c.x,g.c.y,9*DPR/S0,0,7);ctx.stroke();}}
-function drawArrows(s){drawExArrows();const g=arrowGeom(s);const hot=ARW.drag||ARW.hover;
+function drawArrows(s){drawExArrows();if(set.mode==='ground'){const c=mainCG(s);const S0=scale();const hot=ARW.drag==='gpos'||ARW.hover==='gpos';const r=11*DPR/S0;ctx.strokeStyle=hot?'#ffd27a':'#ffa632';ctx.lineWidth=3*DPR/S0;ctx.beginPath();ctx.arc(c.x,c.y,r,0,7);ctx.stroke();arrowLine([c.x+r*1.3,c.y],[c.x+r*3.2,c.y],hot?'#ffd27a':'#ffa632',3);arrowLine([c.x-r*1.3,c.y],[c.x-r*3.2,c.y],hot?'#ffd27a':'#ffa632',3);return;}const g=arrowGeom(s);const hot=ARW.drag||ARW.hover;
   arrowLine(g.tail[0],g.tail[1],hot==='tail'?'#bfe9ff':'#6cc6f0',3.2);arrowLine(g.nose[0],g.nose[1],hot==='nose'?'#bfe9ff':'#6cc6f0',3.2);arrowLine(g.mid[0],g.mid[1],hot==='mid'?'#ffd27a':'#ffa632',4.5);}
-function drawArrowLabels(s){const g=arrowGeom(s);ctx.font=(11.5*DPR)+'px "Malgun Gothic",sans-serif';ctx.textAlign='left';
+function drawArrowLabels(s){if(set.mode==='ground'){const c=mainCG(s);const q=W2S(c.x,c.y);ctx.font=(11.5*DPR)+'px "Malgun Gothic",sans-serif';ctx.textAlign='left';const t='끌어서 출발 위치 옮기기';const w=ctx.measureText(t).width+10*DPR;ctx.fillStyle='rgba(13,17,23,.82)';ctx.fillRect(q[0]+14*DPR,q[1]+16*DPR,w,18*DPR);ctx.fillStyle='#eef2f6';ctx.fillText(t,q[0]+19*DPR,q[1]+29*DPR);return;}const g=arrowGeom(s);ctx.font=(11.5*DPR)+'px "Malgun Gothic",sans-serif';ctx.textAlign='left';
   const lab=(p,t)=>{const q=W2S(p[0],p[1]);const w=ctx.measureText(t).width+10*DPR;ctx.fillStyle='rgba(13,17,23,.82)';ctx.fillRect(q[0]+10*DPR,q[1]-9*DPR,w,18*DPR);ctx.fillStyle='#eef2f6';ctx.fillText(t,q[0]+15*DPR,q[1]+4*DPR);};
   const att=set.att!=null?set.att:(s.trimInfo?Math.round(s.trimInfo.thb*2)/2:0);
   for(let i=0;i<set.extra.length;i++){const q=exGeom(i);if(!q)continue;const e=set.extra[i];const cf=exCfg(e);lab(q.tip,e.ground?PLANES[e.type].name+' · 세워 둠 · '+(cf.mir?'왼쪽':'오른쪽')+' 보기':PLANES[e.type].name+' · '+cf.spd+' km/h · '+(cf.mir?'왼쪽':'오른쪽')+' '+cf.gam+'°');}
   lab(g.mid[1],set.spd+' km/h · '+set.gam+'°');lab(g.nose[1],'기수 '+(att>0?'+':'')+att+'° (가는 방향 기준)');lab(g.tail[1],'꼬리');}
 const ARW={drag:null,hover:null,wy0:0,att0:0,mx:null};
-function arrowHit(cx,cy){if(!S||!STATE.ready)return null;const g=arrowGeom(S);let best=null,bd=(24*DPR)**2;
+function arrowHit(cx,cy){if(!S||!STATE.ready)return null;if(set.mode==='ground'){const c=mainCG(S);const q=W2S(c.x,c.y);return ((q[0]-cx*DPR)**2+(q[1]-cy*DPR)**2<(30*DPR)**2)?'gpos':null;}const g=arrowGeom(S);let best=null,bd=(24*DPR)**2;
   for(let i=0;i<set.extra.length;i++){const q=exGeom(i);if(!q)continue;for(const [part,pt] of [['tip',q.tip],['body',[q.c.x,q.c.y]]]){const w=W2S(pt[0],pt[1]);const d=(w[0]-cx*DPR)**2+(w[1]-cy*DPR)**2;if(d<bd){bd=d;best={ex:i,part};}}}
   for(const k of ['mid','nose','tail']){const q=W2S(g[k][1][0],g[k][1][1]);const d=(q[0]-cx*DPR)**2+(q[1]-cy*DPR)**2;if(d<bd){bd=d;best=k;}}return best;}
 function arrowMove(cx,cy){const S0=scale();const wx=cam.x+(cx*DPR-W/2)/S0,wy=cam.y-(cy*DPR-H/2)/S0;
+  if(ARW.drag==='gpos'){set.gx=Math.round(wx);S.cfg.x0=set.gx;applyFlight(S);return;}
   if(typeof ARW.drag==='object'){const i=ARW.drag.ex,e=set.extra[i],z=SIMS[i+1];if(!e||!z)return;const q=exGeom(i);const P2=z.P;
     if(e.ground){if(ARW.drag.part==='tip')e.ang=wx<q.c.x?180:0;else e.x=Math.round(wx);z.cfg=exCfg(e);applyFlight(z);return;}
     if(ARW.drag.part==='tip'){const dx=wx-q.c.x,dy=wy-q.c.y;e.ang=Math.round(Math.atan2(dy,dx)/DEG);e.spd=Math.round(clamp(hyp(dx,dy)/q.k*3.6,P2.spd[0],P2.spd[1])/5)*5;}
@@ -1887,7 +1889,9 @@ function frameStats(s,dt){
   s.lastV=[c.vx,c.vy];s.lastMain=s.mainComp;
   if(!s.trail.length||hyp(c.x-s.trail[s.trail.length-1][0],c.y-s.trail[s.trail.length-1][1])>s.P.len*0.08){s.trail.push([c.x,c.y]);if(s.trail.length>4000)s.trail.shift();}
   // 처음 닿음
+  if(s.cfg.drive){let any=false;for(let i=0;i<s.n;i++){if(s.kind[i]<7&&(s.hit[i]>0||s.contact[i]>0)){any=true;break;}}s.airT=any?0:(s.airT||0)+dt;if(s.airT>1)s.wasAir=true;}
   if(s.impactT<0){let touched=false,byWheel=true;for(let i=0;i<s.n;i++){if(s.kind[i]>=7)continue;if(s.hit[i]>0||s.contact[i]>0||(TER.water&&s.y[i]<0&&s.x[i]<TER.waterEnd)){touched=true;if(s.kind[i]!==5)byWheel=false;}}
+    if(touched&&s.cfg.drive&&!s.wasAir){let hard=false;for(let i=0;i<s.n;i++){if(s.kind[i]>=7||s.kind[i]===5||s.kind[i]===4)continue;if(s.hit[i]>2.5||s.contact[i]>4){hard=true;break;}}if(!hard)touched=false;}
     if(touched){s.impactT=s.t;s.impact={v:hyp(c.vx,c.vy),vs:-c.vy,ang:Math.atan2(c.vy,c.vx)/DEG,x:c.x,byWheel};if(set.slow)STATE.slowT=TUNE.slowmoTime;}}
   // 멈춤
   const V=hyp(c.vx,c.vy);
@@ -1935,7 +1939,7 @@ function predictWall(s){
   s.t=t0;s.yieldCount=yc;s.breakCount=bc;s.nComp=nc;s.mainComp=mc;s.broken.length=0;s.crk.clear();s.noPeople=false;
   s.surf.forEach((f,k)=>f.dead=sd[k]);s.engines.forEach((e,k)=>{e.alive=eng[k][0];e.struck=eng[k][1];});s.locks.forEach((l,k)=>l.alive=lk[k]);
   return res==null?null:res-1.2;}
-function xEstimate(){if(set.mode==='land')return clamp(set.alt/Math.tan(3*DEG),300,12000);const g=Math.max(Math.abs(set.gam),2)*DEG;return clamp(set.alt/Math.tan(g),120,12000);}
+function xEstimate(){if(set.mode==='ground')return 100;if(set.mode==='land')return clamp(set.alt/Math.tan(3*DEG),300,12000);const g=Math.max(Math.abs(set.gam),2)*DEG;return clamp(set.alt/Math.tan(g),120,12000);}
 function restart(run){
   if(run)STATE.seed=(Math.random()*1e9)|0;
   buildTerrain(set.scene,xEstimate(),set.scene==='seawall'?1e9:null);
@@ -1971,7 +1975,7 @@ function loop(now){
         for(const e of s.engines){const V=hyp(s.vx[e.n[0]],s.vy[e.n[0]]);if(!e.struck)e.spin+=gdt*((e.alive&&s.cfg.pow>0)?40:V*0.6);}
         if(s.rotor){const R=s.rotor;const on=s.alive[R.tipBeams[0][0]]||s.alive[R.tipBeams[1][0]];R.spin+=gdt*(on?(s.cfg.pow>0?27:Math.min(27,8+hyp(s.vx[R.hub],s.vy[R.hub])*0.5)):0);}}
     }
-    if(set.mode==='land'&&S&&!STATE.ready&&!STATE.paused)landControl(real);
+    if((set.mode==='land'||set.mode==='ground')&&S&&!STATE.ready&&!STATE.paused)landControl(real);
     updateCamera(real);
     draw();
     hudT-=real;if(hudT<=0){hudT=0.12;updateHud();
@@ -2001,7 +2005,7 @@ function buildUI(){
   sl('alt','alt');sl('spd','spd');sl('gam','gam');sl('pow','pow');sl('elev','elev');sl('fill','fill');sl('att','att');
   ['gear','fire','slow'].forEach(k=>$(k).addEventListener('change',e=>{set[k]=e.target.checked;save();if(k!=='slow')restart();}));
   $('preset').addEventListener('change',e=>{applyPreset(e.target.value);});
-  document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{set.mode=b.dataset.m;if(set.mode==='land'){Object.assign(set,{scene:'runway',alt:150,gam:-3,att:null,elev:0,gear:true});const P=PLANES[set.plane];set.spd=Math.round(P.spd[2]/5)*5;set.pow=P.heli?70:30;}save();syncUI();restart();});
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{set.mode=b.dataset.m;if(set.mode==='ground'){if(set.scene==='sea'||set.scene==='seawall')set.scene='runway';set.elev=0;set.pow=0;set.gear=true;set.att=null;set.gx=60;}if(set.mode==='land'){Object.assign(set,{scene:'runway',alt:150,gam:-3,att:null,elev:0,gear:true});const P=PLANES[set.plane];set.spd=Math.round(P.spd[2]/5)*5;set.pow=P.heli?70:30;}save();syncUI();restart();});
   const pad=$('landPad');pad.querySelectorAll('button').forEach(b=>{const k=b.dataset.k;const on=v=>e=>{e.preventDefault();if(k==='br')STATE.brake=v;else PAD[k]=v?1:0;if(v&&STATE.ready)go();};b.addEventListener('pointerdown',on(true));b.addEventListener('pointerup',on(false));b.addEventListener('pointerleave',on(false));});
   const ct=$('c2Type');ct.innerHTML=PLANE_ORDER.map(k=>'<option value="'+k+'">'+PLANES[k].name+'</option>').join('');
   ct.addEventListener('change',e=>{set.exType=e.target.value;save();});
@@ -2031,8 +2035,8 @@ function syncUI(){
   const P=PLANES[set.plane];
   document.querySelectorAll('#planeList button').forEach(b=>b.classList.toggle('on',b.dataset.k===set.plane));
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===set.mode));
-  $('modeInfo').textContent=set.mode==='land'?'활주로에 부드럽게 내립니다. ↑↓ 기수, W/S 엔진 출력, B 브레이크. 초록 점선을 따라가면 됩니다.':'';
-  $('landPad').style.display=set.mode==='land'?'flex':'none';
+  $('modeInfo').textContent=set.mode==='land'?'활주로에 부드럽게 내립니다. ↑↓ 기수, W/S 엔진 출력, B 브레이크. 초록 점선을 따라가면 됩니다.':set.mode==='ground'?'땅에 세워 둔 내 비행기를 몹니다. W/S 엔진 출력, B 브레이크, ↑↓ 기수. 빠르게 달리다 ↑를 누르면 뜹니다. 비행기 가운데 동그라미를 끌면 출발 위치가 바뀝니다.':'';
+  $('landPad').style.display=(set.mode==='land'||set.mode==='ground')?'flex':'none';
   document.querySelectorAll('#sceneSeg button').forEach(b=>b.classList.toggle('on',b.dataset.k===set.scene));
   document.querySelectorAll('#toolSeg button').forEach(b=>b.classList.toggle('on',STATE.tool===b.dataset.t));
   $('placeInfo').textContent=STATE.tool&&STATE.tool!=='craft'&&STATE.tool!=='park'?(STATE.tool==='erase'?'땅을 누르면 가까운 장애물을 지웁니다.':'땅을 누르면 그 자리에 놓습니다. 끌면 화면 이동, 휠로 확대.'):('놓은 장애물 '+set.placed.length+'개');
@@ -2102,7 +2106,7 @@ function hoverPerson(cx,cy,click){
 }
 const KEYS=new Set();window.addEventListener('keyup',e=>{KEYS.delete(e.code);if(e.code==='KeyB')STATE.brake=false;});
 window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
-  if(set.mode==='land'&&['ArrowUp','ArrowDown','KeyW','KeyS','KeyB'].includes(e.code)){e.preventDefault();KEYS.add(e.code);if(e.code==='KeyB')STATE.brake=true;if(STATE.ready&&e.code!=='KeyB')go();return;}
+  if((set.mode==='land'||set.mode==='ground')&&['ArrowUp','ArrowDown','KeyW','KeyS','KeyB'].includes(e.code)){e.preventDefault();KEYS.add(e.code);if(e.code==='KeyB')STATE.brake=true;if(STATE.ready&&e.code!=='KeyB')go();return;}
   if(e.code==='Space'){e.preventDefault();SND.init();if(STATE.ready)go();else if(S&&S.done)restart(true);else togglePause();}
   else if(e.code==='KeyR'){SND.init();restart(true);}});
 function go(){if(STATE.ready&&S){STATE.ready=false;syncUI();}else restart(true);}
