@@ -135,11 +135,11 @@ const TUNE = {
   wingFloorG: 18,       // 날개·엔진 기둥은 양쪽 무게 × 이 g까지 버팀(날개 힘은 따로 재기 어려워 넉넉히)
   floorG: 12,           // 아무리 약한 연결도 (양쪽 무게 × 이 g)까지는 버팀
   breakStretch: 0.06,   // 이만큼(6%) 늘어나면 찢어짐(리벳·이음이 먼저 뜯김) (진짜 알루미늄은 조금 늘어나다 찢어짐)
-  tearStrain: 0.15,     // 여러 번 접혔다 펴진 쇠(누적 15%)는 당기면 찢어짐
-  crushTear: 0.6,       // 길이 방향 쇠가 원래 길이의 60% 아래로 찌그러지면 찢어짐
-  crackSpread: 0.45,    // 한 곳이 찢어지면 같은 자리 쇠 세기가 이만큼으로 줄어듦
+  tearStrain: 0.25,     // 여러 번 접혔다 펴진 쇠(누적 25%)는 당기면 찢어짐
+  crushTear: 0.38,       // 길이 방향 쇠가 원래 길이의 38% 아래로 구겨져야 찢어짐(그 전엔 구겨지기만)
+  crackSpread: 0.6,    // 한 곳이 찢어지면 같은 자리 쇠 세기가 이만큼으로 줄어듦
   buckleSoft: 25,       // 눌려서 휜 쇠는 휜 만큼 약해짐(얇은 쇠 좌굴) → 여러 곳이 고무처럼 휘지 않고 한 곳이 딱 접힘
-  tearSoft: 8,          // 당겨져 늘어난 쇠도 조금 약해짐(찢어지기 직전)
+  tearSoft: 3,          // 당겨져 늘어난 쇠도 조금 약해짐(찢어지기 직전)
   buckleStart: 0.025,   // 2.5% 넘게 휘어야 약해지기 시작(살짝 휜 건 그대로 튼튼)
   buckleMin: 0.3,       // 아무리 접혀도 처음 세기의 30%는 남음
   crushMin: 0.3,
@@ -1604,6 +1604,7 @@ function drawPlane(s){
     const tri=(a,b,d)=>{const t=[n[a],n[b],n[d]];if(!vis(s,t))return false;poly(s,t);ctx.fill();ctx.stroke();return true;};
     if(!(tri(0,1,2)|tri(0,2,3))){tri(0,1,3);tri(1,2,3);}}
   ctx.globalAlpha=1;
+  drawWrinkles(s,px);
   // 녹은 칸: 그을린 뼈대
   {let any=false;for(let j=0;j<ML.length;j++)if(ML[j]>0.15){any=true;break;}
    if(any){ctx.lineCap='round';ctx.strokeStyle='#2c2927';ctx.lineWidth=Math.max(0.08,2.4*px);ctx.beginPath();
@@ -1660,6 +1661,18 @@ function drawPlane(s){
   if(s.rotor)drawRotor(s);
   drawTears(s);
 }
+/* 찌그러진 곳: 길이로 눌리면 세로 주름, 위아래로 눌리면 가로 주름 */
+function drawWrinkles(s,px){const B=s.B,R=s.rest,R0=s.rest0;ctx.lineCap='round';
+  B.cells.forEach((c,j)=>{if(c.mt>0.5||!vis(s,c.n))return;
+    let cr=0;for(const b of [B.LONG[c.i][c.r],B.LONG[c.i][c.r+1]]){if(!s.alive[b])continue;const v=1-R[b]/R0[b];if(v>cr)cr=v;}
+    let cv=0;for(const b of [B.VERT[c.i][c.r],B.VERT[c.i+1][c.r]]){if(!s.alive[b])continue;const v=1-R[b]/R0[b];if(v>cv)cv=v;}
+    const seed=(c.i*7+c.r*3)%5;
+    if(cr>0.05){const nw=clamp(Math.round(cr*16),1,7);for(let q=0;q<nw;q++){const u=(q+0.5)/nw;const pts=[];for(let k=0;k<=4;k++){const v=k/4;const du=((k+q+seed)%2?1:-1)*0.18/nw;pts.push(bil(s,c,clamp(u+du,0.02,0.98),v));}
+        ctx.strokeStyle='rgba(30,34,40,'+Math.min(0.75,0.25+cr*1.6).toFixed(2)+')';ctx.lineWidth=Math.max(0.02,1.3*px);ctx.beginPath();pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+        ctx.strokeStyle='rgba(255,255,255,'+Math.min(0.5,0.15+cr).toFixed(2)+')';ctx.lineWidth=Math.max(0.015,0.8*px);ctx.beginPath();pts.forEach((p,k)=>{const x=p[0]+0.04,y=p[1]+0.03;k?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}}
+    if(cv>0.08){const nw=clamp(Math.round(cv*8),1,4);for(let q=0;q<nw;q++){const v=(q+0.5)/nw;const pts=[];for(let k=0;k<=5;k++){const u=k/5;const dv=((k+q+seed)%2?1:-1)*0.2/nw;pts.push(bil(s,c,u,clamp(v+dv,0.03,0.97)));}
+        ctx.strokeStyle='rgba(30,34,40,'+Math.min(0.75,0.2+cv).toFixed(2)+')';ctx.lineWidth=Math.max(0.02,1.3*px);ctx.beginPath();pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();}}
+  });}
 function drawTears(s){const B=s.B;if(!B.tearable)return;const S0=scale();const px=DPR/S0;let cnt=0;
   const WC=['#c9a43a','#b8392c','#3a72c0','#2c2c2c'];
   for(const b of B.tearable){if(s.alive[b])continue;if(++cnt>260)break;const a=s.ba[b],c=s.bb[b];const L0=s.rest0[b];
