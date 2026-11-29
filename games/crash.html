@@ -138,6 +138,10 @@ const TUNE = {
   tearStrain: 0.15,     // 여러 번 접혔다 펴진 쇠(누적 15%)는 당기면 찢어짐
   crushTear: 0.6,       // 길이 방향 쇠가 원래 길이의 60% 아래로 찌그러지면 찢어짐
   crackSpread: 0.45,    // 한 곳이 찢어지면 같은 자리 쇠 세기가 이만큼으로 줄어듦
+  buckleSoft: 25,       // 눌려서 휜 쇠는 휜 만큼 약해짐(얇은 쇠 좌굴) → 여러 곳이 고무처럼 휘지 않고 한 곳이 딱 접힘
+  tearSoft: 8,          // 당겨져 늘어난 쇠도 조금 약해짐(찢어지기 직전)
+  buckleStart: 0.025,   // 2.5% 넘게 휘어야 약해지기 시작(살짝 휜 건 그대로 튼튼)
+  buckleMin: 0.3,       // 아무리 접혀도 처음 세기의 30%는 남음
   crushMin: 0.3,
   frameCrushMin: 0.1,   // 몸통 고리(위아래 뼈대)는 원래 높이의 10%까지 눌려 납작해짐 (찢어지지 않음)
   frameStr: 0.8,        // 몸통 고리 세기 배수 (작으면 더 잘 납작해짐)        // 찌그러져도 원래 길이의 30% 아래로는 안 줄어듦
@@ -576,6 +580,7 @@ function makeSim(cfg){
     if(d.k===1||d.k===2||d.k===4)y=Math.max(y,F*TUNE.flightSafe);else if(d.k===0)y=Math.max(y,F*TUNE.jointSafe);// 날개·날개 뿌리·엔진 기둥은 비행 중 힘(조종으로 당겨도)을 넉넉히 버팀
     s.yieldF[b]=y;
   }
+  s.yf0=s.yieldF.slice();
   s.compMass=[];
   // 사람
   s.persons=initPersons(s,persons);
@@ -667,6 +672,7 @@ function solveBeams(s,h,plastic){
         const lc=ln>0?Y:-Y;dl=lc-lam[b];
         const Crem=C+ws*dl+at*lc;
         rest[b]+=Crem;s.yieldCount++;s.bent[b]+=Math.abs(Crem)/s.rest0[b];
+        {const y0=s.yf0?s.yf0[b]:0;const bkb=s.bk[b];if(y0&&(bkb===0||bkb===1||bkb===3)&&s.bent[b]>TUNE.buckleStart){const k=lc>0?TUNE.buckleSoft:TUNE.tearSoft;s.yieldF[b]=Math.max(y0*TUNE.buckleMin,s.yieldF[b]*(1-k*Math.abs(Crem)/s.rest0[b]));}}
         const brittle=s.bk[b]===7;
         if(rest[b]>s.rest0[b]*(1+(brittle?0.035:TUNE.breakStretch))||(brittle&&rest[b]<s.rest0[b]*0.8)||(lc<0&&s.bent[b]>TUNE.tearStrain)){alive[b]=0;s.broken.push(b);continue;}
         const bd=s.B.beams[b];
