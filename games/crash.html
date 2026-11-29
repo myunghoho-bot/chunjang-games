@@ -181,6 +181,9 @@ const TUNE = {
   wind: -4,            // 바람(m/s, -는 왼쪽). 검은 연기가 날리는 방향
   evacSpeed: 1.2,      // 통로를 걷는 빠르기(m/s)
   cabinSmoke: 0.045,    // 불이 기내에 연기를 채우는 빠르기
+  hotImpactV: 55,      // 이 속도(m/s, 약 200 km/h)보다 세게 박힌 곳부터 쇠가 뜨거워짐
+  hotPerV: 40,         // 그보다 이만큼(m/s) 더 빠를 때마다 녹는 온도의 80%만큼 뜨거워짐 (약 700 km/h면 바로 녹음)
+  hotSlideV: 110,      // 이 속도(m/s)보다 빠르게 긁히면 마찰로 뜨거워짐
   meltRate: 0.035,     // 많이 그을린 껍데기가 녹아 없어지는 빠르기(1초에). 다 녹으면 뼈대만 남음
   meltWeak: 0.2,       // 다 녹은 칸의 쇠 세기 배수 (작으면 지붕이 내려앉음)
   smokeDose: [45, 90], // 연기·열을 이만큼 마시면 목숨을 잃음 (숫자로만 보여 줌). 절반 넘으면 크게 다침
@@ -521,7 +524,7 @@ function makeSim(cfg){
     lam:new Float64Array(nb),alive:new Uint8Array(nb),coll:new Uint8Array(nb),bk:new Uint8Array(nb),stress:new Float32Array(nb),bent:new Float32Array(nb),
     broken:[],nComp:1,mainComp:0,compMass:[],locks:B.locks,engines:B.engines,wheels:B.wheels,boxes:B.boxes,
     t:0,impactT:-1,impact:null,maxG:0,gS:0,lastV:null,trail:[],firstTouchX:null,stopT:0,done:false,yieldCount:0,breakCount:0,fires:[],
-    persons:null,surf:[],crk:new Set(),burn:new Float32Array(n),csmoke:new Float32Array(B.NS),melt:new Float32Array(B.cells.length),leaks:[],fuelKg:P.fuel,evac:null,cfg,mir:cfg.mir?-1:1,rotor:B.rotor};
+    persons:null,surf:[],crk:new Set(),burn:new Float32Array(n),csmoke:new Float32Array(B.NS),heat:new Float32Array(n),melt:new Float32Array(B.cells.length),leaks:[],fuelKg:P.fuel,evac:null,cfg,mir:cfg.mir?-1:1,rotor:B.rotor};
   for(let i=0;i<n;i++){const d=B.nodes[i];s.x[i]=d.x;s.y[i]=d.y;s.m[i]=Math.max(d.m,1);s.kind[i]=d.k;s.rad[i]=d.r;
     s.buoy[i]=[1.7,1.3,0.35,1.1,0.4,0.6,0.9,0.3,0.5,0.6][d.k]||0.5;}
   for(let b=0;b<nb;b++){const d=B.beams[b];s.ba[b]=d.a;s.bb[b]=d.b;s.coll[b]=d.coll;s.bk[b]=d.k;s.alive[b]=1;
@@ -865,7 +868,7 @@ function initPersons(s,list){
   const np=list.length;const pp={n:np,x:new Float64Array(np*J),y:new Float64Array(np*J),ox:new Float64Array(np*J),oy:new Float64Array(np*J),vx:new Float64Array(np*J),vy:new Float64Array(np*J),
     rest:new Float64Array(np*J*2),bl:new Float64Array(np*BONES.length),loose:new Uint8Array(np),maxG:new Float32Array(np),gS:new Float32Array(np),pvx:new Float32Array(np),pvy:new Float32Array(np),
     hurt:new Uint8Array(np),dead:new Uint8Array(np),list,
-    dose:new Float32Array(np),doseLim:new Float32Array(np).map(()=>rr(TUNE.smokeDose[0],TUNE.smokeDose[1])),fireDead:new Uint8Array(np),need:new Uint8Array(np),taken:new Uint8Array(np),saved:new Uint8Array(np),ev:new Uint8Array(np),wait:new Uint8Array(np),eu:new Float32Array(np),erow:new Uint8Array(np),eT:new Float32Array(np),ex:new Int16Array(np).fill(-1),edir:new Int8Array(np),efc:new Int8Array(np),eph:new Float32Array(np),ewx:new Float32Array(np),safe:new Float32Array(np),eraft:new Uint8Array(np),path:new Array(np).fill(null)};
+    dose:new Float32Array(np),doseLim:new Float32Array(np).map(()=>rr(TUNE.smokeDose[0],TUNE.smokeDose[1])),fireDead:new Uint8Array(np),moltenDead:new Uint8Array(np),need:new Uint8Array(np),taken:new Uint8Array(np),saved:new Uint8Array(np),ev:new Uint8Array(np),wait:new Uint8Array(np),eu:new Float32Array(np),erow:new Uint8Array(np),eT:new Float32Array(np),ex:new Int16Array(np).fill(-1),edir:new Int8Array(np),efc:new Int8Array(np),eph:new Float32Array(np),ewx:new Float32Array(np),safe:new Float32Array(np),eraft:new Uint8Array(np),path:new Array(np).fill(null)};
   list.forEach((p,k)=>{
     const sc=p.crew?rr(0.97,1.05):rr(0.86,1.08);p.sc=sc;
     p.shirt=p.crew?'#e9ecef':SHIRTS[(rnd()*SHIRTS.length)|0];p.pants=p.crew?'#1f2a3a':PANTS[(rnd()*PANTS.length)|0];
@@ -1137,15 +1140,17 @@ function updateFx(dt){
     const gh=gH(p.x)+0.04;
     if(p.y<gh){p.y=gh;if(Math.abs(p.vy)>2){p.vy=-p.vy*0.25;p.vx*=0.6;p.va*=0.6;}else{p.vy=0;p.vx*=0.8;p.va*=0.7;if(Math.abs(p.vx)<0.3){p.rest=true;}}}
   }
-  for(let k=parts.length-1;k>=0;k--){const p=parts[k];p.life-=dt;if(p.life<=0){parts.splice(k,1);continue;}
+  for(let k=parts.length-1;k>=0;k--){const p=parts[k];if(!p)continue;p.life-=dt;if(p.life<=0){parts.splice(k,1);continue;}
     if(p.t===0){p.vy-=9.81*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const gh=gH(p.x);if(p.y<gh){p.y=gh;p.vy=Math.abs(p.vy)*0.3;p.vx*=0.6;}}
     else if(p.t===1||p.t===2){p.vx*=1-1.6*dt;p.vy=p.vy*(1-1.6*dt)+(p.t===2?1.6:0.25)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size+=dt*(p.t===2?2.2:1.4);}
-    else if(p.t===3||p.t===9){p.vx*=1-1.2*dt;p.vy=p.vy*(1-1.2*dt)+5*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size+=dt*1.2;}
+    else if(p.t===3||p.t===9){p.vx*=1-1.2*dt;p.vy=p.vy*(1-1.2*dt)+5*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size+=dt*1.2;const g=gH(p.x)+p.size*0.3;if(p.y<g){p.y=g;if(p.vy<0)p.vy=-p.vy*0.4;}}
     else if(p.t===4||p.t===5){p.vy-=9.81*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const gh=p.t===4?-0.3:gH(p.x);if(p.y<gh){p.life=0;}}
     else if(p.t===6||p.t===7){p.vy-=9.81*dt;p.vx*=1-0.3*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y<baseY(p.x)+0.05){p.life=0;if(p.t===7&&rnd()<0.3)part(1,p.x,baseY(p.x)+0.2,rr(-0.5,0.5),rr(0.2,0.8),rr(0.8,1.6),rr(0.3,0.6),'#f2f2ee');}}
+    else if(p.t===10){p.vy-=9.81*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const gy=baseY(p.x)+0.03;if(p.y<gy){p.life=0;if(!(TER.water&&p.x<TER.waterEnd))part(11,p.x,gy,0,0,rr(8,14),p.size*rr(2.5,4.5),null);else part(4,p.x,0.2,rr(-1,1),rr(1,3),0.8,0.2,null);}}
+    else if(p.t===11){}
     else if(p.t===8){p.vx+=(TUNE.wind-p.vx)*0.5*dt;p.vy+=(5.5-p.vy)*0.45*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size+=dt*(0.9+p.size*0.05);}
   }
-  for(const s of SIMS)for(const f of s.fires){if(f.until<s.t)continue;const i=f.node;if(TER.water&&s.y[i]<0.2&&s.x[i]<TER.waterEnd){f.until=0;continue;}
+  for(const s of SIMS)for(const f of s.fires){if(f.until<s.t)continue;const i=f.node;if(TER.water&&s.y[i]<0.2&&s.x[i]<TER.waterEnd){f.until=0;continue;}if(s.y[i]<gH(s.x[i])-0.4)continue;
     {const R2=(f.r*3.2)**2,bn=s.burn,m=Math.min(bn.length,s.n);for(let j=0;j<m;j++){const dx=s.x[j]-s.x[i],dy=s.y[j]-s.y[i];if(dx*dx+dy*dy<R2)bn[j]=Math.min(1,bn[j]+dt*0.045*f.pow);}}
     let nf=f.pow*dt*60*0.6;while(nf>0){if(nf<1&&rnd()>nf)break;nf--;part(3,s.x[i]+rr(-1,1)*f.r*0.6,s.y[i]+rr(-0.3,0.6)*f.r,s.vx[i]*0.7+rr(-1,1),s.vy[i]*0.7+rr(0.5,2.5),rr(0.4,0.9),rr(0.35,0.8)*f.r,null);}
     if(rnd()<0.22*dt*60)part(8,s.x[i]+rr(-1,1)*f.r,s.y[i]+f.r*1.2,s.vx[i]*0.4+TUNE.wind*0.3,rr(1.5,3.5),rr(8,13),f.r*rr(0.8,1.3),null);
@@ -1188,7 +1193,7 @@ function poolStep(dt){const P=TER.pool;if(!P||TER.p1<TER.p0)return;const F=TER.p
       z.burn[j]=Math.min(1,z.burn[j]+0.012*F[gi]);if(rnd()<0.02*F[gi]&&z.kind[j]<6)addFire(z,j,0.9,Math.max(0.5,sc*0.8));}}}
 }
 function addFire(s,i,pow,r){if(!set.fire)return;for(const f of s.fires)if(f.node===i){f.until=Math.max(f.until,s.t+rr(15,35));return;}if(s.fires.length>24)return;s.fires.push({node:i,until:s.t+rr(15,40),pow,r});}
-function fireball(s,x,y,vx,vy,r){if(!set.fire)return;for(let k=0;k<34;k++){const a=rr(0,6.28),v=rr(2,10)*r/3;part(3,x,y,vx*0.5+Math.cos(a)*v,vy*0.3+Math.sin(a)*v+3,rr(0.4,1.1),rr(0.5,1.3)*r/2,null);}
+function fireball(s,x,y,vx,vy,r){if(!set.fire)return;y=Math.max(y,gH(x)+r*0.4);for(let k=0;k<34;k++){const a=rr(0,6.28),v=rr(2,10)*r/3;part(3,x,y,vx*0.5+Math.cos(a)*v,vy*0.3+Math.sin(a)*v+3,rr(0.4,1.1),rr(0.5,1.3)*r/2,null);}
   for(let k=0;k<14;k++)part(2,x+rr(-r,r),y+rr(0,r),vx*0.3+rr(-3,3),rr(1,5),rr(5,10),r*rr(0.5,1.0),null);
   ignitePool(x,r*1.5,0.6);SND.boom(clamp(r/6,0.3,1));Shake.add(0.5);}
 function frameEffects(s,dt){
@@ -1341,7 +1346,7 @@ function drawEvac(s){const E=s.evac;if(!E)return;const S0=scale();const px=DPR/S
 function stationOfX(s,x){const B=s.B;let bi=0,bd=1e9;for(let i=0;i<B.NS;i++){const d=Math.abs((s.x[B.G[i][B.FR]]+s.x[B.G[i+1][B.FR]])/2-x);if(d<bd){bd=d;bi=i;}}return[bi,bd];}
 function fireHarm(s,dt){const pp=s.persons;const B=s.B,NS=B.NS,cs=s.csmoke;
   const active=s.fires.filter(f=>f.until>s.t);let anyPool=TER.nburn>0;
-  if(!active.length&&!anyPool){let m=0;for(let i=0;i<NS;i++){cs[i]=Math.max(0,cs[i]-dt*0.01);m+=cs[i];}if(m<0.01)return;}
+  if(!active.length&&!anyPool&&!MOLTEN.length){let m=0;for(let i=0;i<NS;i++){cs[i]=Math.max(0,cs[i]-dt*0.01);m+=cs[i];}if(m<0.01)return;}
   // 연기가 생김
   for(const f of active){const st=stationOfX(s,s.x[f.node]);if(st[1]>4)continue;const fy=s.y[B.G[st[0]][B.FR]];if(Math.abs(s.y[f.node]-fy)>5)continue;cs[st[0]]=Math.min(1,cs[st[0]]+dt*TUNE.cabinSmoke*f.pow);}
   if(anyPool&&TER.pfire)for(let i=0;i<NS;i++){const n0=B.G[i][B.FR];const gi=gIdx(s.x[n0])|0;const pf=TER.pfire[gi]||0;if(pf<0.1)continue;if(s.y[n0]-TER.h[gi]>5)continue;cs[i]=Math.min(1,cs[i]+dt*TUNE.cabinSmoke*0.8*pf);}
@@ -1355,14 +1360,40 @@ function fireHarm(s,dt){const pp=s.persons;const B=s.B,NS=B.NS,cs=s.csmoke;
   const mS=new Float32Array(NS);for(const c of B.cells)if(c.mt>mS[c.i])mS[c.i]=c.mt;
   for(let k=0;k<pp.n;k++){if(pp.dead[k]||pp.ev[k]===5)continue;const ev=pp.ev[k];const b=k*J;const px=pp.x[b+1],py=pp.y[b+1];let rate=0,shield=1;
     if(ev<2){let si;if(ev===1)si=clamp((pp.eu[k]/s.P.len*NS)|0,0,NS-1);else{const st=stationOfX(s,px);si=st[1]<3?st[0]:-1;}
-      if(si>=0){rate+=Math.pow(cs[si],2)*1.2;shield=0.15+0.85*mS[si];}}
+      if(si>=0){rate+=Math.pow(cs[si],2)*1.2;shield=0.15+0.85*mS[si];const hn=s.heat[B.G[si][B.FR]]||0;if(hn>0.4)rate+=hn*8;}}
     for(const f of active){const d=hyp(s.x[f.node]-px,s.y[f.node]-py);if(d<4)rate+=(1-d/4)*0.9*f.pow*(shield<1?0.5:1);}
     if(TER.pfire){const gi=gIdx(px)|0;const pf=TER.pfire[gi]||0;if(pf>0.05&&py-TER.h[gi]<4)rate+=pf*1.6*shield;}
+    if(moltenAt(px,py)){pp.dead[k]=1;pp.hurt[k]=0;pp.moltenDead[k]=1;if(ev){pp.ev[k]=0;pp.loose[k]=1;pp.path[k]=null;for(let j=0;j<J;j++){pp.ox[b+j]=pp.x[b+j];pp.oy[b+j]=pp.y[b+j];pp.vx[b+j]=0;pp.vy[b+j]=0;}}continue;}
     if(rate<=0)continue;pp.dose[k]+=rate*dt;
     if(ev>=3&&!pp.eraft[k]&&rate>0.15){pp.ev[k]=3;pp.eT[k]=0;pp.safe[k]+=dt*14;}// 밖에서 불이 다가오면 더 멀리 피함
     if(pp.dose[k]>pp.doseLim[k]){pp.dead[k]=1;pp.hurt[k]=0;pp.fireDead[k]=1;
       if(ev){pp.ev[k]=0;pp.loose[k]=1;pp.path[k]=null;for(let j=0;j<J;j++){pp.ox[b+j]=pp.x[b+j];pp.oy[b+j]=pp.y[b+j];pp.vx[b+j]=0;pp.vy[b+j]=0;}}}
     else if(pp.dose[k]>pp.doseLim[k]*0.45)pp.hurt[k]=1;}
+}
+/* 엄청 세게 박히면 부딪힌 에너지가 열이 되어 쇠가 달궈지고(빨강→주황→노랑) 녹아서 흘러내림 */
+/* 쇳물(녹은 쇠·쇳물 웅덩이) 위치 목록 — 사람이 닿으면 무조건 숨짐 */
+let MOLTEN=[];
+function moltenScan(){MOLTEN=[];for(const z of SIMS){if(!z.hot)continue;const H=z.heat;for(let i=0;i<Math.min(z.n,H.length);i++)if(H[i]>1.0&&z.y[i]>gH(z.x[i])-0.3)MOLTEN.push(z.x[i],z.y[i],1.1);}
+  for(const p of parts){if(p.t===11&&p.life/p.max>0.15)MOLTEN.push(p.x,p.y,p.size+0.3);else if(p.t===10)MOLTEN.push(p.x,p.y,0.35);}}
+function moltenAt(x,y){const M=MOLTEN;for(let q=0;q<M.length;q+=3){const dx=x-M[q],dy=y-M[q+1],r=M[q+2];if(dx*dx+dy*dy<r*r||(Math.abs(dx)<r&&dy>-0.2&&dy<1.6&&M[q+1]<=gH(M[q])+0.2))return true;}return false;}
+function heatStep(s,dt){const H=s.heat,n=Math.min(s.n,H.length);let any=false;
+  for(let i=0;i<n;i++){const hv=s.hit[i],sp=s.contact[i];
+    if(hv>TUNE.hotImpactV)H[i]+=(hv-TUNE.hotImpactV)/TUNE.hotPerV*0.8;
+    if(sp>TUNE.hotSlideV)H[i]+=dt*(sp-TUNE.hotSlideV)/60;
+    if(H[i]>1.5)H[i]=1.5;if(H[i]>0.01)any=true;}
+  if(!any)return;s.hot=true;
+  // 열이 연결을 따라 퍼지고 천천히 식음
+  const ba=s.ba,bb=s.bb,al=s.alive;for(let b=0;b<s.nb;b++){if(!al[b])continue;const a=ba[b],c=bb[b];if(a>=n||c>=n)continue;const d=(H[a]-H[c])*Math.min(0.5,dt*1.5);H[a]-=d;H[c]+=d;}
+  const sc=s.P.len/40;let melted=false;
+  for(let i=0;i<n;i++){if(H[i]<=0)continue;H[i]=Math.max(0,H[i]-dt*(H[i]>1?0.02:0.04));
+    if(H[i]>0.75&&rnd()<dt*1.5&&s.kind[i]<6&&s.y[i]>gH(s.x[i])-0.1)addFire(s,i,1.4,Math.max(0.6,sc*1.1));
+    if(H[i]>1){// 녹은 쇠 방울
+      if(H[i]<1.45&&s.y[i]>gH(s.x[i])-0.2&&rnd()<dt*14)part(10,s.x[i]+rr(-0.3,0.3),s.y[i],s.vx[i]*0.5+rr(-1.5,1.5),s.vy[i]*0.5+rr(-1,1),rr(1.5,3),rr(0.06,0.16)*Math.max(0.7,sc),null);
+      if(s.kind[i]===1)startLeak(s,i);}}
+  // 양쪽이 다 녹은 연결은 녹아 없어짐, 반쯤 녹으면 물렁해짐
+  for(let b=0;b<s.nb;b++){if(!al[b])continue;const a=ba[b],c=bb[b];if(a>=n||c>=n)continue;const h=Math.min(H[a],H[c]);
+    if(h>1.25){al[b]=0;melted=true;}else if(h>0.9){s.yieldF[b]*=Math.max(0.2,1-dt*3);}}
+  if(melted){killSkips(s);recomputeComps(s);}
 }
 function meltStep(s,dt){const B=s.B,bn=s.burn,M=s.melt;const hot=s.fires.some(f=>f.until>s.t)||TER.nburn>0;if(!hot)return;
   B.cells.forEach((c,j)=>{if(M[j]>=1)return;const n=c.n;const bu=((bn[n[0]]||0)+(bn[n[1]]||0)+(bn[n[2]]||0)+(bn[n[3]]||0))/4;if(bu<0.8)return;
@@ -1593,7 +1624,8 @@ function drawPlane(s){
   drawGear(s,-far[1]*0.6,far[0]*0.5,0.6);
   // 몸통 칸
   const bn=s.burn,nRm=B.nR-1,ML=s.melt;let ci=-1;
-  for(const c of B.cells){const n=c.n;ci++;const mt=ML[ci];if(mt>=0.999)continue;ctx.globalAlpha=1-mt;
+  const HT=s.heat;
+  for(const c of B.cells){const n=c.n;ci++;const mt=ML[ci];if(mt>=0.999)continue;if(s.hot&&Math.min(HT[n[0]]||0,HT[n[1]]||0,HT[n[2]]||0,HT[n[3]]||0)>1.1)continue;ctx.globalAlpha=1-mt;
     const base=inside?(c.hold?'#6b7078':(P.interior||'#d9dcdf')):(c.hold?col.belly:col.body);
     const bu=Math.min(1,((bn[n[0]]||0)+(bn[n[1]]||0)+(bn[n[2]]||0)+(bn[n[3]]||0))/4);
     const tx=(s.x[n[0]]+s.x[n[1]])/2,ty=(s.y[n[0]]+s.y[n[1]])/2,bx=(s.x[n[3]]+s.x[n[2]])/2,by=(s.y[n[3]]+s.y[n[2]])/2;
@@ -1605,6 +1637,7 @@ function drawPlane(s){
     if(!(tri(0,1,2)|tri(0,2,3))){tri(0,1,3);tri(1,2,3);}}
   ctx.globalAlpha=1;
   drawWrinkles(s,px);
+  if(s.hot)drawGlow(s);
   // 녹은 칸: 그을린 뼈대
   {let any=false;for(let j=0;j<ML.length;j++)if(ML[j]>0.15){any=true;break;}
    if(any){ctx.lineCap='round';ctx.strokeStyle='#2c2927';ctx.lineWidth=Math.max(0.08,2.4*px);ctx.beginPath();
@@ -1661,6 +1694,14 @@ function drawPlane(s){
   if(s.rotor)drawRotor(s);
   drawTears(s);
 }
+function glowCol(h,a){h=Math.min(1.3,h);const r=255,g=h<0.5?(h/0.5*90)|0:h<1?(90+(h-0.5)/0.5*120)|0:(210+(h-1)/0.3*45)|0,b=h<1?(20)|0:(20+(h-1)/0.3*160)|0;return 'rgba('+r+','+g+','+b+','+a.toFixed(3)+')';}
+function drawGlow(s){const B=s.B,H=s.heat;ctx.globalCompositeOperation='lighter';
+  for(const c of B.cells){const n=c.n;const h=((H[n[0]]||0)+(H[n[1]]||0)+(H[n[2]]||0)+(H[n[3]]||0))/4;if(h<0.12)continue;
+    const draw=ns=>{poly(s,ns);ctx.fillStyle=glowCol(h,Math.min(0.85,h*0.9));ctx.fill();};
+    if(vis(s,n))draw(n);else{const t1=[n[0],n[1],n[2]],t2=[n[0],n[2],n[3]];if(vis(s,t1))draw(t1);if(vis(s,t2))draw(t2);}}
+  // 날개·꼬리·엔진 쪽 점도 빛남
+  for(let i=0;i<Math.min(s.n,H.length);i++){const h=H[i];if(h<0.3||h>1.2||s.kind[i]===0||s.y[i]<gH(s.x[i])-0.15)continue;ctx.fillStyle=glowCol(h,Math.min(0.6,h*0.5));ctx.beginPath();ctx.arc(s.x[i],s.y[i],0.2+h*0.25,0,7);ctx.fill();}
+  ctx.globalCompositeOperation='source-over';}
 /* 찌그러진 곳: 길이로 눌리면 세로 주름, 위아래로 눌리면 가로 주름 */
 function drawWrinkles(s,px){const B=s.B,R=s.rest,R0=s.rest0;ctx.lineCap='round';
   B.cells.forEach((c,j)=>{if(c.mt>0.5||!vis(s,c.n))return;
@@ -1821,6 +1862,8 @@ function drawFx(back){
     if(p.t===1||p.t===5){if((p.t===1)!==back)continue;ctx.fillStyle=p.col;ctx.globalAlpha=p.t===1?a*0.32:1;ctx.beginPath();ctx.arc(p.x,p.y,p.t===5?p.size:p.size,0,7);ctx.fill();}
     else if(p.t===2){if(!back)continue;ctx.fillStyle='rgb(70,68,66)';ctx.globalAlpha=Math.min(1,a*1.6)*0.32;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,7);ctx.fill();}
     else if(p.t===8){if(!back)continue;const age=1-a;const g=(24+age*40)|0;ctx.fillStyle='rgb('+g+','+(g-2)+','+(g-4)+')';ctx.globalAlpha=Math.min(1,age*8)*Math.min(1,a*1.4)*0.5;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,7);ctx.fill();}
+    else if(p.t===11){if(!back)continue;const h=p.life/p.max;const r=255,g=(40+h*170)|0,b=(10+h*40)|0;ctx.globalAlpha=Math.min(1,0.35+h);ctx.fillStyle=h>0.08?'rgb('+r+','+g+','+b+')':'rgb(60,58,56)';ctx.beginPath();ctx.ellipse(p.x,p.y,p.size,p.size*0.25,0,0,7);ctx.fill();}
+    else if(p.t===10){if(back)continue;ctx.globalAlpha=1;ctx.fillStyle='rgb(255,'+((150+90*Math.min(1,p.life/p.max))|0)+',60)';ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,7);ctx.fill();}
     else if(p.t===6){if(back)continue;ctx.fillStyle='rgb(176,140,70)';ctx.globalAlpha=0.75;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,7);ctx.fill();}
     else if(p.t===7){if(back)continue;ctx.fillStyle='rgb(246,248,250)';ctx.globalAlpha=Math.min(1,a*2)*0.9;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,7);ctx.fill();}
     else if(p.t===4){if(back)continue;ctx.fillStyle='rgb(235,245,250)';ctx.globalAlpha=Math.min(1,a*2)*0.85;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,7);ctx.fill();}}
@@ -1908,7 +1951,7 @@ function updateHud(){
   const A=B.G[0][B.FR],Z=B.G[B.NS][B.FR];let pitch=NaN;if(S.comp[A]===S.comp[Z])pitch=Math.atan2(S.y[A]-S.y[Z],S.x[A]-S.x[Z])/DEG;
   const alt=c.y-baseY(c.x);
   const sf=S.wingS||S.hsS;const aoa=(!S.wingS||sf.dead)?NaN:(sf.lastA||0)/DEG;
-  let hurt=0,loose=0,dead=0,np=0,outN=0,fireD=0,savedN=0;for(const s of SIMS){const q=s.persons;np+=q.n;for(let k=0;k<q.n;k++){if(q.saved[k])savedN++;if(q.hurt[k])hurt++;if(q.dead[k])dead++;if(q.loose[k])loose++;if(q.ev[k]>=2)outN++;if(q.fireDead[k])fireD++;}}const pp={n:np};
+  let hurt=0,loose=0,dead=0,np=0,outN=0,fireD=0,savedN=0,moltD=0;for(const s of SIMS){const q=s.persons;np+=q.n;for(let k=0;k<q.n;k++){if(q.moltenDead[k])moltD++;if(q.saved[k])savedN++;if(q.hurt[k])hurt++;if(q.dead[k])dead++;if(q.loose[k])loose++;if(q.ev[k]>=2)outN++;if(q.fireDead[k])fireD++;}}const pp={n:np};
   const slowV=V<25;const stall=!slowV&&!sf.dead&&Math.abs(sf.lastA||0)>sf.stall;
   hudEl.innerHTML='<div class="t">'+S.P.name+'</div><div class="g">'+
    ((set.mode==='ground'||set.mode==='land')?'<span>엔진 출력</span><b>'+Math.round(set.pow)+' %'+(STATE.brake?' · 브레이크':'')+'</b>':'')+'<span>속도</span><b>'+fmt(V*3.6)+' km/h</b>'+
@@ -1925,6 +1968,7 @@ function updateHud(){
    '<span>크게 다침</span><b'+(hurt?' class="warn"':'')+'>'+hurt+'명</b>'+
    '<span>사망</span><b'+(dead?' class="warn"':'')+'>'+dead+'명</b>'+
    '<span>그중 불·연기로</span><b'+(fireD?' class="warn"':'')+'>'+fireD+'명</b>'+
+   (moltD?'<span>그중 쇳물로</span><b class="warn">'+moltD+'명</b>':'')+
    '<span>밖으로 대피</span><b>'+outN+'명</b>'+
    '<span>구조대가 데려옴</span><b>'+savedN+'명</b>'+
    '<span>구조</span><b>'+rescueText()+'</b></div>'+perCraftHtml();
@@ -2012,7 +2056,7 @@ function restart(run){
 
 /* ===================== 메인 루프 ===================== */
 let SIMS=[];
-function simFrame(d){stepWorld(SIMS,d);for(const s of SIMS){peopleFrame(s,d);frameEffects(s,d);leakStep(s,d);frameStats(s,d);}poolStep(d);rescueStep(d);for(const s of SIMS){evacStep(s,d);fireHarm(s,d);meltStep(s,d);}crewStep(d);}
+function simFrame(d){stepWorld(SIMS,d);for(const s of SIMS){peopleFrame(s,d);frameEffects(s,d);leakStep(s,d);frameStats(s,d);}poolStep(d);rescueStep(d);for(const s of SIMS)heatStep(s,d);moltenScan();for(const s of SIMS){evacStep(s,d);fireHarm(s,d);meltStep(s,d);}crewStep(d);}
 let last=performance.now();
 function loop(now){
   try{
