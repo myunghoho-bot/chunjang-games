@@ -187,7 +187,9 @@ const TUNE = {
   moltenFlow: 6,       // 뜨거운 쇳물이 낮은 쪽으로 흐르는 빠르기 (식을수록 끈적해짐)
   moltenSolid: 0.35,   // 이 온도 아래로 식으면 굳어서 안 흐름(회색 쇠 덩어리)
   moltenCool: 0.012,   // 쇳물이 식는 빠르기(1초에)
-  moltenWidth: 3,      // 쇳물이 옆(화면 안쪽)으로 퍼진 폭(m) — 두께 계산용
+  moltenWidth: 3,
+  liqKill: 0.7,         // 쇳물 알갱이가 이 거리(m) 안에 닿으면 사람은 무조건 숨짐
+  liqHeat: 0.06,        // 2.5 m 안의 뜨거운 쇳물 알갱이 하나마다 1초에 받는 열(많이 받으면 숨짐)      // 쇳물이 옆(화면 안쪽)으로 퍼진 폭(m) — 두께 계산용
   meltRate: 0.035,     // 많이 그을린 껍데기가 녹아 없어지는 빠르기(1초에). 다 녹으면 뼈대만 남음
   meltWeak: 0.2,       // 다 녹은 칸의 쇠 세기 배수 (작으면 지붕이 내려앉음)
   smokeDose: [45, 90], // 연기·열을 이만큼 마시면 목숨을 잃음 (숫자로만 보여 줌). 절반 넘으면 크게 다침
@@ -1351,7 +1353,7 @@ function drawEvac(s){const E=s.evac;if(!E)return;const S0=scale();const px=DPR/S
 function stationOfX(s,x){const B=s.B;let bi=0,bd=1e9;for(let i=0;i<B.NS;i++){const d=Math.abs((s.x[B.G[i][B.FR]]+s.x[B.G[i+1][B.FR]])/2-x);if(d<bd){bd=d;bi=i;}}return[bi,bd];}
 function fireHarm(s,dt){const pp=s.persons;const B=s.B,NS=B.NS,cs=s.csmoke;
   const active=s.fires.filter(f=>f.until>s.t);let anyPool=TER.nburn>0;
-  if(!active.length&&!anyPool&&!MOLTEN.length&&!MSEG.length){let m=0;for(let i=0;i<NS;i++){cs[i]=Math.max(0,cs[i]-dt*0.01);m+=cs[i];}if(m<0.01)return;}
+  if(!active.length&&!anyPool&&!MOLTEN.length&&!MSEG.length&&!LIQ.n){let m=0;for(let i=0;i<NS;i++){cs[i]=Math.max(0,cs[i]-dt*0.01);m+=cs[i];}if(m<0.01)return;}
   // 연기가 생김
   for(const f of active){const st=stationOfX(s,s.x[f.node]);if(st[1]>4)continue;const fy=s.y[B.G[st[0]][B.FR]];if(Math.abs(s.y[f.node]-fy)>5)continue;cs[st[0]]=Math.min(1,cs[st[0]]+dt*TUNE.cabinSmoke*f.pow);}
   if(anyPool&&TER.pfire)for(let i=0;i<NS;i++){const n0=B.G[i][B.FR];const gi=gIdx(s.x[n0])|0;const pf=TER.pfire[gi]||0;if(pf<0.1)continue;if(s.y[n0]-TER.h[gi]>5)continue;cs[i]=Math.min(1,cs[i]+dt*TUNE.cabinSmoke*0.8*pf);}
@@ -1368,7 +1370,8 @@ function fireHarm(s,dt){const pp=s.persons;const B=s.B,NS=B.NS,cs=s.csmoke;
       if(si>=0){rate+=Math.pow(cs[si],2)*1.2;shield=0.15+0.85*mS[si];const hn=s.heat[B.G[si][B.FR]]||0;if(hn>0.4)rate+=hn*8;}}
     for(const f of active){const d=hyp(s.x[f.node]-px,s.y[f.node]-py);if(d<4)rate+=(1-d/4)*0.9*f.pow*(shield<1?0.5:1);}
     if(TER.pfire){const gi=gIdx(px)|0;const pf=TER.pfire[gi]||0;if(pf>0.05&&py-TER.h[gi]<4)rate+=pf*1.6*shield;}
-    if(moltenAt(px,py)){pp.dead[k]=1;pp.hurt[k]=0;pp.moltenDead[k]=1;if(ev){pp.ev[k]=0;pp.loose[k]=1;pp.path[k]=null;for(let j=0;j<J;j++){pp.ox[b+j]=pp.x[b+j];pp.oy[b+j]=pp.y[b+j];pp.vx[b+j]=0;pp.vy[b+j]=0;}}continue;}
+    const nearHot=liqNear(pp.x[b],pp.y[b],2.5);if(nearHot)rate+=nearHot*TUNE.liqHeat;
+    if(moltenAt(px,py)||moltenAt(pp.x[b],pp.y[b])||liqNear(px,py,TUNE.liqKill)||liqNear(pp.x[b],pp.y[b],TUNE.liqKill)||liqNear(pp.x[b+4],pp.y[b+4],TUNE.liqKill)||liqNear(pp.x[b+6],pp.y[b+6],TUNE.liqKill)){pp.dead[k]=1;pp.hurt[k]=0;pp.moltenDead[k]=1;if(ev){pp.ev[k]=0;pp.loose[k]=1;pp.path[k]=null;for(let j=0;j<J;j++){pp.ox[b+j]=pp.x[b+j];pp.oy[b+j]=pp.y[b+j];pp.vx[b+j]=0;pp.vy[b+j]=0;}}continue;}
     if(rate<=0)continue;pp.dose[k]+=rate*dt;
     if(ev>=3&&!pp.eraft[k]&&rate>0.15){pp.ev[k]=3;pp.eT[k]=0;pp.safe[k]+=dt*14;}// 밖에서 불이 다가오면 더 멀리 피함
     if(pp.dose[k]>pp.doseLim[k]){pp.dead[k]=1;pp.hurt[k]=0;pp.fireDead[k]=1;
@@ -1376,6 +1379,46 @@ function fireHarm(s,dt){const pp=s.persons;const B=s.B,NS=B.NS,cs=s.csmoke;
     else if(pp.dose[k]>pp.doseLim[k]*0.45)pp.hurt[k]=1;}
 }
 /* 엄청 세게 박히면 부딪힌 에너지가 열이 되어 쇠가 달궈지고(빨강→주황→노랑) 녹아서 흘러내림 */
+/* ===================== 쇳물 알갱이(액체): 튀고, 흐르고, 고이고, 식으면 굳어서 땅에 쌓임 ===================== */
+const LIQ_R=0.16,LIQ_VOL=0.006,LIQ_CAP=2600;
+const LIQ={n:0,x:new Float32Array(LIQ_CAP),y:new Float32Array(LIQ_CAP),vx:new Float32Array(LIQ_CAP),vy:new Float32Array(LIQ_CAP),t:new Float32Array(LIQ_CAP),
+  head:new Int32Array(4096).fill(-1),next:new Int32Array(LIQ_CAP),kh:new Int32Array(4096).fill(-1),kn:new Int32Array(LIQ_CAP).fill(-1)};
+function spawnLiq(x,y,vx,vy,vol,temp){let k=Math.max(1,Math.round(vol/LIQ_VOL));const L=LIQ;const sp=Math.hypot(vx,vy);if(sp>12){vx*=12/sp;vy*=12/sp;}
+  const rad=LIQ_R*2*Math.sqrt(k)*0.6;// 한꺼번에 많이 나오면 넓게 퍼져서 생김(겹쳐서 터지지 않게)
+  while(k-->0){if(L.n>=LIQ_CAP){addMolten(x,LIQ_VOL*(k+1),temp);return;}const i=L.n++;const a=rr(0,6.28),r=Math.sqrt(rnd())*rad;L.x[i]=x+Math.cos(a)*r;L.y[i]=Math.max(y+Math.abs(Math.sin(a))*r,gH(L.x[i])+LIQ_R);L.vx[i]=vx+rr(-0.8,0.8);L.vy[i]=vy+rr(-0.5,0.5);L.t[i]=temp;}}
+const liqHash=(ix,iy)=>((ix*73856093)^(iy*19349663))&4095;
+function liqStep(dt){const L=LIQ;if(!L.n)return;const R=LIQ_R,D=2*R,D2=D*D;const NS=2,h=dt/NS;
+  for(let st=0;st<NS;st++){
+    for(let i=0;i<L.n;i++){L.vy[i]-=9.81*h;L.x[i]+=L.vx[i]*h;L.y[i]+=L.vy[i]*h;}
+    L.head.fill(-1);for(let i=0;i<L.n;i++){const k=liqHash(Math.floor(L.x[i]/D),Math.floor(L.y[i]/D));L.next[i]=L.head[k];L.head[k]=i;}
+    // 알갱이끼리 밀어내기(안 겹침=액체 부피) + 끈적임(식을수록 끈적)
+    for(let i=0;i<L.n;i++){const ix=Math.floor(L.x[i]/D),iy=Math.floor(L.y[i]/D);
+      for(let ox=-1;ox<=1;ox++)for(let oy=-1;oy<=1;oy++){let j=L.head[liqHash(ix+ox,iy+oy)];
+        while(j>=0){if(j>i){const dx=L.x[j]-L.x[i],dy=L.y[j]-L.y[i];const d2=dx*dx+dy*dy;
+          if(d2<D2&&d2>1e-8){const d=Math.sqrt(d2);const pu=Math.min(D-d,0.03)*0.25/d;L.x[i]-=dx*pu;L.y[i]-=dy*pu;L.x[j]+=dx*pu;L.y[j]+=dy*pu;
+            const vis=0.02+0.25*clamp(1-(Math.min(L.t[i],L.t[j])-0.35)/0.9,0,1);const dvx=(L.vx[j]-L.vx[i])*vis,dvy=(L.vy[j]-L.vy[i])*vis;L.vx[i]+=dvx;L.vy[i]+=dvy;L.vx[j]-=dvx;L.vy[j]-=dvy;}}j=L.next[j];}}}
+    // 땅(굳은 쇠 위)에 닿으면 미끄러짐
+    for(let i=0;i<L.n;i++){const x=L.x[i];const gi=gIdx(x)|0;const g=gH(x)+(TER.molt?TER.molt[gi]||0:0)+R*0.8;
+      if(L.y[i]<g){const sl=gSlope(x);const inv=1/Math.sqrt(1+sl*sl);const nx=-sl*inv,ny=inv;L.y[i]=g;const vn=L.vx[i]*nx+L.vy[i]*ny;if(vn<0){L.vx[i]-=vn*nx*1.08;L.vy[i]-=vn*ny*1.08;}
+        const fr=0.003+0.05*clamp(1-(L.t[i]-0.35)/0.9,0,1);L.vx[i]*=1-fr;L.vy[i]*=1-fr;}}
+  }
+  // 식기·물·굳기
+  for(let i=L.n-1;i>=0;i--){const x=L.x[i];let t=L.t[i]-dt*TUNE.moltenCool*1.3;
+    if(TER.water&&x<TER.waterEnd&&L.y[i]<0.15){t-=dt*1.4;if(rnd()<dt*2)part(2,x,0.3,rr(-1,1),rr(2,4),rr(1.5,3),rr(0.3,0.6),null);L.vx[i]*=0.92;if(L.vy[i]<-1.5)L.vy[i]=-1.5;}
+    if(set.fire&&t>0.6&&TER.pool){const gi=gIdx(x)|0;if(TER.pool[gi]>0.05&&L.y[i]-TER.h[gi]<0.6)TER.pfire[gi]=Math.max(TER.pfire[gi],0.4);}
+    L.t[i]=t;const sp=Math.abs(L.vx[i])+Math.abs(L.vy[i]);
+    if((t<TUNE.moltenSolid&&sp<1.2)||t<0.12||L.y[i]<gH(x)-3){addMolten(x,LIQ_VOL,Math.max(0,t));const j=--L.n;if(i!==j){L.x[i]=L.x[j];L.y[i]=L.y[j];L.vx[i]=L.vx[j];L.vy[i]=L.vy[j];L.t[i]=L.t[j];}}}
+  // 사람 닿음 검사용 1 m 칸
+  L.kh.fill(-1);for(let i=0;i<L.n;i++){if(L.t[i]<0.45)continue;const k=liqHash(Math.floor(L.x[i]),Math.floor(L.y[i]));L.kn[i]=L.kh[k];L.kh[k]=i;}
+}
+function liqNear(x,y,r){const L=LIQ;if(!L.n)return 0;let guard=0;const ix=Math.floor(x),iy=Math.floor(y),rc=Math.ceil(r);let c=0;const r2=r*r;
+  for(let ox=-rc;ox<=rc;ox++)for(let oy=-rc;oy<=rc;oy++){let j=L.kh[liqHash(ix+ox,iy+oy)];while(j>=0&&guard++<5000){const dx=L.x[j]-x,dy=L.y[j]-y;if(dx*dx+dy*dy<r2)c++;j=L.kn[j];}}return c;}
+function drawLiq(){const L=LIQ;if(!L.n)return;const R=LIQ_R;
+  ctx.globalCompositeOperation='lighter';for(let i=0;i<L.n;i++){if(L.t[i]<0.5)continue;ctx.fillStyle=glowCol(L.t[i],0.07);ctx.beginPath();ctx.arc(L.x[i],L.y[i],R*3.2,0,7);ctx.fill();}
+  ctx.globalCompositeOperation='source-over';
+  for(let i=0;i<L.n;i++){const t=L.t[i];ctx.fillStyle=t<TUNE.moltenSolid?'rgb('+(90+Math.max(0,t-0.2)*600|0)+',62,52)':glowCol(t,1);ctx.beginPath();ctx.arc(L.x[i],L.y[i],R*1.45,0,7);ctx.fill();}
+  for(let i=0;i<L.n;i++){if(L.t[i]<0.95)continue;ctx.fillStyle='rgba(255,250,215,0.55)';ctx.beginPath();ctx.arc(L.x[i]-R*0.35,L.y[i]+R*0.45,R*0.45,0,7);ctx.fill();}}
+
 /* ===================== 쇳물: 땅에 떨어지면 낮은 쪽으로 흐르고, 식으면 굳음 ===================== */
 // 두께(m)와 온도를 땅 칸(0.5 m)마다 가짐. 부피(m³) = 두께 × 칸 너비 × 옆 폭
 function addMolten(x,vol,temp){if(!TER.molt)return;let i=gIdx(x)|0;if(i<1||i>=TER.n-1)return;const th=vol/(TER.dx*TUNE.moltenWidth);
@@ -1429,8 +1472,8 @@ function heatStep(s,dt){const H=s.heat,n=Math.min(s.n,H.length);let any=false;
       // 노드마다 녹을 수 있는 쇠의 양은 그 무게만큼(알루미늄 2.7 t/m³) — 다 흘러나오면 끝
       if(!s.mleft){s.mleft=new Float32Array(s.n);for(let q=0;q<s.n;q++)s.mleft[q]=(s.kind[q]<6?s.m[q]:0)/2700*0.5;}
       const ml=s.mleft[i]||0;
-      if(ml>0&&s.y[i]>gH(s.x[i])-0.2&&rnd()<dt*22){const v=Math.min(ml,0.003+ml*0.02);s.mleft[i]-=v;part(10,s.x[i]+rr(-0.3,0.3),s.y[i],s.vx[i]*0.4+rr(-0.8,0.8),Math.min(0,s.vy[i]*0.4)-rr(0,1),rr(2,4),rr(0.06,0.14)*Math.max(0.7,sc),null);parts[parts.length-1].vol=v;}
-      if(H[i]>1.3&&ml>0){const gy=gH(s.x[i]);const v=s.mleft[i];s.mleft[i]=0;for(let q=0;q<4;q++){part(10,s.x[i]+rr(-0.5,0.5),Math.max(s.y[i],gy+0.1),rr(-1.5,1.5),rr(-0.5,1),rr(2,4),rr(0.1,0.2)*Math.max(0.7,sc),null);parts[parts.length-1].vol=v/4;}}
+      if(ml>0&&s.y[i]>gH(s.x[i])-0.2&&rnd()<dt*22){const v=Math.min(ml,LIQ_VOL*(1+ml*3|0));s.mleft[i]-=v;spawnLiq(s.x[i],Math.max(s.y[i],gH(s.x[i])+0.2),s.vx[i]*0.5,Math.min(0,s.vy[i]*0.4)-rr(0,1),v,1.3);}
+      if(H[i]>1.3&&ml>0){const gy=gH(s.x[i]);const v=s.mleft[i];s.mleft[i]=0;spawnLiq(s.x[i],Math.max(s.y[i],gy+0.25),s.vx[i]*0.6,s.vy[i]*0.3+rr(0,2),v,1.35);}
       if(s.kind[i]===1)startLeak(s,i);}}
   // 양쪽이 다 녹은 연결은 녹아 없어짐, 반쯤 녹으면 물렁해짐
   for(let b=0;b<s.nb;b++){if(!al[b])continue;const a=ba[b],c=bb[b];if(a>=n||c>=n)continue;const h=Math.min(H[a],H[c]);
@@ -1483,7 +1526,7 @@ function crewJob(c){let best=null,bd=1e9;
 function crewStep(dt){if(!RESC.crew)return;for(const v of RESC.v)if(v.arr&&!v.crewOut&&(v.t==='amb'||!v.aim||RESC.crew.length<4))crewSpawn(v);
   const amb=RESC.v.find(v=>v.t==='amb'&&v.arr)||RESC.v.find(v=>v.arr);
   for(const c of RESC.crew){const walk=(tx,sp)=>{const d=tx-c.x;if(Math.abs(d)<0.15)return true;const nx=c.x+Math.sign(d)*Math.min(Math.abs(d),sp*dt);
-      if(TER.pfire&&(TER.pfire[gIdx(nx)|0]||0)>0.25)return false;c.x=nx;c.face=Math.sign(d);c.ph+=dt*sp*3.2;c.moving=sp;return false;};
+      if(TER.pfire&&(TER.pfire[gIdx(nx)|0]||0)>0.25)return false;if(liqNear(nx,gH(nx)+0.5,2)||MSEG.some((v,q)=>q%2===0&&nx>v-1.5&&nx<MSEG[q+1]+1.5))return false;c.x=nx;c.face=Math.sign(d);c.ph+=dt*sp*3.2;c.moving=sp;return false;};
     c.moving=0;const pp=c.s?c.s.persons:null;
     if(c.st==='home'){const hx=c.v.x-c.v.dir*2.5+(RESC.crew.indexOf(c)%4-1.5)*0.9;walk(hx,1.6);c.think-=dt;if(c.think<=0){c.think=1;const j=crewJob(c);if(j){c.s=j.s;c.k=j.k;c.e=j.e;c.gx=j.gx;j.s.persons.taken[j.k]=1;c.st='toG';}}}
     else if(c.st==='toG'){if(walk(c.gx,3.0))c.st=c.e?'up':'pick',c.t=c.e?0:1.4;}
@@ -1927,7 +1970,7 @@ function draw(){
   const [sx,sy]=Shake.off(STATE.t);
   setWorld(sx,sy);
   drawTerrain();
-  if(S){drawShadows();for(const s of SIMS)drawTrail(s);drawFx(true);drawObstacles(S);drawRescue();for(const s of SIMS)drawPlane(s);for(const s of SIMS)drawEvac(s);drawCrew();drawFx(false);if(STATE.stress)for(const s of SIMS)drawStress(s);}
+  if(S){drawShadows();for(const s of SIMS)drawTrail(s);drawFx(true);drawObstacles(S);drawRescue();for(const s of SIMS)drawPlane(s);for(const s of SIMS)drawEvac(s);drawCrew();drawLiq();drawFx(false);if(STATE.stress)for(const s of SIMS)drawStress(s);}
   drawWater();
   drawGlide();
   if(S&&STATE.ready)drawArrows(S);
@@ -2086,7 +2129,7 @@ function restart(run){
   S=makeSim();
   if(set.scene==='seawall'){const w=predictWall(S);if(w!=null)buildTerrain('seawall',xEstimate(),w);}
   placeObstacles(S);
-  initPools();RESC.on=false;RESC.v=[];RESC.crew=[];RESC.cp=null;
+  initPools();RESC.on=false;RESC.v=[];RESC.crew=[];RESC.cp=null;LIQ.n=0;
   if(set.mode==='land'&&S.wingS&&run!==false&&!STATE.keepPow){const P=S.P,V=set.spd/3.6,Wt=S.tb.Mt*9.81,Sw=S.wingS.area,g=set.gam*DEG;const q=0.5*TUNE.rho*V*V;const CL=Wt*Math.cos(g)/(q*Sw);
     const D=q*Sw*(S.wingS.cd0+0.022+0.02*P.hs.area/Sw+S.wingS.k*CL*CL);let Tm=0;for(const e of P.engines)Tm+=e.jet?e.thrust*Math.max(0.35,1-V*0.0016):Math.min(e.thrust,e.power*e.eta/Math.max(V,1));
     set.pow=Math.round(clamp((D-Wt*Math.sin(-g))/Tm*100,0,100));S.cfg.pow=set.pow;applyFlight(S);}
@@ -2099,7 +2142,7 @@ function restart(run){
 
 /* ===================== 메인 루프 ===================== */
 let SIMS=[];
-function simFrame(d){stepWorld(SIMS,d);for(const s of SIMS){peopleFrame(s,d);frameEffects(s,d);leakStep(s,d);frameStats(s,d);}poolStep(d);moltenStep(d);rescueStep(d);for(const s of SIMS)heatStep(s,d);moltenScan();for(const s of SIMS){evacStep(s,d);fireHarm(s,d);meltStep(s,d);}crewStep(d);}
+function simFrame(d){stepWorld(SIMS,d);for(const s of SIMS){peopleFrame(s,d);frameEffects(s,d);leakStep(s,d);frameStats(s,d);}poolStep(d);moltenStep(d);liqStep(d);rescueStep(d);for(const s of SIMS)heatStep(s,d);moltenScan();for(const s of SIMS){evacStep(s,d);fireHarm(s,d);meltStep(s,d);}crewStep(d);}
 let last=performance.now();
 function loop(now){
   try{
