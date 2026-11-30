@@ -582,7 +582,7 @@ const SHIPS = [
   info: '1903년 영국 큐나드사 증기선. 굴뚝 1개·돛대 4개, 길이 170 m. 1912년 타이타닉 생존자 약 705명을 구했고, 1918년 독일 잠수함의 어뢰 3발을 맞고 가라앉았습니다. 칸막이 수·배수량·탄 사람 수는 어림값.',
 },
 {
-  id: 'heroic', name: '히로익', sub: '1906 · 브리타닉을 구한 배', year: 1906,
+  id: 'heroic', name: '히로익', sub: '1906 · 앞에 큰 기관포', year: 1906,
   L: 97.5, B: 12.5, T: 4.9, D: 7.6, disp: 3300, kn: 16, knMax: 17, kw: 4500,
   beam: { a: 0.28, b: 0.6, pa: 1.5, pb: 1.3 }, cm: 0.9, kg: 0.75,
   hull: [[0,9.2],[0.4,7.2],[1.6,5.8],[3.5,5],[4.5,3.6],[4.8,1.2],[6,0.3],[8,0],[90,0],[93,0.6],[95.5,2.2],[97,4.6],[97.5,9.6],[90,9.4],[80.5,9.2],[80,7.6],[20.5,7.6],[20,9.2],[8,9.2]],
@@ -613,10 +613,10 @@ const SHIPS = [
     { k: 'funnel', u: 46, w: 4.2, v0: 12.4, v1: 24, rake: 1.2, c: '#7f878e', top: 1.2 },
     { k: 'mast', u: 84, v0: 9.3, v1: 27, w: 0.4, rake: 0.8 }, { k: 'mast', u: 14, v0: 9.2, v1: 24, w: 0.4, rake: 0.8 },
     { k: 'wire', pts: [[83.2, 26.6], [97.4, 9.6]] }, { k: 'wire', pts: [[13.2, 23.6], [0.4, 9.2]] }, { k: 'wire', pts: [[83.2, 26.6], [13.2, 23.6]], a: 0.5 },
-    { k: 'pgun', u: 91, v: 9.4, len: 2.6, dir: 1 }, { k: 'pgun', u: 5, v: 9.2, len: 2.2, dir: -1 },
+    { k: 'pgun', u: 90.5, v: 9.4, len: 4.6, dir: 1, big: 1 }, { k: 'pgun', u: 5, v: 9.2, len: 2.2, dir: -1 },
   ],
   people: 110, alarm: 60, react: 40, boatPrep: 240, boatGap: 30, loadMax: 240, raftDrop: 0,
-  info: '1906년 벨파스트–리버풀 여객선(길이 97.5 m, 2,016톤)을 1914년 해군이 앞뒤에 작은 포를 단 무장 승선 증기선으로 바꾼 배. 1916년 병원선 브리타닉이 가라앉았을 때 생존자 494명을 태웠습니다. 병원선은 아니었습니다. 흘수·칸막이·선원 수는 어림값.',
+  info: '1906년 벨파스트–리버풀 여객선(길이 97.5 m, 2,016톤)을 1914년 해군이 포를 단 무장 승선 증기선으로 바꾼 배. 앞에는 큰 기관포, 뒤에는 작은 포. 1916년 병원선 브리타닉이 가라앉았을 때 생존자 494명을 태웠습니다. 병원선은 아니었습니다. 흘수·칸막이·선원 수는 어림값.',
 },
 ];
 
@@ -661,6 +661,39 @@ const ROOMS = {
   ],
   yacht: [['saloon', 3.6, 8.6, 0.45, 2.1, '선실'], ['berth', 8.6, 10.8, 0.45, 1.9, '앞 침대']],
 };
+
+/* ===================== 브리타닉(1916 병원선): 타이타닉 자료를 바탕으로 바뀐 점만 고침 ===================== */
+(function () {
+  const T0 = SHIPS.find(q => q.id === 'titanic');
+  const S = JSON.parse(JSON.stringify(T0));
+  Object.assign(S, {
+    id: 'britannic', name: '브리타닉', sub: '1916 · 병원선', year: 1914,
+    B: 28.7, disp: 53200, kn: 20, knMax: 23.5, kw: 37000, str: 0.06, reluct: 0,
+    colors: { top: '#f1f0ea', bot: '#7d2a1f', stripe: '#2f7d4a', house: '#f1f0ea', deck: '#a88d63' },
+    band: [14.6, 16.4, '#2f7d4a'], gantry: 1, boatSides: 2, boatV: 29.6,
+    people: 1066, alarm: 240, react: 200, boatPrep: 780, boatGap: 40, loadMax: 300, raftDrop: 0,
+    info: '타이타닉 동생 배(길이 269 m). 타이타닉 사고 뒤 칸막이 6개를 B 갑판까지 높이고 보일러실 옆을 이중 선체로 만들어 6칸에 물이 차도 뜨게 했습니다. 큰 격자 대빗에 구명정 48척(척당 75명). 1916년 병원선으로 쓰이다 기뢰에 닿아 55분 만에 가라앉았습니다(1,066명 중 30명 숨짐).',
+  });
+  // 앞쪽 칸막이 6개를 B 갑판(22.6 m)까지
+  S.bulk = S.bulk.map(b => b[0] >= 177 ? [b[0], 22.6] : b);
+  // 구명정 48척: 격자 대빗 6곳 × 4척 × 양쪽
+  S.boats = []; for (const u of [205, 191, 177, 120, 104, 90]) for (let k = 0; k < 4; k++) S.boats.push([u, 75, 'd']);
+  // 윗부분: 타이타닉 것에서 작은 갑판 집 몇 개를 빼고 격자 대빗·빨간 십자가를 더함
+  S.sup = S.sup.filter(b => !(b.k === 'house' && b.v0 >= 28.3 && !b.bridge && b.u0 > 80 && b.u1 < 180));
+  for (const u of [205, 191, 177, 120, 104, 90]) S.sup.push({ k: 'latt', u, v0: 28.4, v1: 37.5, w: 3.4 });
+  for (const u of [62, 134, 212]) S.sup.push({ k: 'cross', u, v: 19.0, r: 3.0 });
+  // 탄 사람(가라앉을 때): 선원 673명, 의무병·간호사 등 393명. 환자는 없었음(데리러 가는 길)
+  S.berths = [[0, 110, 208, 150, 0], [0, 66, 108, 50, 0], [1, 240, 261, 120, 0], [3, 140, 200, 180, 0], [4, 100, 200, 90, 0], [14, 180, 210, 23, 0], [5, 120, 160, 60, 0],
+    [10, 120, 205, 150, 1], [5, 100, 200, 110, 1], [13, 120, 200, 77, 2], [4, 50, 100, 56, 1]];
+  SHIPS.push(S);
+  // 방: 1등실 식당·라운지·특실 → 병실, 응접실 → 수술실
+  ROOMS.britannic = ROOMS.titanic.map(r => {
+    const q = r.slice();
+    if (q[5] === '1등실 응접실') { q[0] = 'surgery'; q[5] = '수술실'; }
+    else if (['dining', 'lounge', 'suite', 'cafe'].includes(q[0]) && q[3] >= 16.5) { q[0] = 'ward'; q[5] = '병실 (옛 ' + q[5] + ')'; }
+    return q;
+  });
+})();
 const RC = { wall: '#3b342d', wallL: '#4b3f33', wallG: '#3a3f46', floor: '#5b4632', carpet: '#6e2c2c', wood: '#6e4b2c', bed: '#d1cab8', blanket: '#7a3b3b', metal: '#5a636d', glow: 'rgba(255,214,140,.6)', sky: ['#7fb1d8', '#bcd8ea'], skyN: ['#050a14', '#10203a'] };
 function rr(x, y, w, h) { ctx.fillRect(x, y, w, h); }
 function drawRooms(S, px) {
@@ -908,6 +941,23 @@ const ROOMDRAW = {
   sonar(u0, u1, v0, v1) { roomBox(u0, u1, v0, v1, '#2c333b'); ctx.fillStyle = '#5a6570'; ctx.beginPath(); ctx.ellipse((u0 + u1) / 2, v0 + 2.5, 3, 1.6, 0, 0, 7); ctx.fill(); },
   batt(u0, u1, v0, v1) { roomBox(u0, u1, v0, v1, '#2c3035'); for (let u = u0 + 0.2; u < u1 - 0.3; u += 0.5) { ctx.fillStyle = '#4a5560'; rr(u, v0 + 0.1, 0.42, v1 - v0 - 0.2); ctx.fillStyle = '#c0392b'; rr(u + 0.1, v1 - 0.28, 0.1, 0.08); } },
   seats(u0, u1, v0, v1, det, lit) { roomBox(u0, u1, v0, v1, '#d8dce0', '#5a6a7a'); if (!det) return; for (let u = u0 + 0.6; u < u1 - 0.6; u += 0.95) { ctx.fillStyle = '#2f5d8a'; rr(u, v0 + 0.45, 0.55, 0.12); rr(u, v0 + 0.45, 0.14, 0.75); ctx.fillStyle = '#555'; rr(u + 0.2, v0 + 0.18, 0.08, 0.3); } for (let u = u0 + 2; u < u1; u += 5) lamp(u, v1 - 0.3, lit, 0.12); },
+  ward(u0, u1, v0, v1, det, lit) {
+    roomBox(u0, u1, v0, v1, '#d9d6cc', '#8a8070'); if (!det) return;
+    for (let u = u0 + 0.5; u < u1 - 2.2; u += 2.5) {
+      ctx.fillStyle = '#6b6f74'; rr(u, v0 + 0.18, 0.08, 0.6); rr(u + 1.9, v0 + 0.18, 0.08, 0.75);
+      ctx.fillStyle = '#f4f4f0'; rr(u, v0 + 0.6, 2.0, 0.22); ctx.fillStyle = '#b8c4cc'; rr(u + 0.5, v0 + 0.78, 1.45, 0.12); ctx.fillStyle = '#ffffff'; rr(u + 0.05, v0 + 0.8, 0.4, 0.14);
+      ctx.fillStyle = '#c8261e'; rr(u + 1.05, v0 + 0.8, 0.3, 0.1);
+    }
+    for (let u = u0 + 3; u < u1; u += 6) lamp(u, v1 - 0.4, lit, 0.15);
+  },
+  surgery(u0, u1, v0, v1, det, lit) {
+    roomBox(u0, u1, v0, v1, '#cfe0dc', '#9aa6a0'); if (!det) return;
+    const m = (u0 + u1) / 2;
+    ctx.fillStyle = '#7a8288'; rr(m - 0.15, v0 + 0.18, 0.3, 0.75); ctx.fillStyle = '#eef2f2'; rr(m - 1.1, v0 + 0.9, 2.2, 0.18);
+    ctx.fillStyle = lit ? 'rgba(255,250,220,.9)' : '#888'; ctx.beginPath(); ctx.ellipse(m, v1 - 0.7, 0.8, 0.25, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#9aa3aa'; for (let u = u0 + 0.6; u < u0 + 3; u += 1.1) rr(u, v0 + 0.18, 0.8, 1.6);
+    ctx.fillStyle = '#c8261e'; rr(u1 - 2, v1 - 1.4, 1, 0.3); rr(u1 - 1.65, v1 - 1.75, 0.3, 1);
+  },
   saloon(u0, u1, v0, v1, det, lit) { roomBox(u0, u1, v0, v1, '#6e4b2c', '#8a6a48'); if (!det) return; ctx.fillStyle = '#e8e0d0'; rr(u0 + 0.3, v0 + 0.18, 1.6, 0.35); table(u0 + 2.8, v0 + 0.18, 0.9, '#8a5a34'); ctx.fillStyle = '#3a3d42'; rr(u1 - 1.2, v0 + 0.18, 0.9, 0.75); },
 };
 function drawRoomFX(S, px) { // 파티 조명처럼 움직이는 것만
@@ -1201,6 +1251,7 @@ function initSim() {
   for (const o of sim.objs) if (o.k === 'rock') rockPoly(o);
   sim.rocks = sim.objs.filter(o => o.k === 'rock');
   for (const h of setup.holes) addHole(pc, h.u, h.v, h.a, h.kind, true);
+  for (const g of (setup.gone || [])) for (const c of pc.comps) if (Math.abs(c.u1 - g) < 0.6) c.gone = true;
   initPeople();
   settle(pc);
 }
@@ -1872,6 +1923,7 @@ function initPeople() {
   seq.forEach(b => b.order = order++);
   sim.boats.filter(b => b.kind === 'c').forEach(b => b.order = order++);
   sim.boats.filter(b => b.kind === 'f').forEach(b => b.order = 999);
+  { const cnt = {}; for (const b of sim.boats) { const key = b.u + ':' + b.side; b.stack = cnt[key] || 0; cnt[key] = b.stack + 1; } }
   if (!setup.occ) return;
   srand(7 + S.id.length * 31);
   for (const bt of S.berths) {
@@ -2370,6 +2422,7 @@ function drawHullOut(pc, px) {
   ctx.beginPath(); for (let v = 1.2; v < T.vmax; v += Math.max(0.5, S.D / 9)) { ctx.moveTo(T.umin, v); ctx.lineTo(T.umax, v); } ctx.stroke();
   if (S.id !== 'sub' && S.id !== 'ddg' && S.id !== 'cruise') { ctx.fillStyle = C.stripe; ctx.fillRect(T.umin, S.D - S.D * 0.035, T.umax - T.umin, Math.max(px, S.D * 0.012)); }
   if (S.id === 'ferry') { ctx.fillStyle = C.stripe; ctx.fillRect(T.umin, 2.9, T.umax, 0.45); }
+  if (S.band) { ctx.fillStyle = S.band[2]; ctx.fillRect(T.umin - 5, S.band[0], T.umax - T.umin + 10, S.band[1] - S.band[0]); }
   const lit = sim.power && NIGHT();
   for (const pr of S.ports) {
     const r = Math.max(px * 0.9, S.id === 'titanic' ? 0.32 : 0.18);
@@ -2430,7 +2483,7 @@ function drawHullWater(pc, px, mode) {
 function drawShell(pc, px) {
   const T = pc.T, S = T.S, C = S.colors;
   ctx.lineJoin = 'round';
-  hullPath(S); ctx.strokeStyle = C.top === '#f3f5f7' || C.top === '#eef1f4' || C.top === '#f3f5f7' ? '#9aa3ad' : C.top; ctx.lineWidth = Math.max(px * 2.5, S.D * 0.022); ctx.stroke();
+  hullPath(S); ctx.strokeStyle = ['#f3f5f7', '#eef1f4', '#f1f0ea'].includes(C.top) ? '#9aa3ad' : C.top; ctx.lineWidth = Math.max(px * 2.5, S.D * 0.022); ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.rect(T.umin - 5, T.vmin - 5, T.umax - T.umin + 10, S.T - T.vmin + 5); ctx.clip();
   hullPath(S); ctx.strokeStyle = C.bot; ctx.lineWidth = Math.max(px * 2.5, S.D * 0.022); ctx.stroke(); ctx.restore();
 }
@@ -2528,6 +2581,31 @@ function drawSupEl(S, b, px, mode, i, pass) {
   } else if (b.k === 'tower') {
     ctx.fillStyle = '#1f2327'; ctx.beginPath(); ctx.moveTo(b.u0, b.v0); ctx.lineTo(b.u1, b.v0); ctx.lineTo(b.u1 - 0.6, b.v1); ctx.lineTo(b.u0 + 1.6, b.v1); ctx.closePath(); ctx.fill();
   } else if (b.k === 'fin') { pathPoly(b.pts); ctx.fillStyle = '#1f2327'; ctx.fill(); }
+  else if (b.k === 'latt') { // 브리타닉의 거대한 격자 대빗(구명정을 여러 척 내림)
+    const a = b.u - b.w / 2, c = b.u + b.w / 2;
+    ctx.strokeStyle = '#d9d6cc'; ctx.lineWidth = Math.max(px, 0.28);
+    ctx.beginPath(); ctx.moveTo(a, b.v0); ctx.lineTo(a, b.v1); ctx.lineTo(c, b.v1); ctx.lineTo(c, b.v0); ctx.stroke();
+    ctx.lineWidth = Math.max(px, 0.1); ctx.beginPath(); let up = true;
+    for (let v = b.v0; v < b.v1 - 0.6; v += 1.2) { ctx.moveTo(up ? a : c, v); ctx.lineTo(up ? c : a, v + 1.2); up = !up; }
+    ctx.stroke();
+  }
+  else if (b.k === 'cross') { // 병원선 빨간 십자가(겉모습에서만)
+    if (mode !== 'out') return;
+    ctx.fillStyle = '#f6f5f0'; rr(b.u - b.r, b.v - b.r, b.r * 2, b.r * 2);
+    ctx.fillStyle = '#c8261e'; rr(b.u - b.r * 0.8, b.v - b.r * 0.24, b.r * 1.6, b.r * 0.48); rr(b.u - b.r * 0.24, b.v - b.r * 0.8, b.r * 0.48, b.r * 1.6);
+  }
+  else if (b.k === 'pgun' && b.big) { // 큰 기관포(1차 대전 영국 배의 '폼폼' 같은 모양)
+    const d = b.dir || 1, u = b.u, v = b.v;
+    ctx.fillStyle = '#4c545b'; rr(u - 0.7, v, 1.4, 0.35); rr(u - 0.35, v + 0.35, 0.7, 1.3);
+    ctx.fillStyle = '#5c646b'; ctx.beginPath(); ctx.moveTo(u - 1.1 * d, v + 1.4); ctx.lineTo(u + 1.0 * d, v + 1.4); ctx.lineTo(u + 0.85 * d, v + 3.3); ctx.lineTo(u - 0.6 * d, v + 3.6); ctx.lineTo(u - 1.1 * d, v + 3.1); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = Math.max(px, 0.05); ctx.stroke();
+    ctx.fillStyle = '#3f464c'; rr(Math.min(u + 0.6 * d, u + (b.len * 0.55) * d), v + 2.05, Math.abs(b.len * 0.55 - 0.6), 0.62);
+    ctx.strokeStyle = '#2f3539'; ctx.lineWidth = Math.max(px, 0.05); ctx.beginPath(); for (let k = 0; k < 5; k++) { const x = u + (0.8 + k * 0.42) * d; ctx.moveTo(x, v + 2.05); ctx.lineTo(x, v + 2.67); } ctx.stroke();
+    ctx.strokeStyle = '#3a4146'; ctx.lineWidth = Math.max(px, 0.3); ctx.beginPath(); ctx.moveTo(u + (b.len * 0.55) * d, v + 2.36); ctx.lineTo(u + b.len * d, v + 2.42); ctx.stroke();
+    ctx.fillStyle = '#2c3236'; rr(u + b.len * d - (d > 0 ? 0.35 : -0.05), v + 2.18, 0.3, 0.48);
+    ctx.fillStyle = '#6a5a3a'; rr(u - 1.0 * d - (d > 0 ? 0.6 : 0), v + 1.5, 0.6, 0.7);
+    ctx.fillStyle = '#c9a54a'; for (let k = 0; k < 4; k++) rr(u - 0.95 * d - (d > 0 ? 0.5 : 0) + k * 0.12, v + 2.2, 0.07, 0.18);
+  }
   else if (b.k === 'pgun') { // 받침대 위 작은 포(방패 + 가는 포신)
     const d = b.dir || 1;
     ctx.fillStyle = '#545c63'; rr(b.u - 0.22, b.v, 0.44, 1.0);
@@ -2557,8 +2635,8 @@ function drawStowedBoats(pc, px) {
       drawBigBoat(b.u, S.boatV, 1);
     } else {
       const far = b.side === 1; const len = b.cap >= 60 ? 9.2 : 7.6;
-      const v0 = S.boatV + (b.kind === 'f' ? 1.4 : 0) + (far ? 0.25 : 0);
-      if (b.kind === 'd' && !far) { ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = Math.max(px, 0.18); ctx.beginPath(); ctx.moveTo(b.u - len / 2 + 0.3, S.boatV - 1.3); ctx.quadraticCurveTo(b.u - len / 2 - 0.4, S.boatV + 2.8, b.u - len / 2 + 0.6, S.boatV + 2.4); ctx.moveTo(b.u + len / 2 - 0.3, S.boatV - 1.3); ctx.quadraticCurveTo(b.u + len / 2 + 0.4, S.boatV + 2.8, b.u + len / 2 - 0.6, S.boatV + 2.4); ctx.stroke(); }
+      const v0 = S.boatV + (b.kind === 'f' ? 1.4 : 0) + (far ? 0.25 : 0) + (S.gantry ? (b.stack || 0) * 1.6 : 0);
+      if (b.kind === 'd' && !far && !S.gantry) { ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = Math.max(px, 0.18); ctx.beginPath(); ctx.moveTo(b.u - len / 2 + 0.3, S.boatV - 1.3); ctx.quadraticCurveTo(b.u - len / 2 - 0.4, S.boatV + 2.8, b.u - len / 2 + 0.6, S.boatV + 2.4); ctx.moveTo(b.u + len / 2 - 0.3, S.boatV - 1.3); ctx.quadraticCurveTo(b.u + len / 2 + 0.4, S.boatV + 2.8, b.u + len / 2 - 0.6, S.boatV + 2.4); ctx.stroke(); }
       drawBoatShape(b.u, v0, len, far ? 0.6 : 1, b.kind === 'c' || b.kind === 'f', 0);
     }
     ctx.restore();
@@ -2725,16 +2803,18 @@ function implodeCheck(pc) {
 }
 
 /* ===================== 떨어져 나가는 윗부분(굴뚝·돛대·컨테이너…) ===================== */
-const SUPMASS = { pgun: 2.5, funnel: 0.32, mast: 0.5, crane: 0.6, gun: 3, radar: 1.5, gantry: 0.8, winch: 2, boom: 0.3, sail: 0.06, house: 1.8, box: 1.5, slide: 0.3, vls: 2, tower: 3 };
-const SUPDEN = { pgun: 7.8, funnel: 7.8, mast: 7.8, crane: 7.8, gun: 7.8, radar: 5, gantry: 7.8, winch: 7.8, boom: 2.7, sail: 1.6, house: 2.2, box: 2.2, slide: 0.9, vls: 6, tower: 3 };
-const SUPHOLD = { pgun: [80, 6], funnel: [32, 2.4], mast: [36, 2], crane: [34, 3], gun: [80, 6], radar: [70, 5], gantry: [40, 3], winch: [70, 6], boom: [45, 1.5], sail: [55, 1], house: [70, 4], box: [70, 4], slide: [40, 2], vls: [90, 8] }; // [기울기 한계°, 견디는 힘(g)]
+const SUPMASS = { latt: 0.6, pgun: 2.5, funnel: 0.32, mast: 0.5, crane: 0.6, gun: 3, radar: 1.5, gantry: 0.8, winch: 2, boom: 0.3, sail: 0.06, house: 1.8, box: 1.5, slide: 0.3, vls: 2, tower: 3 };
+const SUPDEN = { latt: 7.8, pgun: 7.8, funnel: 7.8, mast: 7.8, crane: 7.8, gun: 7.8, radar: 5, gantry: 7.8, winch: 7.8, boom: 2.7, sail: 1.6, house: 2.2, box: 2.2, slide: 0.9, vls: 6, tower: 3 };
+const SUPHOLD = { latt: [42, 2.5], pgun: [80, 6], funnel: [32, 2.4], mast: [36, 2], crane: [34, 3], gun: [80, 6], radar: [70, 5], gantry: [40, 3], winch: [70, 6], boom: [45, 1.5], sail: [55, 1], house: [70, 4], box: [70, 4], slide: [40, 2], vls: [90, 8] }; // [기울기 한계°, 견디는 힘(g)]
 function supBox(b) {
   switch (b.k) {
     case 'funnel': return [b.u - b.w / 2 - (b.rake || 0), b.u + b.w / 2, b.v0, b.v1];
     case 'mast': return [b.u - (b.rake || 0) - Math.max(b.w, b.yard ? b.yard[1] : 0), b.u + Math.max(b.w, b.yard ? b.yard[1] : 0), b.v0, b.v1];
     case 'crane': return [b.u - Math.abs(b.boom) - 0.3, b.u + Math.abs(b.boom) + 0.3, b.v0, b.v1 + Math.abs(b.boom) * 0.4];
     case 'gun': return [b.u - 2.4, b.u + b.len, b.v, b.v + 2.2];
-    case 'pgun': { const e = b.u + b.len * (b.dir || 1); return [Math.min(b.u - 0.6, e), Math.max(b.u + 0.6, e), b.v, b.v + 2]; }
+    case 'latt': return [b.u - b.w / 2 - 0.3, b.u + b.w / 2 + 0.3, b.v0, b.v1];
+    case 'cross': return [b.u - b.r, b.u + b.r, b.v - b.r, b.v + b.r];
+    case 'pgun': { const e = b.u + b.len * (b.dir || 1); return [Math.min(b.u - (b.big ? 1.8 : 0.6), e), Math.max(b.u + (b.big ? 1.8 : 0.6), e), b.v, b.v + (b.big ? 3.7 : 2)]; }
     case 'radar': case 'winch': return [b.u - b.r, b.u + b.r, b.v - b.r, b.v + b.r];
     case 'boom': return [b.u0, b.u1, b.v - 0.2, b.v + 0.2];
     case 'vls': return [b.u0, b.u1, b.v - 0.6, b.v + 0.3];
@@ -2759,7 +2839,7 @@ function detachSup(pc, idx, kick) {
   // 그 돛대에 걸린 줄도 같이
   if (b.k === 'mast') S.sup.forEach((q, j) => { if (q.k === 'wire' && q.pts.some(p => Math.hypot(p[0] - (b.u - (b.rake || 0)), p[1] - b.v1) < 4)) sim.lost.add(j); });
   if (!sim.lostLog) sim.lostLog = {};
-  const nm = { pgun: '포가', funnel: '굴뚝이', mast: '돛대가', crane: '기중기가', house: '갑판 위 건물이', gantry: '그물 기둥이', sail: '돛이', slide: '미끄럼틀이', radar: '레이더가', gun: '대포가' }[b.k];
+  const nm = { latt: '격자 대빗이', pgun: '포가', funnel: '굴뚝이', mast: '돛대가', crane: '기중기가', house: '갑판 위 건물이', gantry: '그물 기둥이', sail: '돛이', slide: '미끄럼틀이', radar: '레이더가', gun: '대포가' }[b.k];
   if (nm && !sim.lostLog[b.k]) { sim.lostLog[b.k] = 1; logMsg(nm + ' 부러져 떨어져 나갔습니다', 'w'); }
   sfx('crash', 0.35);
 }
@@ -3661,12 +3741,17 @@ const PRESETS = [
   { n: '구축함 · 옆구리 어뢰', f: () => { setup.ship = 3; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 0; setup.objs = [{ k: 'torp', wait: 1, u: 66, v: 3, keel: false, tt: 2.5 }]; setup.real = null; timeScale = 5; } },
   { n: '잠수함 · 물이 새면서 깊이 한계', f: () => { setup.ship = 4; Object.assign(SEA, { wave: 1, depth: 3800, temp: 4 > 0 ? 15 : 15, night: 0 }); setup.kn = 6; setup.holes = [{ u: 15, v: 1.6, a: 0.008, kind: 'hole' }]; setup.autoDive = 150; setup.real = '물이 새면 조절 탱크로 무게를 맞추다가, 한계를 넘으면 가라앉습니다. 빨리 "비상 부상"을 누르면 살 수도 있습니다. 깊을수록 공기를 넣기 어렵습니다.'; timeScale = 5; } },
   { n: '어선 · 거친 바다에서 기관실 구멍', f: () => { setup.ship = 6; Object.assign(SEA, { wave: 2, depth: 200, temp: 15, night: 0 }); setup.kn = 8; setup.holes = [{ u: 8, v: 1.0, a: 0.15, kind: 'hole' }]; setup.real = null; timeScale = 5; } },
+  { n: '1916년 케아 해협 · 브리타닉 기뢰', f: () => { setup.ship = 11; Object.assign(SEA, { wave: 0, depth: 120, temp: 15, night: 0 }); setup.kn = 20;
+    const ports = []; for (let u = 150; u < 262; u += 5) { ports.push({ u, v: 12.1, a: 0.07, kind: 'port' }); ports.push({ u: u + 2.5, v: 14.9, a: 0.07, kind: 'port' }); }
+    setup.holes = [{ u: 224, v: 2.5, a: 2.2, kind: 'hole' }, { u: 226, v: 6, a: 0.8, kind: 'hole' }].concat(ports);
+    setup.gone = [224.1, 209.1, 193.1]; setup.rescue = 6600;
+    setup.real = '실제 1916년 11월 21일 아침 8시 12분: 에게해 케아 해협에서 기뢰에 닿았습니다. 2번·3번 짐칸 사이가 터지고 보일러실 문이 안 닫혀 6칸에 물이 찼는데, 그것만으로는 버틸 수 있었습니다. 그런데 간호사들이 바람이 통하게 열어 둔 둥근 창들이 물에 잠기면서 물이 더 들어와 55분 만에 가라앉았습니다. 바다가 120 m로 얕아서 꼬리가 아직 물 위에 있을 때 뱃머리가 바닥에 닿아 구겨졌습니다. 1,066명 중 30명이 숨졌습니다.'; timeScale = 20; } },
   { n: '1918년 카르파티아 · 어뢰 3발', f: () => { setup.ship = 9; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 14; setup.objs = [{ k: 'torp', wait: 1, u: 76, v: 5, keel: false, tt: 2.5, a: 2.5, nb: 1 }, { k: 'torp', wait: 1, u: 120, v: 5.5, keel: false, tt: 4, a: 2.5, nb: 1 }, { k: 'torp', wait: 1, u: 60, v: 5, keel: false, tt: 600, a: 2.5, nb: 1 }]; setup.rescue = 5400; setup.real = '실제 1918년 7월 17일: 아일랜드 남쪽 바다에서 독일 잠수함 U-55의 어뢰를 맞았습니다. 두 발이 먼저 맞고, 한 발이 조금 뒤에 또 맞아 가라앉았습니다. 기관실에 있던 5명이 숨졌고, 나머지는 구명정으로 대피해 구조됐습니다.'; timeScale = 20; } },
   { n: '히로익 · 앞쪽 짐칸 밑에서 기뢰가 터짐', f: () => { setup.ship = 10; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 12; setup.objs = [{ k: 'torp', wait: 1, u: 84, v: -4, keel: true, tt: 2.5 }]; setup.real = '히로익은 실제로는 가라앉지 않았습니다. 이 장면은 브리타닉처럼 기뢰에 닿았다면 어떻게 될지 해 보는 실험입니다.'; timeScale = 5; } },
   { n: '요트 · 용골 볼트가 풀려 물이 샘', f: () => { setup.ship = 7; Object.assign(SEA, { wave: 2, depth: 200, temp: 15, night: 0 }); setup.kn = 5; setup.holes = [{ u: 5.8, v: 0.25, a: 0.02, kind: 'hole' }]; setup.real = '요트가 가라앉는 흔한 까닭 가운데 하나가 용골을 붙잡는 볼트가 헐거워져 바닥에서 물이 새는 것입니다.'; timeScale = 5; } },
 ];
 function loadPreset(i) {
-  setup.preset = i; setup.objs = []; setup.holes = []; setup.kn = null; setup.rescue = null; setup.clock = null; setup.real = null; setup.autoDive = null; setup.alarm = null;
+  setup.preset = i; setup.objs = []; setup.holes = []; setup.gone = null; setup.kn = null; setup.rescue = null; setup.clock = null; setup.real = null; setup.autoDive = null; setup.alarm = null;
   PRESETS[i].f(); setWaves(SEA.wave);
   restart(); saveCfg();
 }
