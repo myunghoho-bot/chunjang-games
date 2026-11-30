@@ -144,7 +144,9 @@ const TUNE = {
   rndStep: 2.0,          // 무작위 행성 계산 간격(백만 년)
   rndSpeedTau: 10,       // 판 빠르기가 바뀔 때 걸리는 시간(백만 년)
   lockStart: 2850,       // 무작위 행성: 한쪽 면만 별을 보게 되는 때(백만 년)
-  eyeStart: 3000, eyeEnd: 3600,   // 모항성이 부풀어 눈알 행성이 되는 때(백만 년)
+  eyeStart: 3000, eyeEnd: 3100,   // 모항성이 급팽창해 눈알 행성이 되는 때(백만 년, 1억 년 만에)
+  deathAt: 3160,         // 모항성이 백색 왜성/중성자별이 되는 때(백만 년)
+  nsChance: 0.4,         // 중성자별이 될 확률(나머지는 백색 왜성)
 };
 
 const $ = id => document.getElementById(id);
@@ -373,7 +375,7 @@ const FS2 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uF; uniform sampler2D uD1;
 uniform int uMode; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
-uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock;
+uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uDead; uniform int uRem;
 ${COMMON}
 out vec4 o;
 vec4 F(ivec2 c){ c = clamp(c, ivec2(0), ivec2(uRes) - 1); return texelFetch(uF, c, 0); }
@@ -478,6 +480,16 @@ void main(){
       col = mix(col, ice * mix(1.0, 0.75, smoothstep(140.0, 180.0, tt)), smoothstep(iceR - 9.0, iceR + 9.0, tt));
       // 눈동자 둘레 빛
       col += vec3(1.0, 0.45, 0.1) * 0.25 * uEye * (1.0 - smoothstep(0.0, 14.0, abs(tt - pupR)));
+    }
+    if (uDead > 0.001) {
+      // 별이 죽은 뒤: 빛이 거의 없어 행성 전체가 얼어붙음
+      vec3 frost = uRem == 1
+        ? (e > 0.0 ? vec3(.36,.34,.40) : vec3(.55,.55,.66)) * (0.55 + 0.5 * sh)    // 중성자별: 바다가 날아간 어두운 얼음 땅
+        : (e > 0.0 ? vec3(.70,.74,.80) : vec3(.80,.86,.93)) * (0.55 + 0.5 * sh);   // 백색 왜성: 하얗게 언 바다
+      float edge = 0.0;
+      col = mix(col, frost, uDead);
+      col *= mix(1.0, uRem == 1 ? 0.5 : 0.62, uDead);
+      col += (uRem == 1 ? vec3(0.10, 0.04, 0.16) : vec3(0.03, 0.06, 0.10)) * uDead * (1.0 - smoothstep(0.0, 120.0, tt));
     }
   }
   // 판 색
@@ -927,7 +939,7 @@ function newPlanet() {
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.lastDrift = 0; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
   rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value });
   addLog('새 행성이 생겼습니다. 판 ' + K + '개.');
@@ -1096,16 +1108,33 @@ function rndUpdate(dtSim) {
   rnd.worker.postMessage({ type: 'step', dt: sim.T - rnd.snapT, rots, merge, split });
 }
 
-function eyeAt(T) { return smooth(TUNE.eyeStart, TUNE.eyeEnd, T); }
-const STAR_EVENTS = [
-  [2850, '행성이 한쪽 면만 모항성을 보게 됩니다(조석 고정). 낮 쪽과 밤 쪽이 정해집니다.'],
-  [3000, '모항성이 부풀기 시작합니다. 별이 더 크고 밝아집니다.'],
-  [3200, '낮 쪽 바다가 마르기 시작합니다. 밤 쪽은 얼음으로 덮입니다.'],
-  [3450, '별 바로 아래 땅이 녹아 붉게 빛납니다.'],
-  [3600, '눈알 행성이 되었습니다. 낮과 밤 경계의 띠에만 물과 생명이 남습니다.'],
-];
+function deadAt(T) { return smooth(TUNE.deathAt, TUNE.deathAt + 15, T); }
+function eyeAt(T) { return smooth(TUNE.eyeStart, TUNE.eyeEnd, T) * (1 - deadAt(T)); }
+function starEvents() {
+  const ns = rnd.remnant === 'ns', d = TUNE.deathAt;
+  return [
+    [2850, '행성이 한쪽 면만 모항성을 보게 됩니다(조석 고정). 낮 쪽과 밤 쪽이 정해집니다.'],
+    [TUNE.eyeStart, '모항성이 갑자기 부풀기 시작합니다. 적색 거성이 됩니다.'],
+    [TUNE.eyeStart + 40, '낮 쪽 바다가 마르기 시작합니다. 밤 쪽은 얼음으로 덮입니다.'],
+    [TUNE.eyeStart + 75, '별 바로 아래 땅이 녹아 붉게 빛납니다.'],
+    [TUNE.eyeEnd, '1억 년 만에 눈알 행성이 되었습니다. 낮과 밤 경계의 띠에만 물과 생명이 남습니다.'],
+    [d, ns ? '모항성이 초신성으로 폭발합니다. 남은 것은 지름 20 km의 중성자별(펄서)입니다.'
+           : '모항성이 바깥 껍질을 날려 보내고, 지구만 한 백색 왜성이 남습니다.'],
+    [d + 15, ns ? '폭발에 바다가 날아가고, 빛이 거의 없어 행성 전체가 어둡게 얼어붙습니다.'
+                : '빛이 아주 약해져 행성 전체가 얼어붙습니다.'],
+  ];
+}
 function starCheck() {
-  for (const e of STAR_EVENTS) if (sim.T >= e[0] && !rnd.starDone[e[0]]) { rnd.starDone[e[0]] = 1; addLog(e[1]); }
+  for (const e of starEvents()) if (sim.T >= e[0] && !rnd.starDone[e[0]]) {
+    rnd.starDone[e[0]] = 1; addLog(e[1]);
+    if (e[0] === TUNE.deathAt && sim.T < TUNE.deathAt + 20) rnd.flashT = performance.now();
+  }
+}
+function starText(T) {
+  const dd = deadAt(T);
+  if (dd > 0.5) return rnd.remnant === 'ns' ? '모항성: 중성자별(펄서)' : '모항성: 백색 왜성';
+  const e = smooth(TUNE.eyeStart, TUNE.eyeEnd, T);
+  return '모항성 크기 ' + (1 + 0.08 * T / 1000 + 180 * e * e).toFixed(e > 0.05 ? 0 : 2) + '배' + (e > 0.3 ? ' (적색 거성)' : '');
 }
 /* ---------- 그리기 ---------- */
 function setView(prog) {
@@ -1168,6 +1197,8 @@ function draw() {
   gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0);
   gl.uniform1f(P2.u.uExag, TUNE.reliefExag);
   gl.uniform1f(P2.u.uEye, isE ? 0 : eyeAt(T));
+  gl.uniform1f(P2.u.uDead, isE ? 0 : deadAt(T));
+  gl.uniform1i(P2.u.uRem, !isE && rnd.remnant === 'ns' ? 1 : 0);
   gl.uniform1f(P2.u.uLock, isE ? 0 : smooth(TUNE.lockStart, TUNE.lockStart + 150, T));
   gl.uniform1f(P2.u.uWarm, isE ? (T < -34 ? 1 : 0) * smooth(-300, -270, T) + (T >= -34 && T < -3 ? 0.4 : 0) : 0.5);
   const hues = new Float32Array(17); for (let i = 0; i < 17; i++) hues[i] = isE ? (i * 0.618034 + 0.05) % 1 : rnd.plates[i] ? rnd.plates[i].hue : 0;
@@ -1208,7 +1239,23 @@ function drawOverlay() {
         ctx.textAlign = 'center';
       }
     }
-  } else if (opt.names && rnd.started) {
+  } else if (rnd.started) {
+    const now = performance.now(), ft = (now - (rnd.flashT || -1e9)) / 1000;
+    if (ft >= 0 && ft < 3.5) {
+      if (rnd.remnant === 'ns') { ctx.fillStyle = `rgba(255,250,240,${Math.max(0, 1 - ft / 2.2) * 0.95})`; ctx.fillRect(0, 0, W, H); }
+      else {
+        const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * (0.2 + ft * 0.25));
+        const a = Math.max(0, 1 - ft / 3.5) * 0.55;
+        g.addColorStop(0, `rgba(120,255,220,0)`); g.addColorStop(0.75, `rgba(90,230,210,${a})`); g.addColorStop(1, `rgba(60,120,200,0)`);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+    }
+    if (rnd.remnant === 'ns' && deadAt(T) > 0.5) {
+      const ph = (now / 700) % 1, pulse = Math.exp(-ph * 9);
+      ctx.fillStyle = `rgba(170,120,255,${0.10 * pulse})`; ctx.fillRect(0, 0, W, H);
+    }
+  }
+  if (sim.mode !== 'earth' && opt.names && rnd.started) {
     for (let p = 1; p <= 16; p++) {
       const pl = rnd.plates[p];
       if (!pl.alive || !pl.cen || pl.area < 0.02 * TUNE.rndW * TUNE.rndH / PI * 2) continue;
@@ -1260,7 +1307,7 @@ function drawTL() {
     tx.fillStyle = '#8c9bb2'; tx.textAlign = 'left';
     tx.fillText('가장 큰 대륙이 차지하는 비율 (위쪽 칸 = 초대륙)', 6 * d, gy0 + gh * 0.14);
     tx.textAlign = 'center';
-    for (const e of STAR_EVENTS) if (e[0] >= a && e[0] <= b) { tx.fillStyle = 'rgba(255,120,60,.9)'; tx.fillRect(X(e[0]) - d, gy0, 2 * d, gh); }
+    for (const e of starEvents()) if (e[0] >= a && e[0] <= b) { tx.fillStyle = 'rgba(255,120,60,.9)'; tx.fillRect(X(e[0]) - d, gy0, 2 * d, gh); }
     tx.fillStyle = '#8c9bb2';
     const step = 100; for (let t = Math.ceil(a / step) * step; t <= b; t += step) { const x = X(t); tx.fillRect(x - 0.5, gy0 + gh, 1, 3 * d); tx.fillText(fmtElapsed(t), x, h - 7 * d); }
   }
@@ -1288,8 +1335,7 @@ function updateInfo() {
     $('timeTxt').textContent = fmtElapsed(T) + ' 지남';
     const st = rnd.stat;
     const alive = rnd.plates.filter(p => p.alive).length;
-    const star = 1 + 0.08 * T / 1000 + 1.6 * eyeAt(T);
-    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · 모항성 크기 ${star.toFixed(2)}배${eyeAt(T) > 0.99 ? ' · 눈알 행성' : T > TUNE.lockStart ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
+    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${starText(T)}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > TUNE.lockStart ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
     const l = rnd.log[0];
     const key = l ? l[0] + l[1] : '';
     if (key !== lastEv) { lastEv = key; $('eventBox').innerHTML = l ? `<div class="ev"><span class="when">${fmtElapsed(l[0])}</span>${l[1]}</div>` : ''; }
