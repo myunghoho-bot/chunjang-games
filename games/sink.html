@@ -1084,6 +1084,7 @@ function newPiece(T, i0, i1) {
   let I = 0; for (let i = i0; i < i1; i++) { const s = sl[i]; I += s.m * ((s.u - pc.cu) ** 2 + (s.mv - pc.cv) ** 2 + (s.du * s.du + (s.vt - s.vb) ** 2) / 12); }
   pc.I = I; pc.len = uB - uA;
   pc.hasStern = i0 === 0; pc.hasBow = i1 === n;
+  crushInit(pc);
   return pc;
 }
 
@@ -1411,7 +1412,7 @@ function contact(pc, xc, yc, vcx, vcy, M, dt, evx, evy) {
   for (const p of pts) {
     if (p[0] < pc.uA - 0.01 || p[0] > pc.uB + 0.01) continue;
     if (p[0] > T.umax - pc.crushBow) continue;
-    const du = p[0] - pc.cu, dv = p[1] - pc.cv;
+    const du = p[0] - pc.cu, dv = (pc.crushVer ? defV(pc, p[0], p[1]) : p[1]) - pc.cv;
     const x = pc.x + c * du - s * dv, y = pc.y + s * du + c * dv;
     if (y > gLim && !sim.rocks.length) continue;
     const gy = y > gLim ? -1e9 : groundY(x);
@@ -1453,7 +1454,14 @@ function contact(pc, xc, yc, vcx, vcy, M, dt, evx, evy) {
     pc.qc[si] += fxx * evx + fyy * evy;
     if (sim.started && p[2] === 0) {
       const spd = Math.hypot(vpx, vpy);
-      if (-vn > 1.0) { addDent(pc, p[0], p[1], 0.07 * vn * vn * (rk ? 1.3 : mud ? 0.45 : 1), 1.5 + Math.abs(vn) * 0.9); pc.impactKick = Math.max(pc.impactKick || 0, -vn); }
+      if (-vn > 1.0) {
+        addDent(pc, p[0], p[1], 0.045 * vn * vn * (rk ? 1.3 : mud ? 0.45 : 1), 1.5 + Math.abs(vn) * 0.9); pc.impactKick = Math.max(pc.impactKick || 0, -vn);
+        const spc = vSpan(T.S.hull, p[0]); const topSide = p[2] === 2 || (spc && p[1] > (spc[0] + spc[1]) / 2);
+        const k25 = dt * 25 * (rk ? 1.3 : mud ? 0.75 : 1);
+        crushAdd(pc, p[0], topSide ? 'T' : 'B', 0.02 * vn * vn * k25 * 4 / n, (topSide ? 8 : 4) + Math.abs(vn) * 1.4);
+        const along = Math.abs(nx * evy - ny * evx);
+        if (pc.hasBow && along > 0.6 && p[0] > T.umax - T.S.L * 0.06) pc.crushBow = Math.min(T.S.L * 0.14, pc.crushBow + 0.012 * vn * vn * k25 * 4 / n);
+      }
       if (!pc.grounded && -vn > pc.gImpact) pc.gImpact = -vn;
       if (spd > 0.6 && pen > 0.02 && p[1] < T.S.D) {
         const dA = (rk ? 0.16 : mud ? 0.02 : 0.08) * spd * Math.min(pen, 1.2) * dt;
@@ -1561,6 +1569,7 @@ function breakPiece(pc, k) {
     }
   }
   A.joint = J; B.joint = J; sim.joints.push(J);
+  for (const P of [A, B]) { P.crB.set(pc.crB); P.crT.set(pc.crT); P.crushVer = pc.crushVer; }
   for (const dn of pc.dents) (dn.u < ub ? A : B).dents.push(dn); A.dentVer++; B.dentVer++;
   A.impactKick = B.impactKick = 0;
   const idx = sim.pieces.indexOf(pc);
@@ -1610,6 +1619,7 @@ function jointAfter(dt) {
     if (j.d >= 1 || !sim.pieces.includes(j.A) || !sim.pieces.includes(j.B)) {
       sim.joints.splice(i, 1); j.A.joint = null; j.B.joint = null;
       for (const h of j.faces) h.a = h.a0;
+      for (const P of [j.A, j.B]) { const sg = P === j.A ? -1 : 1; const sb = vSpan(P.T.S.hull, j.ub) || [0, P.T.S.D]; const Hb = sb[1] - sb[0]; crushAdd(P, j.ub + sg * 4, j.hog ? 'B' : 'T', Hb * 0.22, 11); crushAdd(P, j.ub + sg * 3, j.hog ? 'T' : 'B', Hb * 0.1, 7); }
       for (const P of [j.A, j.B]) for (let q = 0; q < P.comps.length - 1; q++) { const c = P.comps[q]; if (Math.abs(c.u1 - j.ub) < Math.max(12, T0len(P) * 0.06)) c.gone = true; }
       const deg = Math.abs(j.A.th * 180 / Math.PI);
       logMsg('배가 완전히 두 동강 났습니다 (' + fmtT(sim.t - j.t0) + ' 동안 찢어짐, 꺾인 각도 ' + Math.abs(j.phi * 180 / Math.PI).toFixed(0) + '°)', 'd');
@@ -1666,6 +1676,7 @@ function iceStep(o, dt) {
         }
         if (Math.random() < 0.5) iceChip(wb[0], wb[1]);
         if (Math.random() < 0.35) addDent(pc, T.umax - pc.crushBow - 1 - Math.random() * 4, S.T * 0.3 + Math.random() * S.D * 0.8, 0.5, 3);
+        crushAdd(pc, T.umax - pc.crushBow - 1.5, 'B', adv * 0.35, 7); crushAdd(pc, T.umax - pc.crushBow - 1.5, 'T', adv * 0.45, 7);
       } else if (o.hit && vu <= 0.05) o.done = true;
     } else {
       if (o.scraped >= TUNE.scrapeLen * (o.sz || 1) * (S.L / 269) ** 0.6) continue;
@@ -1734,13 +1745,14 @@ function detonate(o, pc) {
   for (let i = 0; i < S.sup.length; i++) { const b = S.sup[i]; if (b.k === 'cont' || !canDetach(S, b)) continue; const bx = supBox(b); if (Math.abs((bx[0] + bx[1]) / 2 - o.u) < 22 && Math.random() < 0.7) detachSup(pc, i, 5); }
   if (o.keel) {
     const sp = vSpan(S.hull, o.u);
-    if (sp) addDent(pc, o.u, sp[0] + 0.3, 2.2, 9);
+    if (sp) { addDent(pc, o.u, sp[0] + 0.3, 2.2, 9); crushAdd(pc, o.u, 'B', (sp[1] - sp[0]) * 0.14, 12); }
     if (sp) addHole(pc, o.u, sp[0] + 0.4, TUNE.torpKeel, 'torp', false);
     sim.bubbles.push({ pc, u: o.u, t0: sim.t, F: 2.0e8 * TUNE.bubbleMul * clamp((14 - (sp ? sp[0] - o.v : 6)) / 10, 0.3, 1.2) });
     logMsg('배 밑에서 어뢰가 터졌습니다 · 물기둥이 배를 밀어 올립니다', 'd');
   } else {
     addHole(pc, o.u, o.v, TUNE.torpSide, 'torp', false);
     addDent(pc, o.u, o.v, 1.6, 6.5);
+    { const sq = vSpan(S.hull, o.u) || [0, S.D]; crushAdd(pc, o.u, o.v > (sq[0] + sq[1]) / 2 ? 'T' : 'B', (sq[1] - sq[0]) * 0.06, 7); }
     for (let j = 0; j < pc.comps.length - 1; j++) { const c = pc.comps[j]; if (Math.abs(c.u1 - o.u) < 5) { c.gone = true; } }
     logMsg('어뢰가 옆구리에 맞았습니다', 'd');
   }
@@ -2152,7 +2164,7 @@ function cacheFor(pc, mode) {
   const want = cam.z * DPR;
   const wl = bx[1] - bx[0], hl = bx[3] - bx[2];
   const maxScale = Math.min(6000 / wl, 6000 / hl, Math.sqrt(5e6 / (wl * hl)));
-  if (want > maxScale * 1.3) return null;
+  if (want > maxScale * 1.3 && !pc.crushVer) return null;
   const scale = Math.min(Math.pow(2, Math.ceil(Math.log2(Math.max(0.05, want)) * 2) / 2), maxScale);
   const key = T.S.id + '|' + mode + '|' + scale.toFixed(3) + '|' + (sim.power ? 1 : 0) + (NIGHT() ? 1 : 0) + '|' + sim.lostVer + '|' + (pc.dents.length ? pc.id + ':' + pc.dentVer : '-');
   let c = CACHES.find(q => q.key === key);
@@ -2175,7 +2187,7 @@ function cacheFor(pc, mode) {
 }
 function drawStatic(pc, mode, px) {
   const S = pc.T.S;
-  curHull = pc.dents.length ? dentedHull(pc) : null;
+  curHull = pc.dents.length ? dentedHull(pc, false) : null;
   drawAppendages(S, px, false);
   if (mode === 'out') { drawHullOut(pc, px); drawSup(S, px, 'out', 'all'); }
   else { drawHullIn(pc, px); drawSup(S, px, mode, 'bg'); drawRooms(S, px); drawDecksStairs(S, px); drawSup(S, px, mode, 'fg'); }
@@ -2193,16 +2205,15 @@ function drawPiece(pc) {
   const px = 1 / cam.z;
   const mode = viewMode;
   const c = cacheFor(pc, mode);
-  if (c) { ctx.save(); ctx.translate(c.bx[0], c.bx[3]); ctx.scale(1 / c.scale, -1 / c.scale); ctx.drawImage(c.img || c.can, 0, 0); ctx.restore(); }
+  if (c) drawCacheImage(pc, c);
   else { VIEWBOX = viewLocalBox(pc); drawStatic(pc, mode, px); }
-  curHull = pc.dents.length ? dentedHull(pc) : null;
-  if (mode !== 'out') { drawHullWater(pc, px, mode); drawShell(pc, px); drawRoomFX(S, px); }
+  curHull = (pc.dents.length || pc.crushVer) ? dentedHull(pc, true) : null;
+  if (mode !== 'out') { drawHullWater(pc, px, mode); drawShell(pc, px); if (!pc.crushVer) drawRoomFX(S, px); }
   VIEWBOX = null;
   drawStowedBoats(pc, px);
   drawAppendages(S, px, true);
   drawHoles(pc, px);
   drawJets(pc, px, mode);
-  if (pc.crushed) drawCrushed(pc, px);
   if (pc.jagA || pc.jagB) drawJagEdge(pc, px);
   drawWrinkles(pc, px);
   ctx.restore();
@@ -2296,16 +2307,16 @@ function drawHullWater(pc, px, mode) {
   const T = pc.T, S = T.S;
   ctx.save(); hullPath(S); ctx.clip();
   for (const c of pc.comps) {
-    if (mode === 'force' && c.Vmax > 0) { const f = clamp((c.Vw + c.Vo) / c.Vmax, 0, 1); if (f > 0.01) { pathPoly(c.poly); ctx.fillStyle = `rgba(220,70,50,${0.12 + f * 0.25})`; ctx.fill(); } }
-    if (c.Vo > 0 && c.wpoly) { pathPoly(c.wpoly); ctx.fillStyle = COL.oil; ctx.fill(); }
+    if (mode === 'force' && c.Vmax > 0) { const f = clamp((c.Vw + c.Vo) / c.Vmax, 0, 1); if (f > 0.01) { pathPoly(defPoly(pc, c.poly)); ctx.fillStyle = `rgba(220,70,50,${0.12 + f * 0.25})`; ctx.fill(); } }
+    if (c.Vo > 0 && c.wpoly) { pathPoly(defPoly(pc, c.wpoly)); ctx.fillStyle = COL.oil; ctx.fill(); }
     const wp = c.Vo > 0 ? c.wpolyW : c.wpoly;
     if (wp && wp.length > 2 && c.Vw > 0.01) {
-      pathPoly(wp); ctx.fillStyle = COL.water; ctx.fill();
+      pathPoly(defPoly(pc, wp)); ctx.fillStyle = COL.water; ctx.fill();
       const s = Math.sin(pc.th), co = Math.cos(pc.th);
       const d = c.Vo > 0 ? c.dW : c.dP;
       ctx.strokeStyle = COL.waterTop; ctx.lineWidth = Math.max(px * 1.2, 0.1);
       ctx.beginPath(); let first = true;
-      for (const p of wp) if (Math.abs(s * p[0] + co * p[1] - d) < 0.02) { first ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]); first = false; }
+      for (const p of wp) if (Math.abs(s * p[0] + co * p[1] - d) < 0.02) { const v = defV(pc, p[0], p[1]); first ? ctx.moveTo(p[0], v) : ctx.lineTo(p[0], v); first = false; }
       ctx.stroke();
     }
   }
@@ -2315,10 +2326,12 @@ function drawHullWater(pc, px, mode) {
     const gone = pc.comps.some(c => c.gone && Math.abs(c.u1 - u) < 0.01);
     ctx.strokeStyle = gone ? 'rgba(138,75,58,.35)' : COL.bulk; ctx.lineWidth = Math.max(px * 2, 0.35);
     if (gone) ctx.setLineDash([0.8, 1.6]);
+    ctx.save(); defXf(pc, u);
     ctx.beginPath(); ctx.moveTo(u, sp[0]); ctx.lineTo(u, Math.min(top, sp[1])); ctx.stroke(); ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(160,120,100,.35)'; ctx.lineWidth = Math.max(px, 0.1); ctx.setLineDash([0.6, 0.6]);
     ctx.beginPath(); ctx.moveTo(u, Math.min(top, sp[1])); ctx.lineTo(u, sp[1]); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#d9925e'; ctx.fillRect(u - Math.max(px * 2, 0.4), top - Math.max(px, 0.08), Math.max(px * 4, 0.8), Math.max(px * 2, 0.16));
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -2435,14 +2448,14 @@ function drawStowedBoats(pc, px) {
   ctx.globalAlpha = viewMode === 'out' ? 1 : 0.55;
   for (const b of sim.boats) {
     if (b.pc !== pc || (b.st !== 'stow' && b.st !== 'load')) continue;
+    if (b.side && (b.kind === 'r' || S.boatStyle === 'enclosed')) continue;
+    ctx.save(); defXf(pc, b.u);
     if (b.kind === 'r') {
-      if (b.side) continue;
       ctx.fillStyle = '#e8e8e2'; const r = 0.35; ctx.beginPath(); ctx.ellipse(b.u, S.boatV + r, 0.7, r, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = Math.max(px, 0.04); ctx.stroke();
     } else if (b.kind === 'ff') {
       ctx.save(); ctx.translate(b.u, S.boatV + 1.6); ctx.rotate(0.35);
       ctx.fillStyle = '#e8762b'; ctx.beginPath(); ctx.ellipse(0, 0, 4.2, 1.3, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#c85f1d'; ctx.fillRect(-3.8, -1.2, 7.6, 0.5); ctx.restore();
     } else if (S.boatStyle === 'enclosed') {
-      if (b.side) continue;
       drawBigBoat(b.u, S.boatV, 1);
     } else {
       const far = b.side === 1; const len = b.cap >= 60 ? 9.2 : 7.6;
@@ -2450,6 +2463,7 @@ function drawStowedBoats(pc, px) {
       if (b.kind === 'd' && !far) { ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = Math.max(px, 0.18); ctx.beginPath(); ctx.moveTo(b.u - len / 2 + 0.3, S.boatV - 1.3); ctx.quadraticCurveTo(b.u - len / 2 - 0.4, S.boatV + 2.8, b.u - len / 2 + 0.6, S.boatV + 2.4); ctx.moveTo(b.u + len / 2 - 0.3, S.boatV - 1.3); ctx.quadraticCurveTo(b.u + len / 2 + 0.4, S.boatV + 2.8, b.u + len / 2 - 0.6, S.boatV + 2.4); ctx.stroke(); }
       drawBoatShape(b.u, v0, len, far ? 0.6 : 1, b.kind === 'c' || b.kind === 'f', 0);
     }
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
 }
@@ -2486,8 +2500,9 @@ function denseHull(S) {
   DENSE[S.id] = { pts: out, sg };
   return DENSE[S.id];
 }
-function dentedHull(pc) {
-  if (pc._dh && pc._dhv === pc.dentVer) return pc._dh;
+function dentedHull(pc, withCrush) {
+  const key = pc.dentVer + ':' + (withCrush ? pc.crushVer : -1);
+  if (pc._dh && pc._dhv === key) return pc._dh;
   const D = denseHull(pc.T.S), pts = D.pts, n = pts.length, out = new Array(n);
   for (let i = 0; i < n; i++) {
     const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
@@ -2495,9 +2510,10 @@ function dentedHull(pc) {
     const nx = -ty * D.sg, ny = tx * D.sg; // 안쪽
     let disp = 0;
     for (const dn of pc.dents) { const d = Math.hypot(p[0] - dn.u, p[1] - dn.v); if (d < dn.r) { const f = 1 - (d / dn.r) ** 2; disp += dn.d * f * f * (0.8 + 0.4 * hash(i + Math.floor(dn.u * 7))); } }
-    out[i] = [p[0] + nx * disp, p[1] + ny * disp];
+    const u2 = p[0] + nx * disp, v2 = p[1] + ny * disp;
+    out[i] = [u2, withCrush ? defV(pc, u2, v2) : v2];
   }
-  pc._dh = out; pc._dhv = pc.dentVer;
+  pc._dh = out; pc._dhv = key;
   return out;
 }
 function drawDentMarks(pc, px) {
@@ -2511,6 +2527,102 @@ function drawDentMarks(pc, px) {
     ctx.beginPath();
     for (let k = 0; k < 5; k++) { const an = hash(k + Math.floor(dn.u * 3)) * 6.28, rr0 = dn.r * 0.25, rr1 = dn.r * (0.6 + hash(k * 5) * 0.35); ctx.moveTo(dn.u + Math.cos(an) * rr0, dn.v + Math.sin(an) * rr0); ctx.lineTo(dn.u + Math.cos(an + 0.3) * rr1 * 0.6, dn.v + Math.sin(an + 0.3) * rr1 * 0.6); ctx.lineTo(dn.u + Math.cos(an) * rr1, dn.v + Math.sin(an) * rr1); }
     ctx.stroke();
+  }
+}
+
+/* ===================== 통째로 구겨짐: 배를 1 m 띠로 나눠 띠마다 위아래로 눌러 그림 ===================== */
+function tplProfile(T) {
+  if (T.vbAt) return;
+  const S = T.S, n = Math.ceil(T.umax - T.umin) + 3;
+  T.vbAt = new Float32Array(n); T.topAt = new Float32Array(n); T.htAt = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const u = T.umin - 1 + i + 0.5;
+    const sp = vSpan(S.hull, clamp(u, T.umin + 0.01, T.umax - 0.01));
+    let vb = sp ? sp[0] : 0, top = sp ? sp[1] : S.D;
+    for (const b of S.sup) {
+      if (b.k === 'wire' || b.k === 'mast' || b.k === 'pipe') continue;
+      const bx = b.k === 'cont' ? [b.u0, b.u1, b.v0, b.v0 + 2.6 * Math.max(...b.tiers)] : supBox(b);
+      if (u >= bx[0] && u <= bx[1]) top = Math.max(top, bx[3]);
+    }
+    for (const r of (ROOMS[S.id] || [])) if (u >= r[1] && u <= r[2]) top = Math.max(top, r[4]);
+    T.vbAt[i] = vb; T.topAt[i] = top; T.htAt[i] = sp ? sp[1] : S.D;
+  }
+}
+function crushInit(pc) { tplProfile(pc.T); const n = pc.T.vbAt.length; pc.crB = new Float32Array(n); pc.crT = new Float32Array(n); pc.crushVer = 0; }
+function crushBin(T, u) { return clamp(Math.floor(u - T.umin + 1), 0, T.vbAt.length - 1); }
+// side 'B' = 밑에서 위로 눌림, 'T' = 위에서 아래로 눌림
+function crushAdd(pc, u, side, amt, r) {
+  if (!pc || !(amt > 0.005)) return;
+  const T = pc.T; if (!pc.crB) crushInit(pc);
+  const i0 = crushBin(T, u - r), i1 = crushBin(T, u + r);
+  const arr = side === 'T' ? pc.crT : pc.crB, oth = side === 'T' ? pc.crB : pc.crT;
+  let ch = false;
+  for (let i = i0; i <= i1; i++) {
+    const uu = T.umin - 1 + i + 0.5; if (uu < pc.uA - 0.5 || uu > pc.uB + 0.5) continue;
+    const d = Math.abs(uu - u) / r; if (d >= 1) continue;
+    const f = (1 - d * d) ** 2 * (0.85 + 0.3 * hash(i * 31 + (side === 'T' ? 977 : 0) + (pc.crushVer % 7) * 13));
+    const Hh = T.topAt[i] - T.vbAt[i], Hu = T.htAt[i] - T.vbAt[i];
+    const cap = side === 'T' ? Hh * 0.35 : Hu * 0.3;
+    const nv = Math.min(arr[i] + amt * f, cap, Math.max(0, Hh * 0.45 - oth[i]));
+    if (nv > arr[i] + 0.002) { arr[i] = nv; ch = true; }
+  }
+  if (ch) pc.crushVer++;
+}
+function crushAS(pc, i) { // 띠 i의 v' = A + s·v (옆 띠와 섞어 부드럽게)
+  const T = pc.T, n = pc.crB.length; const a0 = Math.max(0, i - 1), a1 = Math.min(n - 1, i + 1);
+  const b = 0.25 * pc.crB[a0] + 0.5 * pc.crB[i] + 0.25 * pc.crB[a1], t = 0.25 * pc.crT[a0] + 0.5 * pc.crT[i] + 0.25 * pc.crT[a1];
+  if (b === 0 && t === 0) return null;
+  const vb = T.vbAt[i], top = T.topAt[i];
+  const sc = Math.max(0.3, (top - t - vb - b) / Math.max(0.5, top - vb));
+  return [vb + b - sc * vb, sc];
+}
+function defV(pc, u, v) { if (!pc.crushVer) return v; const a = crushAS(pc, crushBin(pc.T, u)); return a ? a[0] + a[1] * v : v; }
+function defXf(pc, u) { if (!pc.crushVer) return; const a = crushAS(pc, crushBin(pc.T, u)); if (a) ctx.transform(1, 0, 0, a[1], 0, a[0]); }
+function defPoly(pc, poly, step) { // 긴 변을 잘게 나눠서 구겨짐을 따라가게
+  if (!pc.crushVer) return poly;
+  const out = []; const n = poly.length; step = step || 1;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n]; const k = Math.max(1, Math.ceil(Math.abs(b[0] - a[0]) / step));
+    for (let j = 0; j < k; j++) { const u = a[0] + (b[0] - a[0]) * j / k, v = a[1] + (b[1] - a[1]) * j / k; out.push([u, defV(pc, u, v)]); }
+  }
+  return out;
+}
+function drawCacheImage(pc, c) {
+  const img = c.img || c.can;
+  const Wc = c.can.width, Hc = c.can.height;
+  const strip = (x0, x1, a) => {
+    x0 = clamp(x0, 0, Wc); x1 = clamp(x1, 0, Wc); if (x1 <= x0) return;
+    ctx.save(); if (a) ctx.transform(1, 0, 0, a[1], 0, a[0]);
+    ctx.translate(c.bx[0], c.bx[3]); ctx.scale(1 / c.scale, -1 / c.scale);
+    ctx.drawImage(img, x0, 0, x1 - x0 + (a ? 0.6 : 0), Hc, x0, 0, x1 - x0 + (a ? 0.6 : 0), Hc);
+    ctx.restore();
+  };
+  if (!pc.crushVer || !pc.crB) { strip(0, Wc, null); return; }
+  const T = pc.T, n = pc.crB.length;
+  const X = i => (T.umin - 1 + i - c.bx[0]) * c.scale;
+  let i = 0;
+  while (i < n) {
+    const zero = q => q < 0 || q >= n || (pc.crB[q] === 0 && pc.crT[q] === 0);
+    if (zero(i - 1) && zero(i) && zero(i + 1)) { let j = i; while (j < n && zero(j - 1) && zero(j) && zero(j + 1)) j++; strip(i === 0 ? 0 : X(i), j === n ? Wc : X(j), null); i = j; }
+    else { strip(i === 0 ? 0 : X(i), i === n - 1 ? Wc : X(i + 1), crushAS(pc, i)); i++; }
+  }
+}
+function implodeCheck(pc) {
+  const S = pc.T.S; if (S.sealed) return;
+  for (const c of pc.comps) {
+    if (c.k === 'mbt' || c.imploded || c.Vmax <= 0) continue;
+    const air = 1 - (c.Vw + c.Vo) / c.Vmax; if (air < 0.12) continue;
+    if (c.impD == null) c.impD = 45 + hash(c.tc.j * 13 + pc.id * 7) * 130;
+    const um = (c.u0 + c.u1) / 2; const sp = vSpan(S.hull, um) || [0, S.D];
+    const w = toWorld(pc, um, (sp[0] + sp[1]) / 2); const depth = waveH(w[0], sim.t) - w[1];
+    if (depth < c.impD) continue;
+    c.imploded = true; c.Vw = c.Vmax - c.Vo;
+    const H = sp[1] - sp[0], rr0 = (c.u1 - c.u0) / 2 + 3;
+    crushAdd(pc, um, 'B', air * 0.2 * H, rr0); crushAdd(pc, um, 'T', air * 0.28 * H, rr0);
+    for (let k = 0; k < 4; k++) addDent(pc, c.u0 + (c.u1 - c.u0) * Math.random(), sp[0] + H * (0.2 + 0.6 * Math.random()), 0.6 + air * 1.5, 3 + Math.random() * 4);
+    for (let k = 0; k < 30; k++) bubbleAt(w[0] + (Math.random() - 0.5) * (c.u1 - c.u0), w[1] + (Math.random() - 0.5) * H, 2);
+    sfx('boom', 0.45); shake = Math.max(shake, 0.25);
+    if (!sim.impLog) { sim.impLog = 1; logMsg('물 압력에 공기 찬 칸이 펑 하고 쭈그러졌습니다 (' + c.name + ', 깊이 ' + Math.round(depth) + ' m)', 'w'); }
   }
 }
 
@@ -2569,6 +2681,7 @@ function detachStack(pc, bi, i, b, kick) {
 }
 function supCheck(pc, dt) {
   pc.supT = (pc.supT || 0) + dt; if (pc.supT < 0.25) return; const step = pc.supT; pc.supT = 0;
+  implodeCheck(pc);
   const S = pc.T.S; const deg = Math.abs(pc.th * 180 / Math.PI);
   const spd = Math.hypot(pc.vx, pc.vy);
   S.sup.forEach((b, i) => {
@@ -2620,7 +2733,7 @@ function debrisStep(dt) {
     d.om *= Math.exp(-dt * (f > 0 ? 1.2 : 0.05));
     d.x += d.vx * dt; d.y += d.vy * dt; d.th += d.om * dt;
     const gy = groundY(d.x);
-    if (d.y - hr < gy) { d.y = gy + hr; if (d.vy < -2) dustAt(d.x, gy, 1); d.vy = 0; d.vx *= 0.85; d.om *= 0.8; d.rest = Math.abs(d.vx) < 0.05; }
+    if (d.y - hr < gy) { d.y = gy + hr; if (d.vy < -1) d.sq = Math.min(0.65, (d.sq || 0) + (-d.vy) / 12); if (d.vy < -2) dustAt(d.x, gy, 1); d.vy = 0; d.vx *= 0.85; d.om *= 0.8; d.rest = Math.abs(d.vx) < 0.05; }
     if (d.y > eta && f === 0 && d.vy < 0 && d.prevAir === false) splashAt(d.x, Math.min(3, d.w / 4));
     d.prevAir = d.y - hr > eta;
   }
@@ -2632,6 +2745,7 @@ function drawDebris() {
   for (const d of sim.debris) {
     const s = w2s(d.x, d.y); const R = (d.w + d.h) * cam.z; if (s[0] < -R || s[0] > W + R || s[1] < -R || s[1] > H + R) continue;
     ctx.save(); shipXf(d);
+    if (d.sq) { const vb = d.cv - d.h / 2; ctx.transform(1, 0, 0.15 * d.sq, 1 - d.sq, -0.15 * d.sq * vb, vb * d.sq); }
     if (d.k === 'box') { ctx.fillStyle = cols[d.col]; rr(d.cu - d.w / 2, d.cv - d.h / 2, d.w, d.h); if (cam.z > 2.5) { ctx.fillStyle = 'rgba(0,0,0,.15)'; for (let r = 0.6; r < d.w; r += 0.9) rr(d.cu - d.w / 2 + r, d.cv - d.h / 2, 0.12, d.h); } }
     else drawSupEl(d.S, d.b, px, 'out', -1);
     ctx.restore();
@@ -2690,9 +2804,14 @@ function drawContents(c, S, px) {
 function drawHoles(pc, px) {
   for (const h of pc.holes) {
     if (h.kind === 'face') continue;
+    if (pc.crushVer) { ctx.save(); defXf(pc, h.u); drawHoleOne(h, px); ctx.restore(); } else drawHoleOne(h, px);
+  }
+}
+function drawHoleOne(h, px) {
+  {
     const r = Math.max(px * 1.8, Math.sqrt(h.a / Math.PI) * (h.kind === 'gash' ? 2.2 : 1.1));
     ctx.fillStyle = h.open ? '#050607' : 'rgba(255,170,60,.0)';
-    if (!h.open) { ctx.strokeStyle = '#f2a93b'; ctx.lineWidth = Math.max(px * 1.5, 0.08); ctx.setLineDash([px * 3, px * 2]); ctx.beginPath(); ctx.arc(h.u, h.v, Math.max(r, px * 4), 0, 7); ctx.stroke(); ctx.setLineDash([]); continue; }
+    if (!h.open) { ctx.strokeStyle = '#f2a93b'; ctx.lineWidth = Math.max(px * 1.5, 0.08); ctx.setLineDash([px * 3, px * 2]); ctx.beginPath(); ctx.arc(h.u, h.v, Math.max(r, px * 4), 0, 7); ctx.stroke(); ctx.setLineDash([]); return; }
     if (h.kind === 'gash') { ctx.beginPath(); ctx.ellipse(h.u, h.v, Math.max(px * 2, 0.75), Math.max(px * 0.9, r * 0.25), 0, 0, 7); ctx.fill(); }
     else {
       ctx.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const rr = r * (0.75 + hash(Math.floor(h.id * 1e6) + i) * 0.5); ctx.lineTo(h.u + Math.cos(a) * rr, h.v + Math.sin(a) * rr); } ctx.closePath(); ctx.fill();
@@ -2705,15 +2824,20 @@ function drawJets(pc, px, mode) {
   const now = performance.now() / 1000;
   for (const h of pc.holes) {
     if (!h.open || h.q <= 0.0005) continue;
+    ctx.save(); defXf(pc, h.u); jetOne(pc, h, px, mode, s, co, now); ctx.restore();
+  }
+}
+function jetOne(pc, h, px, mode, s, co, now) {
+  {
     const c = h.c; const q = h.q;
     const wdt = clamp(Math.sqrt(q) * 0.32, Math.max(px * 1.5, 0.06), h.kind === 'face' ? 6 : 2.6);
     if (mode === 'out') {
       // 바깥: 빨려 드는 소용돌이
       ctx.strokeStyle = 'rgba(210,235,250,.55)'; ctx.lineWidth = Math.max(px, wdt * 0.12);
       for (let k = 0; k < 3; k++) { const r = wdt * (1.2 + ((now * 1.5 + k / 3) % 1) * 2.2); ctx.globalAlpha = 0.6 * (1 - ((now * 1.5 + k / 3) % 1)); ctx.beginPath(); ctx.arc(h.u, h.v, r, 0, 7); ctx.stroke(); }
-      ctx.globalAlpha = 1; continue;
+      ctx.globalAlpha = 1; return;
     }
-    if (h.kind === 'face') continue;
+    if (h.kind === 'face') return;
     const q0 = s * h.u + co * h.v;
     let floor = Infinity; for (const p of c.poly) { const qq = s * p[0] + co * p[1]; if (qq < floor) floor = qq; }
     const top = (c.Vw + c.Vo) > 1e-4 && c.dP != null ? c.dP : floor;
@@ -2750,6 +2874,7 @@ function drawWrinkles(pc, px) {
   const span = S.L * (J ? 0.03 : 0.045) * (0.5 + amt * 0.5);
   const vBase = hog ? sp[0] : sp[1];
   const h = (sp[1] - sp[0]) * 0.28 * amt;
+  ctx.save(); defXf(pc, u0);
   ctx.strokeStyle = 'rgba(10,10,12,.75)'; ctx.lineWidth = Math.max(px * 1.2, S.D * 0.008);
   ctx.beginPath();
   for (let u = u0 - span; u <= u0 + span; u += Math.max(px * 6, S.L * 0.006)) {
@@ -2758,6 +2883,7 @@ function drawWrinkles(pc, px) {
     ctx.moveTo(u, vBase); ctx.lineTo(u + S.L * 0.002, vBase + (hog ? 1 : -1) * hh * 0.5); ctx.lineTo(u - S.L * 0.001, vBase + (hog ? 1 : -1) * hh);
   }
   ctx.stroke();
+  ctx.restore();
 }
 function drawJointPlates() {
   for (const j of sim.joints) {
@@ -2776,7 +2902,7 @@ function drawJointPlates() {
 }
 function drawJagEdge(pc, px) {
   ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = Math.max(px * 2, 0.4);
-  for (const J of [pc.jagA, pc.jagB]) { if (!J) continue; ctx.beginPath(); J.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
+  for (const J of [pc.jagA, pc.jagB]) { if (!J) continue; ctx.beginPath(); J.forEach((p, i) => { const v = defV(pc, p[0], p[1]); i ? ctx.lineTo(p[0], v) : ctx.moveTo(p[0], v); }); ctx.stroke(); }
 }
 function drawCrushed(pc, px) {
   const S = pc.T.S; ctx.fillStyle = 'rgba(0,0,0,.45)';
@@ -2841,6 +2967,7 @@ function drawPeople() {
       inside = !fl.ext;
       if (inside && !showIn) continue;
       const pc = p.pc; trig(pc);
+      if (pc.crushVer) v = defV(pc, u, v);
       const du = u - pc.cu, dv = v - pc.cv;
       x = pc.x + pc._c * du - pc._s * dv; y = pc.y + pc._s * du + pc._c * dv;
       if (p.wade > 0.75) swim = true;
@@ -3073,6 +3200,7 @@ function subStep(dt) {
   if (!pc.crushed && depth > S.crushDepth) {
     pc.crushed = true;
     for (const c of pc.comps) if (c.k !== 'mbt') { c.Vw = c.Vmax - c.Vo; }
+    for (let u = 10; u < 50; u += 5) { crushAdd(pc, u, 'B', 1.1, 5); crushAdd(pc, u, 'T', 1.5, 5); }
     logMsg('물 압력을 못 견디고 선체가 찌그러졌습니다 (깊이 ' + Math.round(depth) + ' m)', 'd');
     sfx('boom', 1); shake = 1;
     for (let i = 0; i < 80; i++) bubbleAt(w[0] + (Math.random() - 0.5) * S.L, w[1] + (Math.random() - 0.5) * 6, 1);
