@@ -375,7 +375,7 @@ const FS2 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uF; uniform sampler2D uD1;
 uniform int uMode; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
-uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uDead; uniform int uRem;
+uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uCold; uniform float uHot; uniform float uDead; uniform int uRem;
 ${COMMON}
 out vec4 o;
 vec4 F(ivec2 c){ c = clamp(c, ivec2(0), ivec2(uRes) - 1); return texelFetch(uF, c, 0); }
@@ -413,6 +413,9 @@ vec3 landCol(float lat, float e, float moist, float pat){
           + sub * mix(mix(rain, sav, 0.6), des, dryS)
           + tmp * mix(tem, ste, dryT)
           + bo * bor + tu * tun) / tot;
+  // 온난기: 적도 비구름이 사라져 열대가 메마름
+  c = mix(c, mix(sav, des, 0.7), uHot * trop * (0.9 - wet * 0.35));
+  c = mix(c, des, uHot * sub * 0.5);
   c *= 0.92 + 0.16 * pat;
   c = mix(c, vec3(.47,.42,.34), smoothstep(1500.0, 3500.0, e) * 0.7);
   c = mix(c, vec3(.55,.52,.49), smoothstep(3500.0, 5500.0, e) * 0.75);
@@ -491,6 +494,16 @@ void main(){
       col *= mix(1.0, uRem == 1 ? 0.5 : 0.62, uDead);
       col += (uRem == 1 ? vec3(0.10, 0.04, 0.16) : vec3(0.03, 0.06, 0.10)) * uDead * (1.0 - smoothstep(0.0, 120.0, tt));
     }
+  }
+  // 빙하기/보통/온난기 극지방 얼음 (무작위 행성)
+  if (uMode == 1) {
+    vec3 sv = llVec(ll);
+    float iceLat = 74.0 - 30.0 * uCold + 30.0 * uHot + (vnoise(sv * 5.0) - 0.5) * 9.0 + (vnoise(sv * 16.0) - 0.5) * 3.0;
+    float a = abs(lat);
+    vec3 icl = vec3(.88,.92,.96) * (0.6 + 0.45 * clamp(lam, 0.0, 1.4));
+    float onLand = landT * smoothstep(iceLat - 2.5, iceLat + 2.5, a);
+    float onSea = (1.0 - landT) * smoothstep(iceLat + 2.0, iceLat + 7.0, a) * 0.85;
+    col = mix(col, icl, max(onLand, onSea));
   }
   // 판 색
   int id = int(f.b + 0.5);
@@ -856,7 +869,26 @@ function step(m){
   }
   for (let i = 0; i < N; i++) if (!nP[i]){ nP[i] = 1; nE[i] = -2500; }
   // 합치기 / 쪼개기
-  if (m.merge) for (const [a, b] of m.merge) for (let i = 0; i < N; i++) if (nP[i] === a) nP[i] = b;
+  // 대륙끼리 닿은 곳(옆 칸이 다른 판의 대륙)도 충돌로 셈
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const i = y*W + x; if (!nC[i]) continue; const a = nP[i];
+    const r = y*W + (x+1)%W, dn = y < H-1 ? i + W : -1;
+    if (nC[r] && nP[r] !== a){ const b = nP[r]; pairs[Math.min(a,b)*17 + Math.max(a,b)]++; }
+    if (dn >= 0 && nC[dn] && nP[dn] !== a){ const b = nP[dn]; pairs[Math.min(a,b)*17 + Math.max(a,b)]++; }
+  }
+  // 합치기: 두 판이 만난 이음매를 따라 산맥이 솟음
+  if (m.merge) for (const [a, b] of m.merge){
+    const up = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+      const i = y*W + x; if (!nC[i] || (nP[i] !== a && nP[i] !== b)) continue;
+      const other = nP[i] === a ? b : a; let near = 9;
+      for (let dy = -3; dy <= 3; dy++){ const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        for (let dx = -3; dx <= 3; dx++){ const j = yy*W + (x+dx+W)%W; if (nC[j] && nP[j] === other){ const dd = Math.hypot(dx, dy); if (dd < near) near = dd; } } }
+      if (near < 9){ const vx = V[i*3], vy = V[i*3+1], vz = V[i*3+2];
+        up[i] = (1 - near / 4.2) * (2200 + 2600 * vn(vx*9, vy*9, vz*9, 91)); }
+    }
+    for (let i = 0; i < N; i++){ if (up[i] > 0) nE[i] = Math.min(8200, Math.max(nE[i], 300) + up[i]); if (nP[i] === a) nP[i] = b; }
+  }
   if (m.split){
     const { from, to, n, c } = m.split; const S2 = 77;
     for (let i = 0; i < N; i++){
@@ -939,7 +971,7 @@ function newPlanet() {
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.flashT = 0; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
   rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value });
   addLog('새 행성이 생겼습니다. 판 ' + K + '개.');
@@ -952,6 +984,7 @@ function setPlateSpeed(p, first) {
   pl.wt = ax.map(c => c * deg * D2R);
   if (first) pl.w = pl.wt.slice();
 }
+function J(n, withB, without) { return n + ([0, 1, 3, 6, 7, 8].includes(n % 10) ? withB : without); }
 function addLog(txt) {
   rnd.log.unshift([sim.T, txt]); if (rnd.log.length > 40) rnd.log.pop();
   renderLog();
@@ -990,7 +1023,8 @@ function onWorker(ev) {
   for (const pi of st.plates) {
     const pl = rnd.plates[pi.id];
     pl.area = pi.area; pl.carea = pi.carea; pl.cen = pi.cen; pl.ccen = pi.ccen; pl.cap = pi.cap;
-    if (pi.area <= 0 && pl.alive) { pl.alive = false; pl.lockTo = 0; addLog(`판 ${pi.id}이 다른 판 밑으로 모두 가라앉아 사라졌습니다.`); }
+    if (pi.area <= 0 && pl.alive && rnd.merge.some(m => m[0] === pi.id)) { pl.alive = false; }
+    else if (pi.area <= 0 && pl.alive) { pl.alive = false; pl.lockTo = 0; addLog(`판 ${J(pi.id, '이', '가')} 다른 판 밑으로 모두 가라앉아 사라졌습니다.`); }
     if (pi.area > 0 && !pl.alive) pl.alive = true;
   }
   if (!rnd.started) {
@@ -999,7 +1033,11 @@ function onWorker(ev) {
     $('loading').style.opacity = 0;
   }
   // 이번에 합친 판 정리
-  for (const [a, b] of rnd.merge) { rnd.plates[a].alive = false; rnd.plates[a].lockTo = 0; }
+  for (const [a, b] of rnd.merge) {
+    rnd.plates[a].alive = false; rnd.plates[a].lockTo = 0;
+    for (let p = 1; p <= 16; p++) if (rnd.plates[p].lockTo === a) rnd.plates[p].lockTo = b;
+    addLog(`판 ${J(a, '과', '와')} 판 ${J(b, '이', '가')} 한 덩어리가 되었습니다. 붙은 자리에 산맥이 솟았습니다.`);
+  }
   rnd.merge = [];
   if (rnd.split) { const s = rnd.split; rnd.split = null; }
   // 충돌 → 같은 빠르기로 맞춰 가다가 한 판으로
@@ -1009,6 +1047,7 @@ function onWorker(ev) {
       if (c < 6) continue;
       const A = rnd.plates[a], B = rnd.plates[b];
       if (!A.alive || !B.alive) continue;
+      if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) continue;   // 방금 갈라진 사이
       const root = p => { let q = p, n = 0; while (rnd.plates[q].lockTo && n++ < 20) q = rnd.plates[q].lockTo; return q; };
       if (root(a) === root(b)) continue;
       let [small, big] = A.carea < B.carea ? [a, b] : [b, a];
@@ -1019,8 +1058,8 @@ function onWorker(ev) {
       let rt = big, nn = 0; while (rnd.plates[rt].lockTo && nn++ < 20) rt = rnd.plates[rt].lockTo;
       const S = rnd.plates[small], R = rnd.plates[rt], as = S.area || 1, ar = R.area || 1;
       R.wt = R.w.map((c, i) => (c * ar + S.w[i] * as) / (ar + as));
-      S.fastUntil = R.fastUntil = sim.T + 4;
-      if (sim.T > 3) addLog(`판 ${small}의 대륙이 판 ${big}의 대륙에 부딪혀 산맥이 솟습니다.`);
+      R.w = R.wt.slice(); S.w = R.wt.slice(); S.wt = R.wt.slice();   // 닿는 순간 같이 움직임
+      if (sim.T > 3) addLog(`판 ${small}의 대륙이 판 ${big}의 대륙에 닿았습니다. 하나로 합쳐집니다.`);
     }
   }
   rnd.hist.push([rnd.snapT, st.biggest]);
@@ -1055,7 +1094,7 @@ function rndUpdate(dtSim) {
       const B = rnd.plates[pl.lockTo];
       const d = Math.hypot(pl.w[0] - B.w[0], pl.w[1] - B.w[1], pl.w[2] - B.w[2]);
       const dq = 1 - Math.abs(qmul(pl.q, qconj(B.q))[0]);
-      if (false && d < 0.0004 && dq < 1e-6) merge.push([p, pl.lockTo]);
+      if (d < 0.0004 && dq < 1e-6) merge.push([p, pl.lockTo]);
     }
   }
   // 쪼개기(초대륙이나 큰 대륙은 갈라짐)
@@ -1065,28 +1104,36 @@ function rndUpdate(dtSim) {
     for (let p = 1; p <= 16; p++) totC += rnd.plates[p].alive ? rnd.plates[p].carea : 0;
     for (let p = 1; p <= 16; p++) { const pl = rnd.plates[p]; if (pl.alive && !pl.lockTo && pl.carea > best) { best = pl.carea; bp = p; } }
     let free = 0; for (let p = 1; p <= 16; p++) if (!rnd.plates[p].alive && !merge.some(m => m[0] === p)) { free = p; break; }
-    const nAlive = rnd.plates.filter(p => p.alive).length;
+    const nAlive = rnd.plates.filter(p => p.alive).length, bestC = bp;
     const fewPlates = nAlive < rnd.targetPlates;
     if (fewPlates || !(best > 0.12 * totC)) {
       // 판이 적으면 가장 넓은 판을 쪼갬(바다판이어도)
       let ba = 0; for (let p = 1; p <= 16; p++) { const pl = rnd.plates[p]; if (pl.alive && !pl.lockTo && pl.area > ba) { ba = pl.area; bp = p; } }
-      if (bp && !(rnd.plates[bp].carea > 0.05 * rnd.plates[bp].area)) rnd.plates[bp].ccen = rnd.plates[bp].cen;
     }
     if (bp && free && (best > 0.12 * totC || fewPlates)) {
       const pl = rnd.plates[bp];
       const c0 = qrot(pl.q, pl.ccen);                       // 스냅샷 기준 → 지금 위치
-      const n0 = norm3(cross(pl.ccen, randAxis()));          // 스냅샷 좌표의 자르는 면
+      let n0 = norm3(cross(pl.ccen, randAxis()));            // 스냅샷 좌표의 자르는 면
+      if (fewPlates && !(best > 0.12 * totC && bp === bestC)) {
+        // 바다판 쪼개기: 대륙이 통째로 한쪽에 오게
+        const c = pl.cen, k = pl.ccen, dd = k[0]*c[0] + k[1]*c[1] + k[2]*c[2];
+        const t = [k[0] - c[0]*dd, k[1] - c[1]*dd, k[2] - c[2]*dd];
+        n0 = Math.hypot(t[0], t[1], t[2]) > 0.05 ? norm3(t) : norm3(cross(c, randAxis()));
+        pl.ccen = c;
+      }
       split = { from: bp, to: free, n: qrot(pl.q, n0), c: c0 };
       const nb = rnd.plates[free];
       nb.alive = true; nb.lockTo = 0; nb.w = pl.w.slice(); nb.q = pl.q.slice(); nb.area = pl.area / 2; nb.carea = pl.carea / 2;
       nb.cen = pl.cen; nb.ccen = pl.ccen; nb.cap = pl.cap;
+      nb.sep = { [bp]: sim.T + 60 }; pl.sep = pl.sep || {}; pl.sep[free] = sim.T + 60;
+      for (let p = 1; p <= 16; p++) if (rnd.plates[p].lockTo === bp) { (nb.sep[p] = sim.T + 60); const o = rnd.plates[p]; o.sep = o.sep || {}; o.sep[free] = sim.T + 60; }
       const a = norm3(cross(pl.ccen, n0));                   // 회전축: 새 판이 n0 쪽으로 멀어지게
       const aw = qrot(pl.q, a);
       const rate = (0.45 + R01() * 0.4) * D2R;
       nb.wt = pl.w.map((c, i) => c + aw[i] * rate);
       pl.wt = pl.w.map((c, i) => c - aw[i] * rate * 0.5);
-      addLog(rnd.plates[bp].carea > 0.05 * rnd.plates[bp].area ? `판 ${bp}의 대륙이 갈라지기 시작합니다. 사이에 새 바다가 생깁니다.` : `판 ${bp}이 둘로 갈라져 판 ${free}이 생깁니다.`);
-      rnd.nextSplitAt = sim.T + (fewPlates ? 25 + R01() * 30 : 110 + R01() * 120);
+      addLog(rnd.plates[bp].carea > 0.05 * rnd.plates[bp].area ? `판 ${bp}의 대륙이 갈라지기 시작합니다. 사이에 새 바다가 생깁니다.` : `판 ${J(bp, '이', '가')} 둘로 갈라져 판 ${J(free, '이', '가')} 생깁니다.`);
+      rnd.nextSplitAt = sim.T + (fewPlates ? 10 + R01() * 15 : 110 + R01() * 120);
     } else rnd.nextSplitAt = sim.T + 30;
   }
   // 가끔 판 빠르기가 천천히 바뀜
@@ -1108,6 +1155,22 @@ function rndUpdate(dtSim) {
   rnd.worker.postMessage({ type: 'step', dt: sim.T - rnd.snapT, rots, merge, split });
 }
 
+function climAt(T) {
+  const p = rnd.climPh || [0, 0, 0];
+  const c = 0.55 * Math.sin(2 * PI * T / 95 + p[0]) + 0.4 * Math.sin(2 * PI * T / 240 + p[1]) + 0.25 * Math.sin(2 * PI * T / 37 + p[2]);
+  const k = 1 - smooth(TUNE.lockStart - 50, TUNE.lockStart, T);       // 조석 고정 뒤엔 별이 기후를 정함
+  return { cold: clamp((-c - 0.35) / 0.45, 0, 1) * k, hot: clamp((c - 0.35) / 0.45, 0, 1) * k };
+}
+function climCheck() {
+  const c = climAt(sim.T), st = rnd.climSt || 0;
+  const ns = c.cold > 0.5 ? -1 : c.hot > 0.5 ? 1 : (st === -1 && c.cold < 0.2) || (st === 1 && c.hot < 0.2) ? 0 : st;
+  if (ns !== st) {
+    rnd.climSt = ns;
+    if (ns === -1) addLog('빙하기가 시작됩니다. 극지방 얼음이 적도 쪽으로 넓어지고 바다도 얼어붙습니다.');
+    else if (ns === 1) addLog('온난기가 시작됩니다. 극지방 얼음이 녹고, 적도 지방이 메말라 사막이 됩니다.');
+    else addLog(st === -1 ? '빙하기가 끝나고 얼음이 물러납니다.' : '온난기가 끝나고 적도에 다시 비가 내립니다.');
+  }
+}
 function deadAt(T) { return smooth(TUNE.deathAt, TUNE.deathAt + 15, T); }
 function eyeAt(T) { return smooth(TUNE.eyeStart, TUNE.eyeEnd, T) * (1 - deadAt(T)); }
 function starEvents() {
@@ -1198,6 +1261,7 @@ function draw() {
   gl.uniform1f(P2.u.uExag, TUNE.reliefExag);
   gl.uniform1f(P2.u.uEye, isE ? 0 : eyeAt(T));
   gl.uniform1f(P2.u.uDead, isE ? 0 : deadAt(T));
+  { const c = isE ? { cold: 0, hot: 0 } : climAt(T); gl.uniform1f(P2.u.uCold, c.cold); gl.uniform1f(P2.u.uHot, c.hot); }
   gl.uniform1i(P2.u.uRem, !isE && rnd.remnant === 'ns' ? 1 : 0);
   gl.uniform1f(P2.u.uLock, isE ? 0 : smooth(TUNE.lockStart, TUNE.lockStart + 150, T));
   gl.uniform1f(P2.u.uWarm, isE ? (T < -34 ? 1 : 0) * smooth(-300, -270, T) + (T >= -34 && T < -3 ? 0.4 : 0) : 0.5);
@@ -1335,7 +1399,7 @@ function updateInfo() {
     $('timeTxt').textContent = fmtElapsed(T) + ' 지남';
     const st = rnd.stat;
     const alive = rnd.plates.filter(p => p.alive).length;
-    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${starText(T)}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > TUNE.lockStart ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
+    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${starText(T)}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > TUNE.lockStart ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
     const l = rnd.log[0];
     const key = l ? l[0] + l[1] : '';
     if (key !== lastEv) { lastEv = key; $('eventBox').innerHTML = l ? `<div class="ev"><span class="when">${fmtElapsed(l[0])}</span>${l[1]}</div>` : ''; }
@@ -1487,7 +1551,7 @@ function loop(now) {
         sim.T += sim.spd * dt * slow;
       }
       sim.Tt = sim.T;
-      rndUpdate(sim.T - before); starCheck();
+      rndUpdate(sim.T - before); starCheck(); climCheck();
     }
     // 보기 부드럽게
     const kv = 1 - Math.exp(-dt * 12);
