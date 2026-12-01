@@ -305,7 +305,7 @@ float vnoise(vec3 x){
 const FS1 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uD1; uniform sampler2D uD2; uniform ivec2 uTS;
-uniform int uN; uniform mat3 uRot[16]; uniform vec4 uCap[16];
+uniform int uN; uniform mat3 uRot[16]; uniform mat3 uNRot[16]; uniform vec4 uCap[16];
 uniform float uGF[10]; uniform float uIce[16]; uniform float uFade[16]; uniform float uT; uniform int uMode; uniform float uUplift; uniform float uDetail;
 ${COMMON}
 out vec4 o;
@@ -346,8 +346,9 @@ void main(){
       s += (n - 0.5) * (d1.g * 0.35 * uGF[g] + 60.0 * uDetail) * step(-50.0, s);
     } else {
       s = d1.r; aux = d1.g;
-      float n = vnoise(q * 90.0) * 0.55 + vnoise(q * 230.0) * 0.45;
-      s += (n - 0.5) * (260.0 + max(s, 0.0) * 0.25) * smoothstep(-2500.0, -300.0, s);
+      vec3 nq = uNRot[i] * p;   // 판이 태어난 뒤 계속 붙어 있는 좌표(계산할 때마다 무늬가 바뀌지 않게)
+      float n = vnoise(nq * 90.0) * 0.55 + vnoise(nq * 230.0) * 0.45;
+      s += (n - 0.5) * (150.0 + max(s, 0.0) * 0.22) * smoothstep(-2500.0, -300.0, s);
     }
     float eff = mix(-4600.0, s, w);
     if (s > -150.0 && w > 0.5) nCont++;
@@ -971,7 +972,7 @@ function newPlanet() {
   rnd.worker.onmessage = onWorker;
   rnd.seed = (Math.random() * 1e9) | 0; R01 = seededRand(rnd.seed ^ 0x5bd1e995);
   rnd.plates = [];
-  for (let p = 0; p <= 16; p++) rnd.plates.push({ alive: false, w: [0, 0, 0], wt: [0, 0, 0], q: [1, 0, 0, 0], lockTo: 0, hue: (p * 0.618034 + 0.1) % 1, carea: 0, area: 0 });
+  for (let p = 0; p <= 16; p++) rnd.plates.push({ alive: false, w: [0, 0, 0], wt: [0, 0, 0], q: [1, 0, 0, 0], qTot: [1, 0, 0, 0], lockTo: 0, hue: (p * 0.618034 + 0.1) % 1, carea: 0, area: 0 });
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
@@ -1087,7 +1088,8 @@ function rndUpdate(dtSim) {
     }
     const kk = (pl.lockTo || sim.T < (pl.fastUntil || 0)) ? 1 - Math.exp(-dtSim / 1.2) : k;
     for (let c = 0; c < 3; c++) pl.w[c] += (pl.wt[c] - pl.w[c]) * kk;
-    pl.q = qnorm(qmul(qexp(pl.w, dtSim), pl.q));
+    const dq = qexp(pl.w, dtSim);
+    pl.q = qnorm(qmul(dq, pl.q)); pl.qTot = qnorm(qmul(dq, pl.qTot));
   }
   if (rnd.busy || sim.T - rnd.snapT < TUNE.rndStep) return;
   // 합칠 판(빠르기가 거의 같아짐)
@@ -1127,7 +1129,7 @@ function rndUpdate(dtSim) {
       }
       split = { from: bp, to: free, n: qrot(pl.q, n0), c: c0 };
       const nb = rnd.plates[free];
-      nb.alive = true; nb.lockTo = 0; nb.doom = undefined; nb.doomSaid = 0; nb.w = pl.w.slice(); nb.q = pl.q.slice(); nb.area = pl.area / 2; nb.carea = pl.carea / 2;
+      nb.alive = true; nb.lockTo = 0; nb.doom = undefined; nb.doomSaid = 0; nb.w = pl.w.slice(); nb.q = pl.q.slice(); nb.qTot = pl.qTot.slice(); nb.area = pl.area / 2; nb.carea = pl.carea / 2;
       nb.cen = pl.cen; nb.ccen = pl.ccen; nb.cap = pl.cap;
       nb.sep = { [bp]: sim.T + 60 }; pl.sep = pl.sep || {}; pl.sep[free] = sim.T + 60;
       for (let p = 1; p <= 16; p++) if (rnd.plates[p].lockTo === bp) { (nb.sep[p] = sim.T + 60); const o = rnd.plates[p]; o.sep = o.sep || {}; o.sep[free] = sim.T + 60; }
@@ -1222,7 +1224,7 @@ function setView(prog) {
   gl.uniform1i(prog.u.uProj, view.proj);
   gl.uniform1f(prog.u.uYMax, yMax());
 }
-const rotBuf = new Float32Array(16 * 9), capBuf = new Float32Array(16 * 4);
+const rotBuf = new Float32Array(16 * 9), nrotBuf = new Float32Array(16 * 9), capBuf = new Float32Array(16 * 4);
 function draw() {
   if (!gl) return;
   const isE = sim.mode === 'earth';
@@ -1241,6 +1243,7 @@ function draw() {
     for (let p = 1; p <= 16; p++) {
       const pl = rnd.plates[p];
       rotBuf.set(qmat3T(pl.q), (p - 1) * 9);
+      nrotBuf.set(qmat3T(pl.qTot), (p - 1) * 9);
       const c = pl.cen || [0, 0, 1];
       capBuf.set(pl.area > 0 ? [c[0], c[1], c[2], pl.cap] : [0, 0, 1, 2], (p - 1) * 4);
     }
@@ -1253,6 +1256,7 @@ function draw() {
   gl.uniform2i(P1.u.uTS, isE ? earth.w : TUNE.rndW, isE ? earth.h : TUNE.rndH);
   gl.uniform1i(P1.u.uN, isE ? 15 : 16);
   gl.uniformMatrix3fv(P1.u.uRot, false, rotBuf);
+  gl.uniformMatrix3fv(P1.u.uNRot, false, isE ? rotBuf : nrotBuf);
   gl.uniform4fv(P1.u.uCap, capBuf);
   gl.uniform1fv(P1.u.uGF, groupFactors(T));
   const fade = new Float32Array(16).fill(1); if (isE) fade[earth.ids.PAC - 1] = 1 - smooth(15, 45, T);
