@@ -786,10 +786,11 @@ function init(m){
 function oceanDepth(a){ return Math.max(-6300, -2500 - 330*Math.sqrt(Math.max(0, a))); }
 function stats(pairs){
   const P = 17, area = new Float64Array(P), carea = new Float64Array(P), cx = new Float64Array(P), cy = new Float64Array(P), cz = new Float64Array(P);
-  const ccx = new Float64Array(P), ccy = new Float64Array(P), ccz = new Float64Array(P);
+  const ccx = new Float64Array(P), ccy = new Float64Array(P), ccz = new Float64Array(P), ag = new Float64Array(P), oa = new Float64Array(P);
   for (let y = 0; y < H; y++){ const wgt = Math.cos(Math.PI/2 - (y+0.5)/H*Math.PI);
     for (let x = 0; x < W; x++){ const i = y*W+x, p = pid[i];
       area[p] += wgt; cx[p] += V[i*3]*wgt; cy[p] += V[i*3+1]*wgt; cz[p] += V[i*3+2]*wgt;
+      if (!cont[i]){ ag[p] += age[i]*wgt; oa[p] += wgt; }
       if (cont[i]){ carea[p] += wgt; ccx[p] += V[i*3]*wgt; ccy[p] += V[i*3+1]*wgt; ccz[p] += V[i*3+2]*wgt; } } }
   const plates = [];
   const minDot = new Float64Array(P).fill(1);
@@ -800,7 +801,7 @@ function stats(pairs){
   let totC = 0; for (let p = 1; p < P; p++) totC += carea[p];
   for (let p = 1; p < P; p++){
     const n2 = Math.hypot(ccx[p], ccy[p], ccz[p]) || 1;
-    plates.push({ id: p, area: area[p], carea: carea[p], cen: cen[p], ccen: [ccx[p]/n2, ccy[p]/n2, ccz[p]/n2],
+    plates.push({ id: p, area: area[p], carea: carea[p], age: oa[p] ? ag[p]/oa[p] : 0, cen: cen[p], ccen: [ccx[p]/n2, ccy[p]/n2, ccz[p]/n2],
       cap: area[p] > 0 ? Math.cos(Math.min(Math.PI, Math.acos(Math.max(-1, Math.min(1, minDot[p]))) + 0.06)) : 2 });
   }
   // 가장 큰 대륙 덩어리 비율
@@ -821,7 +822,8 @@ function step(m){
   const nE = new Float32Array(N), nA = new Float32Array(N), nP = new Uint8Array(N), nC = new Uint8Array(N), nB = new Float32Array(N);
   const pairs = new Int32Array(17*17);
   const live = []; for (let p = 1; p <= 16; p++) if (R[p]) live.push(p);
-  const ce = new Float32Array(16), ci = new Int32Array(16), cv = new Float32Array(16), ca = new Float32Array(16), smp = [0, 0];
+  const ce = new Float32Array(16), ci = new Int32Array(16), cv = new Float32Array(16), ca = new Float32Array(16), sc = new Float32Array(16), smp = [0, 0];
+  const prot = new Uint8Array(17); if (m.protect) for (const p of m.protect) prot[p] = 1;
   for (let i = 0; i < N; i++){
     const x = V[i*3], y = V[i*3+1], z = V[i*3+2];
     let nc = 0;
@@ -836,10 +838,12 @@ function step(m){
     }
     if (nc === 0){ nP[i] = 0; continue; }
     // 높이 순서로 이긴 판 찾기
-    let b = 0; for (let k = 1; k < nc; k++) if (cv[k] > cv[b]) b = k;
+    // 점수: 대륙은 늘 위, 바다끼리는 지킴 받는 판(가라앉을 조건이 안 맞는 판)이 위
+    for (let k = 0; k < nc; k++) sc[k] = cont[ce[k]] ? cv[k] + 20000 : cv[k] + (prot[ci[k]] ? 6000 : 0);
+    let b = 0; for (let k = 1; k < nc; k++) if (sc[k] > sc[b]) b = k;
     const j = ce[b]; nP[i] = ci[b]; nE[i] = cv[b]; nA[i] = ca[b]; nC[i] = cont[j]; nB[i] = bump[j];
     if (nc > 1){
-      let s = -1; for (let k = 0; k < nc; k++) if (k !== b && (s < 0 || cv[k] > cv[s])) s = k;
+      let s = -1; for (let k = 0; k < nc; k++) if (k !== b && (s < 0 || sc[k] > sc[s])) s = k;
       const js = ce[s];
       if (cont[j] && cont[js]){
         // 대륙끼리 충돌 → 산맥
@@ -1022,7 +1026,7 @@ function onWorker(ev) {
   rnd.snapT = rnd.reqT;
   for (const pi of st.plates) {
     const pl = rnd.plates[pi.id];
-    pl.area = pi.area; pl.carea = pi.carea; pl.cen = pi.cen; pl.ccen = pi.ccen; pl.cap = pi.cap;
+    pl.area = pi.area; pl.carea = pi.carea; pl.age = pi.age; pl.cen = pi.cen; pl.ccen = pi.ccen; pl.cap = pi.cap;
     if (pi.area <= 0 && pl.alive && rnd.merge.some(m => m[0] === pi.id)) { pl.alive = false; }
     else if (pi.area <= 0 && pl.alive) { pl.alive = false; pl.lockTo = 0; addLog(`판 ${J(pi.id, '이', '가')} 다른 판 밑으로 모두 가라앉아 사라졌습니다.`); }
     if (pi.area > 0 && !pl.alive) pl.alive = true;
@@ -1123,7 +1127,7 @@ function rndUpdate(dtSim) {
       }
       split = { from: bp, to: free, n: qrot(pl.q, n0), c: c0 };
       const nb = rnd.plates[free];
-      nb.alive = true; nb.lockTo = 0; nb.w = pl.w.slice(); nb.q = pl.q.slice(); nb.area = pl.area / 2; nb.carea = pl.carea / 2;
+      nb.alive = true; nb.lockTo = 0; nb.doom = undefined; nb.doomSaid = 0; nb.w = pl.w.slice(); nb.q = pl.q.slice(); nb.area = pl.area / 2; nb.carea = pl.carea / 2;
       nb.cen = pl.cen; nb.ccen = pl.ccen; nb.cap = pl.cap;
       nb.sep = { [bp]: sim.T + 60 }; pl.sep = pl.sep || {}; pl.sep[free] = sim.T + 60;
       for (let p = 1; p <= 16; p++) if (rnd.plates[p].lockTo === bp) { (nb.sep[p] = sim.T + 60); const o = rnd.plates[p]; o.sep = o.sep || {}; o.sep[free] = sim.T + 60; }
@@ -1151,8 +1155,19 @@ function rndUpdate(dtSim) {
   }
   // 새로 쪼갠 판은 스냅샷엔 아직 없으니 계산에서 빼기
   if (split) rots[split.to] = null;
+  // 가라앉아 사라질 수 있는 판: 대륙이 없고, 바다 바닥이 아주 오래됐고, 작고, 운이 맞은 판만
+  const sphere = TUNE.rndW * TUNE.rndH * 2 / PI, protect = [];
+  for (let p = 1; p <= 16; p++) {
+    const pl = rnd.plates[p];
+    if (!pl.alive) continue;
+    const can = pl.carea < 0.02 * pl.area && pl.age > 100 && pl.area < 0.05 * sphere;
+    if (can && pl.doom === undefined) pl.doom = R01() < 0.25;
+    if (!can) pl.doom = undefined;
+    if (!(can && pl.doom)) protect.push(p);
+    else if (!pl.doomSaid) { pl.doomSaid = 1; addLog(`판 ${J(p, '이', '가')} 오래되어 무거워졌습니다. 다른 판 밑으로 가라앉기 시작합니다.`); }
+  }
   rnd.reqT = sim.T; rnd.busy = true; rnd.merge = merge; rnd.split = split;
-  rnd.worker.postMessage({ type: 'step', dt: sim.T - rnd.snapT, rots, merge, split });
+  rnd.worker.postMessage({ type: 'step', dt: sim.T - rnd.snapT, rots, merge, split, protect });
 }
 
 function climAt(T) {
