@@ -139,6 +139,7 @@ const TUNE = {
   maxSteps: 150,        // 한 화면에 계산하는 최대 걸음 수(넘으면 배속이 덜 나옴)
   holeCd: 0.6,          // 구멍으로 물이 드는 정도(진짜 구멍 흐름 값 0.6)
   weirC: 1.6,           // 칸막이 위로 넘쳐흐르는 정도
+  weirW: 0.03,          // 칸막이 위로 물이 넘는 길(복도·계단)의 너비 비율 (배 너비 전체가 아님)
   addHeave: 0.9,        // 배와 같이 움직이는 둘레 물(위아래)
   addPitch: 0.7,        // 배와 같이 움직이는 둘레 물(앞뒤 기울기)
   waveDamp: 0.4,        // 물결을 만들며 흔들림이 잦아드는 정도
@@ -150,9 +151,10 @@ const TUNE = {
   mudW: 1.6,            // 진흙 바닥 단단함(1/초, 작을수록 깊이 박힘)
   breakHold: 0.3,       // 휨 한계를 넘긴 채 이만큼(초) 버티면 부러짐
   strMul: 1,            // 모든 배 선체 세기 배수
-  portArea: 0.0035,     // 현창(둥근 창) 틈 넓이(m² / 배 길이 m)
-  hatchArea: 0.03,      // 갑판 출입구·계단 틈 넓이(m² / 배 길이 m)
-  gashPerM: 0.0145,     // 긁힘 1 m당 벌어진 틈 넓이(m²). 타이타닉 90 m에 1.1 m²
+  portArea: 0.0005,     // 열려 있는 현창(둥근 창) 틈 넓이(m² / 배 길이 m). 대부분 닫혀 있음
+  hatchArea: 0.003,     // 갑판 출입구·계단 틈 넓이(m² / 배 길이 m)
+  tornOpen: 15,         // 두 동강 난 조각은 안쪽 문·갑판이 찢어져 틈이 이만큼 커짐
+  gashPerM: 0.011,     // 긁힘 1 m당 벌어진 틈 넓이(m²). 타이타닉 90 m에 1.1 m²
   holeSizes: [0.05, 0.6, 4],  // 구멍 크기 작게·보통·크게(m²)
   gashMul: [0.4, 1, 4], // 긁힘 크기 작게·보통·크게 배수
   walk: 1.25,           // 사람 걷는 빠르기(m/s)
@@ -196,7 +198,7 @@ const SHIPS = [
          [262,23.2],[231,23.0],[230.5,20.6],[211.5,20.6],[211,22.6],[150,22.6],[61,22.6],[60.5,20.6],[44.5,20.6],[44,22.8],[20,22.8]],
   rudder: [[7.6,9.4],[7.8,0.9],[3.2,1.4],[2.8,8.6]], props: [[9.8,3.7,2.5],[24,4.4,3.5]],
   heavy: [[109,209,4500,4.5],[65,109,3600,5]],
-  str: 0.02, weak: [[118, 14, 0.8]], reluct: 0.7,
+  str: 0.022, weak: [[118, 14, 0.8]], reluct: 0.7,
   bulk: [[13.1,16.6],[29.1,16.6],[47.1,16.6],[65.1,16.6],[83.1,16.6],[109.1,16.6],[126.1,13.6],[143.1,13.6],[160.1,13.6],[177.1,13.6],[193.1,13.6],[209.1,13.6],[224.1,13.6],[240.1,16.6],[255.1,16.6]],
   comps: [['뒤쪽 끝','store',.95],['뒤 화물칸','hold',.6],['뒤 화물칸','hold',.6],['발전기실','dynamo',.85],['터빈실','turbine',.85],['왕복 기관실','engine',.85],
           ['1번 보일러실','boiler',.85],['2번 보일러실','boiler',.85],['3번 보일러실','boiler',.85],['4번 보일러실','boiler',.85],['5번 보일러실','boiler',.85],['6번 보일러실','boiler',.85],
@@ -232,7 +234,7 @@ const SHIPS = [
     [0,110,208,110,0],[0,66,108,40,0],[1,240,261,150,0],[3,140,200,250,0],[4,100,200,150,0],[14,180,210,40,0],[5,120,160,80,0],[2,120,200,88,0]],
   boats: [[205,40,'d'],[197,65,'d'],[189,65,'d'],[181,65,'d'],[118,65,'d'],[110,65,'d'],[102,65,'d'],[94,65,'d'],[205,47,'c'],[199,47,'f']],
   boatSides: 2, boatV: 29.6,
-  ports: [[9.3,210,258,3.4],[9.3,14,60,3.4],[12.1,10,262,3.0],[14.9,8,264,2.8],[17.8,6,265,2.6],[20.9,3,43,2.4],[20.9,62,210,2.4],[20.9,232,262,2.4]],
+  ports: [[11.3,210,258,3.4],[11.3,14,60,3.4],[12.6,10,262,3.0],[14.9,8,264,2.8],[17.8,6,265,2.6],[20.9,3,43,2.4],[20.9,62,210,2.4],[20.9,232,262,2.4]],
   colors: { top: '#16181b', bot: '#7d2a1f', stripe: '#c9a54a', house: '#ece7dc', deck: '#a88d63' },
   sup: [
     { k: 'house', u0: 61, u1: 211, v0: 22.6, v1: 28.4, win: [[24.2, 2.6, 1.6, 1.1], [27.0, 2.2, 1.4, 1.3]] },
@@ -1217,7 +1219,7 @@ function newPiece(T, i0, i1) {
   const uA = i0 === 0 ? T.umin - 1 : sl[i0].u - sl[i0].du / 2, uB = i1 === sl.length ? T.umax + 1 : sl[i1 - 1].u + sl[i1 - 1].du / 2;
   const n = sl.length;
   const pc = { T, i0, i1, uA, uB, comps: [], holes: [], faceA: false, faceB: false, x: 0, y: 0, th: 0, vx: 0, vy: 0, om: 0,
-    bend: new Float32Array(n + 1), qb: new Float32Array(n), qd: new Float32Array(n), qc: new Float32Array(n), qx: new Float32Array(n), sf: new Float32Array(n),
+    bend: new Float32Array(n + 1), qb: new Float32Array(n), qd: new Float32Array(n), qc: new Float32Array(n), qx: new Float32Array(n), sf: new Float32Array(n), vs: new Float32Array(n),
     bendMax: 0, bendK: 0, over: 0, jf: [], jt: 0, joint: null, dents: [], dentVer: 0, impactKick: 0, grounded: false, crushed: false, crushBow: 0, jagA: null, jagB: null, id: ++pieceId, Vsub: 0, extF: 0, gImpact: 0, M: 0 };
   let m = 0, mu = 0, mv = 0;
   for (let i = i0; i < i1; i++) { const s = sl[i]; m += s.m; mu += s.m * s.u; mv += s.m * s.mv; }
@@ -1377,7 +1379,8 @@ function flows(pc, dt) {
   for (const c of pc.comps) {
     c.inflow = 0;
     if (c.k === 'mbt') continue;
-    for (const o of c.open) holeFlow(pc, c, o.u, o.v, o.a, dt);
+    const om = pc.torn ? TUNE.tornOpen : 1;
+    for (const o of c.open) holeFlow(pc, c, o.u, o.v, o.a * om, dt);
   }
   for (const h of pc.holes) {
     if (!h.open) { h.q = 0; continue; }
@@ -1397,7 +1400,7 @@ function flows(pc, dt) {
     const yc = toWorld(pc, ub, top)[1];
     const Ha = Math.max(0, a.h - yc), Hb = Math.max(0, b.h - yc);
     if (Ha < 1e-4 && Hb < 1e-4) continue;
-    const width = (a.Bk + b.Bk) / 2;
+    const width = (a.Bk + b.Bk) / 2 * TUNE.weirW;
     let q = TUNE.weirC * width * (Math.pow(Ha, 1.5) - Math.pow(Hb, 1.5)) * (a.gone ? 3 : 1);
     let dV = q * dt;
     const co = Math.max(0.2, Math.abs(Math.cos(pc.th)));
@@ -1450,7 +1453,7 @@ function dynamics(pc, dt, pre) {
   const t = sim ? sim.t : 0;
   let Vsub = 0, Aax = 0, nFull = 0, nAll = 0;
   for (let i = pc.i0; i < pc.i1; i++) {
-    const sc = sl[i]; pc.qb[i] = 0; pc.qd[i] = 0; pc.qc[i] = 0; pc.qx[i] = 0; pc.sf[i] = 0;
+    const sc = sl[i]; pc.qb[i] = 0; pc.qd[i] = 0; pc.qc[i] = 0; pc.qx[i] = 0; pc.sf[i] = 0; pc.vs[i] = 0;
     const vb = sc.vb, vt = sc.vt; if (vt - vb < 1e-3) continue;
     const u0 = sc.u - sc.du / 2, u1 = sc.u + sc.du / 2, vm = (vb + vt) / 2;
     const xm = pc.x + co * (sc.u - pc.cu) - s * (vm - pc.cv), ym = pc.y + s * (sc.u - pc.cu) + co * (vm - pc.cv);
@@ -1465,7 +1468,7 @@ function dynamics(pc, dt, pre) {
     else if (qmin < d) { const ac = polyAC(clipHalf([[u0, vb], [u1, vb], [u1, vt], [u0, vt]], nx, ny, d)); area = ac[0]; cu_ = ac[1]; cv_ = ac[2]; }
     if (area <= 0) continue;
     const f = area / full; pc.sf[i] = f; if (f > 0.995) nFull++;
-    const V = area * sc.b; Vsub += V;
+    const V = area * sc.b; Vsub += V; pc.vs[i] = V;
     const Fb = RHO * GR * V;
     const xb = pc.x + co * (cu_ - pc.cu) - s * (cv_ - pc.cv);
     Fy += Fb; tau += (xb - xc) * Fb;
@@ -1587,6 +1590,7 @@ function contact(pc, xc, yc, vcx, vcy, M, dt, evx, evy) {
     const vpx = vcx - pc.om * (y - yc), vpy = vcy + pc.om * (x - xc);
     const vn = vpx * nx + vpy * ny, vt = vpx * ny - vpy * nx;
     let Fn = k * pen - cc * vn; if (Fn < 0) Fn = 0;
+    if (rk && sim.started) { const sp2 = Math.hypot(vpx, vpy); if (sp2 > 0.3) rockHurt(rk, x, y, Fn * sp2 * dt, vpx); }
     const mu = mud ? 0.75 : rk ? 0.5 : 0.45;
     let Ft = -clamp(vt / 0.3, -1, 1) * mu * Fn;
     if (mud) Ft -= mpt * 0.8 * vt;
@@ -1596,13 +1600,15 @@ function contact(pc, xc, yc, vcx, vcy, M, dt, evx, evy) {
     pc.qc[si] += fxx * evx + fyy * evy;
     if (sim.started && p[2] === 0) {
       const spd = Math.hypot(vpx, vpy);
-      if (-vn > 1.0) {
-        addDent(pc, p[0], p[1], 0.045 * vn * vn * (rk ? 1.3 : mud ? 0.45 : 1), 1.5 + Math.abs(vn) * 0.9); pc.impactKick = Math.max(pc.impactKick || 0, -vn);
+      if (rk ? -vn > 3 : -vn > 1.0) { // 암초는 세게 박을 때만, 닿은 자리만 조금
+        if (rk) addDent(pc, p[0], p[1], 0.012 * vn * vn, 1 + Math.abs(vn) * 0.4);
+        else addDent(pc, p[0], p[1], 0.045 * vn * vn * (mud ? 0.45 : 1), 1.5 + Math.abs(vn) * 0.9);
+        pc.impactKick = Math.max(pc.impactKick || 0, -vn);
         const spc = vSpan(T.S.hull, p[0]); const topSide = p[2] === 2 || (spc && p[1] > (spc[0] + spc[1]) / 2);
-        const k25 = dt * 25 * (rk ? 1.3 : mud ? 0.75 : 1);
-        crushAdd(pc, p[0], topSide ? 'T' : 'B', 0.02 * vn * vn * k25 * 4 / n, (topSide ? 8 : 4) + Math.abs(vn) * 1.4);
+        const k25 = dt * 25 * (rk ? 0.2 : mud ? 0.75 : 1);
+        crushAdd(pc, p[0], topSide ? 'T' : 'B', 0.02 * vn * vn * k25 * 4 / n, rk ? 2 + Math.abs(vn) * 0.5 : (topSide ? 8 : 4) + Math.abs(vn) * 1.4);
         const along = Math.abs(nx * evy - ny * evx);
-        if (pc.hasBow && along > 0.6 && p[0] > T.umax - T.S.L * 0.06) pc.crushBow = Math.min(T.S.L * 0.14, pc.crushBow + 0.012 * vn * vn * k25 * 4 / n);
+        if (!rk && pc.hasBow && along > 0.6 && p[0] > T.umax - T.S.L * 0.06) pc.crushBow = Math.min(T.S.L * 0.14, pc.crushBow + 0.012 * vn * vn * k25 * 4 / n);
       }
       if (!pc.grounded && -vn > pc.gImpact) pc.gImpact = -vn;
       if (spd > 0.6 && pen > 0.02 && p[1] < T.S.D) {
@@ -1649,7 +1655,8 @@ function bending(pc, dt) {
   moms[N0] = 0;
   for (let i = N0; i < N1; i++) {
     const sc = sl[i]; const m = sc.m + wm[i];
-    const q = pc.qb[i] + pc.qd[i] + pc.qc[i] + pc.qx[i] - m * GR * co - m * (av + alpha * (sc.u - cuT));
+    const mi = m + TUNE.addHeave * RHO * pc.vs[i]; // 둘레 물이 같이 움직이는 무게까지
+    const q = pc.qb[i] + pc.qd[i] + pc.qc[i] + pc.qx[i] - m * GR * co - mi * (av + alpha * (sc.u - cuT));
     Mo += S_ * du + q * du / 2; S_ += q;
     moms[i + 1] = Mo;
   }
@@ -1667,7 +1674,8 @@ function bending(pc, dt) {
   if (!sim.started) return;
   if (Math.abs(maxR) > 1) pc.over += dt; else pc.over = Math.max(0, pc.over - dt * 0.5);
   if (pc.joint) { pc.over = 0; return; }
-  if (pc.over > TUNE.breakHold && sim.pieces.length < 4 && (maxK - N0) > 5 && (N1 - maxK) > 5) breakPiece(pc, maxK);
+  const edge = Math.max(5, Math.round((N1 - N0) * 0.15)); // 끝 15%에서는 안 부러짐
+  if (pc.over > TUNE.breakHold && sim.pieces.length < 4 && (maxK - N0) > edge && (N1 - maxK) > edge) breakPiece(pc, maxK);
 }
 function breakPiece(pc, k) {
   const T = pc.T, sl = T.slices;
@@ -1761,6 +1769,7 @@ function jointAfter(dt) {
     if (j.d >= 1 || !sim.pieces.includes(j.A) || !sim.pieces.includes(j.B)) {
       sim.joints.splice(i, 1); j.A.joint = null; j.B.joint = null;
       for (const h of j.faces) h.a = h.a0;
+      j.A.torn = true; j.B.torn = true;
       for (const P of [j.A, j.B]) { const sg = P === j.A ? -1 : 1; const sb = vSpan(P.T.S.hull, j.ub) || [0, P.T.S.D]; const Hb = sb[1] - sb[0]; crushAdd(P, j.ub + sg * 4, j.hog ? 'B' : 'T', Hb * 0.22, 11); crushAdd(P, j.ub + sg * 3, j.hog ? 'T' : 'B', Hb * 0.1, 7); }
       for (const P of [j.A, j.B]) for (let q = 0; q < P.comps.length - 1; q++) { const c = P.comps[q]; if (Math.abs(c.u1 - j.ub) < Math.max(12, T0len(P) * 0.06)) c.gone = true; }
       const deg = Math.abs(j.A.th * 180 / Math.PI);
@@ -1789,6 +1798,61 @@ function rockPoly(o) {
   o.pts = pts.reverse(); // 시계 반대 → 모서리 바깥쪽 계산용
   o.cw = polySigned(o.pts) < 0;
   o.bx0 = o.x - w / 2 - 1; o.bx1 = o.x + w / 2 + 1; o.by0 = g - 5; o.by1 = top + 1;
+}
+
+/* ===================== 암초가 금 가고 부서짐 ===================== */
+function rockHurt(rk, x, y, E, vx) {
+  if (!rk.pts) rockPoly(rk);
+  if (!rk.maxE) rk.maxE = 5e6 * Math.max(15, Math.abs(polySigned(rk.pts)));
+  rk.dmg = (rk.dmg || 0) + E; rk.pushX = vx || 0;
+  if (!rk.cracks) rk.cracks = [];
+  if (rk.dmg > rk.maxE * (0.12 + 0.17 * rk.cracks.length) && rk.cracks.length < 9) { addCrack(rk, x, y); if (rk.cracks.length === 1 && !sim.crackLog) { sim.crackLog = 1; logMsg('암초에 금이 갑니다', 'w'); } sfx('scrape', 0.25); }
+  if (rk.dmg >= rk.maxE) breakRock(rk, y);
+}
+function addCrack(rk, x, y) {
+  const pts = [[x, y - 0.2]]; let cx = x, cy = y - 0.2; const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+  const n = 4 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) { const a = ang + (Math.random() - 0.5) * 1.0; const l = 1 + Math.random() * 2.6; cx += Math.cos(a) * l; cy += Math.sin(a) * l; pts.push([cx, cy]); }
+  rk.cracks.push(pts);
+}
+function breakRock(rk, yHit) {
+  const g = groundY(rk.x), hgt = rk.top - g;
+  if (hgt < 2.2) { rk.dmg = 0; return; }
+  const cut = Math.max(g + 1.2, Math.min(yHit - 1.2, rk.top - hgt * 0.3));
+  const upper = clipHalf(rk.pts, 0, -1, -cut), lower = clipHalf(rk.pts, 0, 1, cut);
+  if (upper.length < 3 || lower.length < 3) { rk.dmg = 0; return; }
+  // 위쪽을 2~3덩어리로 쪼갬
+  const xs = upper.map(q => q[0]); const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const nCh = (x1 - x0) > 14 ? 3 : 2;
+  let parts = [upper];
+  for (let k = 1; k < nCh; k++) {
+    const cx = x0 + (x1 - x0) * (k / nCh + (Math.random() - 0.5) * 0.15), np = [];
+    for (const q of parts) { const L = clipHalf(q, 1, 0, cx), R = clipHalf(q, -1, 0, -cx); if (L.length > 2) np.push(L); if (R.length > 2) np.push(R); }
+    parts = np;
+  }
+  for (const q of parts) {
+    const ac = polyAC(q); if (ac[0] < 0.4) continue;
+    const loc = q.map(v => [v[0] - ac[1], v[1] - ac[2]]);
+    let w = 0, h = 0; for (const v of loc) { w = Math.max(w, Math.abs(v[0]) * 2); h = Math.max(h, Math.abs(v[1]) * 2); }
+    const m = ac[0] * Math.min(8, w) * 2600;
+    sim.debris.push({ k: 'rock', poly: loc, x: ac[1], y: ac[2], th: 0, cu: 0, cv: 0, vx: (rk.pushX || 0) * 0.35 + (Math.random() - 0.5) * 2, vy: Math.random() * 1.2, om: (Math.random() - 0.5) * 0.7,
+      m, Vol: m / 2600, I: m * (w * w + h * h) / 12, w: Math.max(0.5, w), h: Math.max(0.5, h), rest: false });
+  }
+  rk.pts = lower; rk.top = cut; rk.cw = polySigned(lower) < 0; rk.by1 = cut + 1;
+  rk.dmg = 0; rk.maxE *= 0.8; rk.cracks = (rk.cracks || []).filter(c => c[0][1] < cut - 0.5).slice(0, 3);
+  for (let i = 0; i < 12; i++) dustAt(x0 + (x1 - x0) * Math.random(), cut, 2);
+  for (let i = 0; i < 10; i++) addPart({ k: 'deb', x: x0 + (x1 - x0) * Math.random(), y: cut + Math.random() * 2, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, r: 0.2 + Math.random() * 0.5, life: 900, rot: Math.random() * 6, c: '#5e584d', float: false });
+  sfx('crash', 0.9); sfx('thud', 0.6); shake = Math.max(shake, 0.4);
+  logMsg('암초가 부서져 위쪽이 떨어져 나갔습니다 (남은 높이 ' + Math.max(0, cut - g).toFixed(1) + ' m)', 'w');
+}
+function rockBlast(o, rk) {
+  o.done = true;
+  const x = o.x + o.dir * 3.3, y = o.y;
+  flashAt(x, y, 14); sfx('boom', 1); shake = Math.max(shake, 0.6);
+  for (let i = 0; i < 40; i++) bubbleAt(x + (Math.random() - 0.5) * 8, y + (Math.random() - 0.5) * 8, 3);
+  if (y > -25) sprayAt(x, 20);
+  rockHurt(rk, x, y, 1e15, o.dir * 6);
+  logMsg('어뢰가 암초에 맞아 터졌습니다', 'd');
 }
 function polySigned(p) { let A = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; } return A / 2; }
 function objStep(dt) {
@@ -1855,6 +1919,7 @@ function torpStep(o, dt) {
     o.x += o.dir * step; o.dist += step;
     if (Math.random() < dt * 8) bubbleAt(o.x - o.dir * 3.5, o.y, 1);
     if (o.y > waveH(o.x, sim.t) - 1) o.y = waveH(o.x, sim.t) - 1.5;
+    { const hx = o.x + o.dir * 3.3; for (const rk of sim.rocks) { if (!rk.pts) rockPoly(rk); if (hx < rk.bx0 || hx > rk.bx1 || o.y > rk.by1 || o.y < rk.by0) continue; if (inPoly(hx, o.y, rk.pts)) { rockBlast(o, rk); return; } } }
     for (const pc of sim.pieces) {
       const l = toLocal(pc, o.x + o.dir * 3.3, o.y); const S = pc.T.S;
       if (l[0] < pc.uA || l[0] > pc.uB) continue;
@@ -1885,7 +1950,7 @@ function detonate(o, pc) {
   for (let i = 0; i < 40; i++) bubbleAt(w[0] + (Math.random() - 0.5) * 8, w[1] + (Math.random() - 0.5) * 8, 3);
   flashAt(w[0], w[1], 16);
   sprayAt(w[0], 30);
-  for (let i = 0; i < S.sup.length; i++) { const b = S.sup[i]; if (b.k === 'cont' || !canDetach(S, b)) continue; const bx = supBox(b); if (Math.abs((bx[0] + bx[1]) / 2 - o.u) < 22 && Math.random() < 0.7) detachSup(pc, i, 5); }
+  for (let i = 0; i < S.sup.length; i++) { const b = S.sup[i]; if (b.k === 'cont' || b.k === 'funnel' || b.k === 'slide' || !canDetach(S, b)) continue; const bx = supBox(b); if (Math.abs((bx[0] + bx[1]) / 2 - o.u) < 22 && Math.random() < 0.7) detachSup(pc, i, 5); }
   if (o.keel) {
     const sp = vSpan(S.hull, o.u);
     if (sp) { addDent(pc, o.u, sp[0] + 0.3, 2.2, 9); crushAdd(pc, o.u, 'B', (sp[1] - sp[0]) * 0.14, 12); }
@@ -2268,6 +2333,12 @@ function drawRock(o) {
   const a = w2s(o.x, o.top), b = w2s(o.x, groundY(o.x));
   const g = ctx.createLinearGradient(0, a[1], 0, b[1]); g.addColorStop(0, '#6a6458'); g.addColorStop(1, '#2f2b26');
   ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(20,18,15,.7)'; ctx.lineWidth = 1; ctx.stroke();
+  if (o.cracks && o.cracks.length) {
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = 'rgba(15,13,11,.85)'; ctx.lineWidth = Math.max(1, cam.z * 0.12); ctx.lineJoin = 'round';
+    for (const c of o.cracks) { ctx.beginPath(); c.forEach((q, i) => { const s = w2s(q[0], q[1]); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.stroke(); }
+    ctx.restore();
+  }
 }
 
 /* ---------- 배 한 조각 ---------- */
@@ -2888,7 +2959,7 @@ function supCheck(pc, dt) {
       const F = 0.5 * RHO * 1.1 * A * vp * vp; const m = (bx[1] - bx[0]) * (bx[3] - bx[2]) * (SUPMASS[b.k] || 1) * 1000;
       if (F > m * GR * hold[1] * (0.7 + hash(i) * 0.6)) go = true;
     }
-    if (pc.impactKick > hold[1] * 1.2 * (0.6 + hash(i * 3) * 0.8)) go = true;
+    if (b.k !== 'funnel' && b.k !== 'slide' && pc.impactKick > hold[1] * 2.6 * (0.6 + hash(i * 3) * 0.8)) go = true; // 충격으로 굴뚝·미끄럼틀은 안 떨어짐
     if (pc.joint && Math.abs(cu - pc.joint.ub) < (bx[1] - bx[0]) / 2 + 6) go = true;
     if (go) detachSup(pc, i, 1 + pc.impactKick * 0.3);
   });
@@ -2925,7 +2996,8 @@ function drawDebris() {
     const s = w2s(d.x, d.y); const R = (d.w + d.h) * cam.z; if (s[0] < -R || s[0] > W + R || s[1] < -R || s[1] > H + R) continue;
     ctx.save(); shipXf(d);
     if (d.sq) { const vb = d.cv - d.h / 2; ctx.transform(1, 0, 0.15 * d.sq, 1 - d.sq, -0.15 * d.sq * vb, vb * d.sq); }
-    if (d.k === 'box') { ctx.fillStyle = cols[d.col]; rr(d.cu - d.w / 2, d.cv - d.h / 2, d.w, d.h); if (cam.z > 2.5) { ctx.fillStyle = 'rgba(0,0,0,.15)'; for (let r = 0.6; r < d.w; r += 0.9) rr(d.cu - d.w / 2 + r, d.cv - d.h / 2, 0.12, d.h); } }
+    if (d.k === 'rock') { pathPoly(d.poly); ctx.fillStyle = '#5e584d'; ctx.fill(); ctx.strokeStyle = 'rgba(20,18,15,.75)'; ctx.lineWidth = Math.max(px, 0.08); ctx.stroke(); }
+    else if (d.k === 'box') { ctx.fillStyle = cols[d.col]; rr(d.cu - d.w / 2, d.cv - d.h / 2, d.w, d.h); if (cam.z > 2.5) { ctx.fillStyle = 'rgba(0,0,0,.15)'; for (let r = 0.6; r < d.w; r += 0.9) rr(d.cu - d.w / 2 + r, d.cv - d.h / 2, 0.12, d.h); } }
     else drawSupEl(d.S, d.b, px, 'out', -1);
     ctx.restore();
   }
@@ -3576,6 +3648,7 @@ function start() {
   if (sim.moving) { restart(true); return; }
   sim.moving = true;
   if (!sim.started) { sim.started = true; sim.startT = sim.t; }
+  { const pc = mainPieceBow(); if (pc && sim.kn > 0) { const v = sim.kn * 0.5144; pc.vx += Math.cos(pc.th) * v; pc.vy += Math.sin(pc.th) * v; } }
   let any = false; for (const pc of sim.pieces) for (const h of pc.holes) if (!h.open) { h.open = true; any = true; }
   if (any) markHit();
   if (setup.autoDive && sim.sub) { subCmd('dive'); sim.sub.target = setup.autoDive; }
@@ -3728,27 +3801,28 @@ function hoverTip(mx, my) {
 }
 
 /* ===================== 예시 장면 ===================== */
+const sid = id => Math.max(0, SHIPS.findIndex(q => q.id === id));
 const PRESETS = [
   { n: '직접 만들기 (빈 바다)', f: () => { } },
-  { n: '1912년 북대서양 · 타이타닉 빙산', f: () => { setup.ship = 0; Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 1 }); setup.kn = 22.5; setup.objs = [{ k: 'ice', x: 269 / 2 + 230, sd: 6.5, mode: 'graze', w: 110, hgt: 18, scraped: 0, uLast: null, hit: false, mul: 1 }]; setup.rescue = 16200; setup.clock = 23 * 3600 + 39 * 60 + 40; setup.real = '실제 1912년: 23시 40분에 빙산과 부딪히고 2시간 40분 뒤(2시 20분) 가라앉았습니다. 기울기 약 15° 즈음 3번·4번 굴뚝 사이에서 부러졌다는 조사가 많습니다. 2,224명 가운데 약 710명이 살았고, 구조선은 4시 10분쯤 왔습니다.'; timeScale = 60; } },
-  { n: '타이타닉 · 정면으로 부딪혔다면', f: () => { setup.ship = 0; Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 1 }); setup.kn = 22.5; setup.objs = [{ k: 'ice', x: 269 / 2 + 230, sd: 6.5, mode: 'head', w: 110, hgt: 18, scraped: 0, uLast: null, hit: false }]; setup.rescue = 16200; setup.clock = 23 * 3600 + 39 * 60 + 40; setup.real = '조사하는 사람들은 정면으로 부딪혔다면 앞쪽 2~3칸만 물에 잠겨서 배가 떠 있었을 거라고 봅니다(대신 앞쪽 사람들이 크게 다침).'; timeScale = 20; } },
-  { n: '타이타닉 · 앞쪽 4칸에 물 (설계 한계)', f: () => { setup.ship = 0; Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 0 }); setup.kn = 0; setup.holes = [[226, 4], [236, 4], [248, 4], [260, 5]].map(p => ({ u: p[0], v: p[1], a: 0.35, kind: 'hole' })); setup.real = '타이타닉은 앞쪽 4칸까지 물이 차도 뜨게 설계했습니다.'; timeScale = 60; } },
-  { n: '타이타닉 · 앞쪽 5칸에 물', f: () => { setup.ship = 0; Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 0 }); setup.kn = 0; setup.holes = [[200, 4], [216, 4], [232, 4], [248, 4], [260, 5]].map(p => ({ u: p[0], v: p[1], a: 0.3, kind: 'hole' })); setup.real = '5칸에 물이 차면 뱃머리가 내려가 E 갑판 칸막이 위로 물이 넘쳐서, 결국 다음 칸, 그다음 칸으로 차례로 넘어갑니다(얼음틀에 물 붓는 것처럼).'; timeScale = 60; } },
-  { n: '대형 크루즈선 · 암초에 옆구리가 찢어짐', f: () => { setup.ship = 1; Object.assign(SEA, { wave: 1, depth: 30, temp: 15, night: 1 }); setup.kn = 15; setup.holes = []; setup.objs = [{ k: 'rock', x: 362 / 2 + 120, top: -7.5, w: 24 }]; setup.real = '큰 크루즈선은 구멍이 나도 칸막이 여러 개로 버티도록 만들지만, 바닥이 길게 찢어지면 기울어 가라앉을 수 있습니다.'; timeScale = 20; } },
-  { n: '폭풍 속 컨테이너선 · 화물칸 덮개가 날아감', f: () => { setup.ship = 1; Object.assign(SEA, { wave: 3, depth: 200, temp: 15, night: 0 }); setup.kn = 10; setup.holes = [{ u: 258, v: 21.5, a: 12, kind: 'hole' }, { u: 230, v: 21.5, a: 6, kind: 'hole' }]; setup.real = null; timeScale = 20; } },
-  { n: '초대형 유조선 · 얕은 바다 암초', f: () => { setup.ship = 2; Object.assign(SEA, { wave: 1, depth: 30, temp: 15, night: 0 }); setup.kn = 12; setup.objs = [{ k: 'rock', x: 333 / 2 + 160, top: -18.5, w: 40 }]; setup.real = '유조선은 바닥에 구멍이 나도 기름이 물보다 가벼워서 잘 가라앉지 않고, 대신 기름이 바다로 샙니다.'; timeScale = 20; } },
-  { n: '구축함 · 배 밑에서 어뢰가 터짐', f: () => { setup.ship = 3; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 0; setup.objs = [{ k: 'torp', wait: 1, u: 78, v: -8, keel: true, tt: 2.5 }]; setup.real = '배 밑에서 터지면 큰 물거품이 배 허리를 밀어 올렸다가 꺼지면서, 배가 가운데서 꺾입니다. 요즘 어뢰는 일부러 배 밑에서 터지게 만듭니다.'; timeScale = 1; } },
-  { n: '구축함 · 옆구리 어뢰', f: () => { setup.ship = 3; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 0; setup.objs = [{ k: 'torp', wait: 1, u: 66, v: 3, keel: false, tt: 2.5 }]; setup.real = null; timeScale = 5; } },
-  { n: '잠수함 · 물이 새면서 깊이 한계', f: () => { setup.ship = 4; Object.assign(SEA, { wave: 1, depth: 3800, temp: 4 > 0 ? 15 : 15, night: 0 }); setup.kn = 6; setup.holes = [{ u: 15, v: 1.6, a: 0.008, kind: 'hole' }]; setup.autoDive = 150; setup.real = '물이 새면 조절 탱크로 무게를 맞추다가, 한계를 넘으면 가라앉습니다. 빨리 "비상 부상"을 누르면 살 수도 있습니다. 깊을수록 공기를 넣기 어렵습니다.'; timeScale = 5; } },
-  { n: '어선 · 거친 바다에서 기관실 구멍', f: () => { setup.ship = 6; Object.assign(SEA, { wave: 2, depth: 200, temp: 15, night: 0 }); setup.kn = 8; setup.holes = [{ u: 8, v: 1.0, a: 0.15, kind: 'hole' }]; setup.real = null; timeScale = 5; } },
-  { n: '1916년 케아 해협 · 브리타닉 기뢰', f: () => { setup.ship = 11; Object.assign(SEA, { wave: 0, depth: 120, temp: 15, night: 0 }); setup.kn = 20;
-    const ports = []; for (let u = 150; u < 262; u += 5) { ports.push({ u, v: 12.1, a: 0.07, kind: 'port' }); ports.push({ u: u + 2.5, v: 14.9, a: 0.07, kind: 'port' }); }
-    setup.holes = [{ u: 224, v: 2.5, a: 2.2, kind: 'hole' }, { u: 226, v: 6, a: 0.8, kind: 'hole' }].concat(ports);
+  { n: '1912년 북대서양 · 타이타닉 빙산', f: () => { setup.ship = sid('titanic'); Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 1 }); setup.kn = 22.5; setup.objs = [{ k: 'ice', x: 269 / 2 + 230, sd: 6.5, mode: 'graze', w: 110, hgt: 18, scraped: 0, uLast: null, hit: false, mul: 1 }]; setup.rescue = 16200; setup.clock = 23 * 3600 + 39 * 60 + 40; setup.real = '실제 1912년: 23시 40분에 빙산과 부딪히고 2시간 40분 뒤(2시 20분) 가라앉았습니다. 기울기 약 15° 즈음 3번·4번 굴뚝 사이에서 부러졌다는 조사가 많습니다. 2,224명 가운데 약 710명이 살았고, 구조선은 4시 10분쯤 왔습니다.'; timeScale = 60; } },
+  { n: '타이타닉 · 정면으로 부딪혔다면', f: () => { setup.ship = sid('titanic'); Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 1 }); setup.kn = 22.5; setup.objs = [{ k: 'ice', x: 269 / 2 + 230, sd: 6.5, mode: 'head', w: 110, hgt: 18, scraped: 0, uLast: null, hit: false }]; setup.rescue = 16200; setup.clock = 23 * 3600 + 39 * 60 + 40; setup.real = '조사하는 사람들은 정면으로 부딪혔다면 앞쪽 2~3칸만 물에 잠겨서 배가 떠 있었을 거라고 봅니다(대신 앞쪽 사람들이 크게 다침).'; timeScale = 20; } },
+  { n: '타이타닉 · 앞쪽 4칸에 물 (설계 한계)', f: () => { setup.ship = sid('titanic'); Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 0 }); setup.kn = 0; setup.holes = [[226, 4], [236, 4], [248, 4], [260, 5]].map(p => ({ u: p[0], v: p[1], a: 0.35, kind: 'hole' })); setup.real = '타이타닉은 앞쪽 4칸까지 물이 차도 뜨게 설계했습니다.'; timeScale = 60; } },
+  { n: '타이타닉 · 앞쪽 5칸에 물', f: () => { setup.ship = sid('titanic'); Object.assign(SEA, { wave: 0, depth: 3800, temp: -2, night: 0 }); setup.kn = 0; setup.holes = [[200, 4], [216, 4], [232, 4], [248, 4], [260, 5]].map(p => ({ u: p[0], v: p[1], a: 0.3, kind: 'hole' })); setup.real = '5칸에 물이 차면 뱃머리가 내려가 E 갑판 칸막이 위로 물이 넘쳐서, 결국 다음 칸, 그다음 칸으로 차례로 넘어갑니다(얼음틀에 물 붓는 것처럼).'; timeScale = 60; } },
+  { n: '대형 크루즈선 · 암초에 옆구리가 찢어짐', f: () => { setup.ship = sid('cruise'); Object.assign(SEA, { wave: 1, depth: 30, temp: 15, night: 1 }); setup.kn = 15; setup.holes = []; setup.objs = [{ k: 'rock', x: 362 / 2 + 120, top: -7.5, w: 24 }]; setup.real = '큰 크루즈선은 구멍이 나도 칸막이 여러 개로 버티도록 만들지만, 바닥이 길게 찢어지면 기울어 가라앉을 수 있습니다.'; timeScale = 20; } },
+  { n: '폭풍 속 컨테이너선 · 화물칸 덮개가 날아감', f: () => { setup.ship = sid('box'); Object.assign(SEA, { wave: 3, depth: 200, temp: 15, night: 0 }); setup.kn = 10; setup.holes = [{ u: 258, v: 21.5, a: 12, kind: 'hole' }, { u: 230, v: 21.5, a: 6, kind: 'hole' }]; setup.real = null; timeScale = 20; } },
+  { n: '초대형 유조선 · 얕은 바다 암초', f: () => { setup.ship = sid('vlcc'); Object.assign(SEA, { wave: 1, depth: 30, temp: 15, night: 0 }); setup.kn = 12; setup.objs = [{ k: 'rock', x: 333 / 2 + 160, top: -18.5, w: 40 }]; setup.real = '유조선은 바닥에 구멍이 나도 기름이 물보다 가벼워서 잘 가라앉지 않고, 대신 기름이 바다로 샙니다.'; timeScale = 20; } },
+  { n: '구축함 · 배 밑에서 어뢰가 터짐', f: () => { setup.ship = sid('ddg'); Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 0; setup.objs = [{ k: 'torp', wait: 1, u: 78, v: -8, keel: true, tt: 2.5 }]; setup.real = '배 밑에서 터지면 큰 물거품이 배 허리를 밀어 올렸다가 꺼지면서, 배가 가운데서 꺾입니다. 요즘 어뢰는 일부러 배 밑에서 터지게 만듭니다.'; timeScale = 1; } },
+  { n: '구축함 · 옆구리 어뢰', f: () => { setup.ship = sid('ddg'); Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 0; setup.objs = [{ k: 'torp', wait: 1, u: 66, v: 3, keel: false, tt: 2.5 }]; setup.real = null; timeScale = 5; } },
+  { n: '잠수함 · 물이 새면서 깊이 한계', f: () => { setup.ship = sid('sub'); Object.assign(SEA, { wave: 1, depth: 3800, temp: 4 > 0 ? 15 : 15, night: 0 }); setup.kn = 6; setup.holes = [{ u: 15, v: 1.6, a: 0.008, kind: 'hole' }]; setup.autoDive = 150; setup.real = '물이 새면 조절 탱크로 무게를 맞추다가, 한계를 넘으면 가라앉습니다. 빨리 "비상 부상"을 누르면 살 수도 있습니다. 깊을수록 공기를 넣기 어렵습니다.'; timeScale = 5; } },
+  { n: '어선 · 거친 바다에서 기관실 구멍', f: () => { setup.ship = sid('trawler'); Object.assign(SEA, { wave: 2, depth: 200, temp: 15, night: 0 }); setup.kn = 8; setup.holes = [{ u: 8, v: 1.0, a: 0.15, kind: 'hole' }]; setup.real = null; timeScale = 5; } },
+  { n: '1916년 케아 해협 · 브리타닉 기뢰', f: () => { setup.ship = sid('britannic'); Object.assign(SEA, { wave: 0, depth: 120, temp: 15, night: 0 }); setup.kn = 20;
+    const ports = []; for (let u = 115; u < 262; u += 5) { ports.push({ u, v: 12.1, a: 0.16, kind: 'port' }); ports.push({ u: u + 2.5, v: 14.9, a: 0.16, kind: 'port' }); }
+    setup.holes = [{ u: 224, v: 2.5, a: 4, kind: 'hole' }, { u: 226, v: 6, a: 2, kind: 'hole' }].concat(ports);
     setup.gone = [224.1, 209.1, 193.1]; setup.rescue = 6600;
     setup.real = '실제 1916년 11월 21일 아침 8시 12분: 에게해 케아 해협에서 기뢰에 닿았습니다. 2번·3번 짐칸 사이가 터지고 보일러실 문이 안 닫혀 6칸에 물이 찼는데, 그것만으로는 버틸 수 있었습니다. 그런데 간호사들이 바람이 통하게 열어 둔 둥근 창들이 물에 잠기면서 물이 더 들어와 55분 만에 가라앉았습니다. 바다가 120 m로 얕아서 꼬리가 아직 물 위에 있을 때 뱃머리가 바닥에 닿아 구겨졌습니다. 1,066명 중 30명이 숨졌습니다.'; timeScale = 20; } },
-  { n: '1918년 카르파티아 · 어뢰 3발', f: () => { setup.ship = 9; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 14; setup.objs = [{ k: 'torp', wait: 1, u: 76, v: 5, keel: false, tt: 2.5, a: 2.5, nb: 1 }, { k: 'torp', wait: 1, u: 120, v: 5.5, keel: false, tt: 4, a: 2.5, nb: 1 }, { k: 'torp', wait: 1, u: 60, v: 5, keel: false, tt: 600, a: 2.5, nb: 1 }]; setup.rescue = 5400; setup.real = '실제 1918년 7월 17일: 아일랜드 남쪽 바다에서 독일 잠수함 U-55의 어뢰를 맞았습니다. 두 발이 먼저 맞고, 한 발이 조금 뒤에 또 맞아 가라앉았습니다. 기관실에 있던 5명이 숨졌고, 나머지는 구명정으로 대피해 구조됐습니다.'; timeScale = 20; } },
-  { n: '히로익 · 앞쪽 짐칸 밑에서 기뢰가 터짐', f: () => { setup.ship = 10; Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 12; setup.objs = [{ k: 'torp', wait: 1, u: 84, v: -4, keel: true, tt: 2.5 }]; setup.real = '히로익은 실제로는 가라앉지 않았습니다. 이 장면은 브리타닉처럼 기뢰에 닿았다면 어떻게 될지 해 보는 실험입니다.'; timeScale = 5; } },
-  { n: '요트 · 용골 볼트가 풀려 물이 샘', f: () => { setup.ship = 7; Object.assign(SEA, { wave: 2, depth: 200, temp: 15, night: 0 }); setup.kn = 5; setup.holes = [{ u: 5.8, v: 0.25, a: 0.02, kind: 'hole' }]; setup.real = '요트가 가라앉는 흔한 까닭 가운데 하나가 용골을 붙잡는 볼트가 헐거워져 바닥에서 물이 새는 것입니다.'; timeScale = 5; } },
+  { n: '1918년 카르파티아 · 어뢰 3발', f: () => { setup.ship = sid('carpathia'); Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 14; setup.objs = [{ k: 'torp', wait: 1, u: 76, v: 5, keel: false, tt: 2.5, a: 2.5, nb: 1 }, { k: 'torp', wait: 1, u: 120, v: 5.5, keel: false, tt: 4, a: 2.5, nb: 1 }, { k: 'torp', wait: 1, u: 60, v: 5, keel: false, tt: 600, a: 2.5, nb: 1 }]; setup.rescue = 5400; setup.real = '실제 1918년 7월 17일: 아일랜드 남쪽 바다에서 독일 잠수함 U-55의 어뢰를 맞았습니다. 두 발이 먼저 맞고, 한 발이 조금 뒤에 또 맞아 가라앉았습니다. 기관실에 있던 5명이 숨졌고, 나머지는 구명정으로 대피해 구조됐습니다.'; timeScale = 20; } },
+  { n: '히로익 · 앞쪽 짐칸 밑에서 기뢰가 터짐', f: () => { setup.ship = sid('heroic'); Object.assign(SEA, { wave: 1, depth: 200, temp: 15, night: 0 }); setup.kn = 12; setup.objs = [{ k: 'torp', wait: 1, u: 84, v: -4, keel: true, tt: 2.5 }]; setup.real = '히로익은 실제로는 가라앉지 않았습니다. 이 장면은 브리타닉처럼 기뢰에 닿았다면 어떻게 될지 해 보는 실험입니다.'; timeScale = 5; } },
+  { n: '요트 · 용골 볼트가 풀려 물이 샘', f: () => { setup.ship = sid('yacht'); Object.assign(SEA, { wave: 2, depth: 200, temp: 15, night: 0 }); setup.kn = 5; setup.holes = [{ u: 5.8, v: 0.25, a: 0.02, kind: 'hole' }]; setup.real = '요트가 가라앉는 흔한 까닭 가운데 하나가 용골을 붙잡는 볼트가 헐거워져 바닥에서 물이 새는 것입니다.'; timeScale = 5; } },
 ];
 function loadPreset(i) {
   setup.preset = i; setup.objs = []; setup.holes = []; setup.gone = null; setup.kn = null; setup.rescue = null; setup.clock = null; setup.real = null; setup.autoDive = null; setup.alarm = null;

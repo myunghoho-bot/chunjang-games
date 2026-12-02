@@ -347,8 +347,8 @@ void main(){
     } else {
       s = d1.r; aux = d1.g;
       vec3 nq = uNRot[i] * p;   // 판이 태어난 뒤 계속 붙어 있는 좌표(계산할 때마다 무늬가 바뀌지 않게)
-      float n = vnoise(nq * 90.0) * 0.55 + vnoise(nq * 230.0) * 0.45;
-      s += (n - 0.5) * (150.0 + max(s, 0.0) * 0.22) * smoothstep(-2500.0, -300.0, s);
+      float n = vnoise(nq * 45.0) * 0.65 + vnoise(nq * 110.0) * 0.35;
+      s += (n - 0.5) * (70.0 + max(s, 0.0) * 0.2) * smoothstep(-2500.0, -300.0, s);
     }
     float eff = mix(-4600.0, s, w);
     if (s > -150.0 && w > 0.5) nCont++;
@@ -695,7 +695,7 @@ function periodAt(T) { for (const p of PERIODS) if (T >= p[0] && T < p[1]) retur
 
 /* ---------- 무작위 행성 ---------- */
 const WORKER_SRC = `
-let W, H, N, V, elev, age, pid, cont, bump, hot = [], rnd;
+let W, H, N, V, elev, age, pid, cont, bump, hot = [], rnd, contTarget = 0, CW = null, STEP = 0;
 function mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hash(x,y,z,s){ let h = (x*374761393 + y*668265263 + z*2147483647 + s*1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function vn(x,y,z,s){
@@ -780,6 +780,8 @@ function init(m){
       for (const j of cells) pid[j] = bp;
     } }
   coastShape(200);
+  CW = new Float32Array(H); for (let y = 0; y < H; y++) CW[y] = Math.cos(Math.PI/2 - (y+0.5)/H*Math.PI);
+  contTarget = 0; for (let i = 0; i < N; i++) if (cont[i]) contTarget += CW[(i / W) | 0];
   hot = [];
   for (let k = 0; k < m.hot; k++){ const u = rnd()*1.6-0.8, t = rnd()*Math.PI*2, r = Math.sqrt(1-u*u); hot.push([r*Math.cos(t), r*Math.sin(t), u]); }
   return stats(null);
@@ -822,6 +824,11 @@ function step(m){
   const dt = m.dt, R = m.rots; // R[p] = 행 우선 3x3 (현재 → 이전 스냅샷)
   const nE = new Float32Array(N), nA = new Float32Array(N), nP = new Uint8Array(N), nC = new Uint8Array(N), nB = new Float32Array(N);
   const pairs = new Int32Array(17*17);
+  // 안전장치: 스냅샷에 땅이 있는데 회전을 못 받은 판은 지우지 않고 그대로 둠(메인에 알려 다시 살림)
+  const orphans = [];
+  { const has = new Uint8Array(17); for (let i = 0; i < N; i++) has[pid[i]] = 1;
+    const mapped = {}; if (m.merge) for (const [a] of m.merge) mapped[a] = 1;
+    for (let p = 1; p <= 16; p++) if (has[p] && !R[p] && !(m.split && m.split.to === p)){ R[p] = [1,0,0,0,1,0,0,0,1]; orphans.push(p); } }
   const live = []; for (let p = 1; p <= 16; p++) if (R[p]) live.push(p);
   const ce = new Float32Array(16), ci = new Int32Array(16), cv = new Float32Array(16), ca = new Float32Array(16), sc = new Float32Array(16), smp = [0, 0];
   const prot = new Uint8Array(17); if (m.protect) for (const p of m.protect) prot[p] = 1;
@@ -855,7 +862,7 @@ function step(m){
         if (nE[i] > -300) nE[i] = Math.min(5200, nE[i] + 55*dt);
       } else {
         // 바다판끼리 → 섬 호(일본 같은)
-        nB[i] = Math.min(5200, nB[i] + 260*dt*(rnd() < 0.35 ? 1 : 0));
+        nB[i] = Math.min(5200, nB[i] + 260*dt*Math.max(0, vn(x*7, y*7, z*7, 171)*2 - 1.1));
       }
     }
   }
@@ -882,7 +889,10 @@ function step(m){
     if (dn >= 0 && nC[dn] && nP[dn] !== a){ const b = nP[dn]; pairs[Math.min(a,b)*17 + Math.max(a,b)]++; }
   }
   // 합치기: 두 판이 만난 이음매를 따라 산맥이 솟음
-  if (m.merge) for (const [a, b] of m.merge){
+  const mg = {}; if (m.merge) for (const [a, b0] of m.merge) mg[a] = b0;
+  const finalOf = x => { let n = 0; while (mg[x] !== undefined && n++ < 20) x = mg[x]; return x; };
+  if (m.merge) for (const [a, b0] of m.merge){
+    const b = finalOf(b0); if (b === a) continue;
     const up = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
       const i = y*W + x; if (!nC[i] || (nP[i] !== a && nP[i] !== b)) continue;
@@ -912,7 +922,7 @@ function step(m){
     } else {
       nA[i] += dt; nB[i] *= kb;
       nE[i] = oceanDepth(nA[i]) + nB[i];
-      if (nB[i] > 2700 + 2500*rnd() && rnd() < 0.002*dt){ nC[i] = 1; nE[i] = 120; }
+
     }
   }
   for (const h of hot){
@@ -927,8 +937,43 @@ function step(m){
     }
   }
   elev = nE; age = nA; pid = nP; cont = nC; bump = nB;
+  // 대륙이 자람: 바다판이 밑으로 들어가는 곳의 화산이 새 대륙 땅을 만듦(일본·안데스처럼).
+  // 처음보다 대륙이 줄었을 때만, 모자란 만큼 대륙 가장자리에서 조금씩.
+  STEP++;
+  { let cc = 0; for (let i = 0; i < N; i++) if (cont[i]) cc += CW[(i / W) | 0];
+    if (cc < contTarget){
+      const q = Math.min(0.5, (contTarget - cc) / contTarget * 5) * Math.min(1, dt / 2);
+      const thr = 1 - q;   // 매끈한 잡음이 이보다 크면 자람 → 칸이 하나씩이 아니라 덩어리로
+      const add = [];
+      for (let y = 1; y < H-1; y++) for (let x = 0; x < W; x++){
+        const i = y*W + x; if (cont[i]) continue; const p = pid[i];
+        const l = y*W + (x+W-1)%W, r = y*W + (x+1)%W;
+        const n = (cont[l] && pid[l] === p) + (cont[r] && pid[r] === p) + (cont[i-W] && pid[i-W] === p) + (cont[i+W] && pid[i+W] === p);
+        if (!n) continue;
+        const g = vn(V[i*3]*5, V[i*3+1]*5, V[i*3+2]*5, 300 + STEP % 97);
+        if (n >= 3 || (n === 2 && g > thr) || (n === 1 && g > thr + (1 - thr) * 0.5)) add.push(i);
+      }
+      for (const i of add){ cont[i] = 1; elev[i] = -180; age[i] = 0; bump[i] = 0; }
+    } }
+  // 구멍 메우기·외톨이 점 없애기 (빠르게 돌려도 스펀지처럼 안 되게)
+  for (let pass = 0; pass < 2; pass++){
+    for (let y = 1; y < H-1; y++) for (let x = 0; x < W; x++){
+      const i = y*W + x, l = y*W + (x+W-1)%W, r = y*W + (x+1)%W, u = i - W, d = i + W;
+      const n = cont[l] + cont[r] + cont[u] + cont[d];
+      if (!cont[i] && n === 4){ cont[i] = 1; pid[i] = cont[l] ? pid[l] : cont[r] ? pid[r] : cont[u] ? pid[u] : pid[d];
+        elev[i] = ((cont[l] ? elev[l] : 0) + (cont[r] ? elev[r] : 0) + (cont[u] ? elev[u] : 0) + (cont[d] ? elev[d] : 0)) / n; age[i] = 0; bump[i] = 0; }
+      else if (cont[i] && n === 0 && elev[i] < 50){ cont[i] = 0; age[i] = 0; elev[i] = oceanDepth(0); }
+    }
+    for (let y = 1; y < H-1; y++) for (let x = 0; x < W; x++){
+      const i = y*W + x; if (cont[i]) continue;
+      const l = y*W + (x+W-1)%W, r = y*W + (x+1)%W, u = i - W, d = i + W;
+      // 바다 속 작은 구멍(바다 바닥 나이·깊이가 혼자 튐)도 이웃과 맞춤
+      const bs = (bump[l] + bump[r] + bump[u] + bump[d]) / 4;
+      if (bump[i] > 0 && bump[i] > bs * 2.5 + 200) bump[i] = bs;
+    }
+  }
   coastShape(dt);
-  return stats(Array.from(pairs));
+  const st = stats(Array.from(pairs)); st.orphans = orphans; return st;
 }
 // 해안: 대륙 가장자리는 얕은 바다(대륙붕), 안쪽은 낮은 땅
 const DIST = { d: null };
@@ -1044,6 +1089,7 @@ function onWorker(ev) {
     addLog(`판 ${J(a, '과', '와')} 판 ${J(b, '이', '가')} 한 덩어리가 되었습니다. 붙은 자리에 산맥이 솟았습니다.`);
   }
   rnd.merge = [];
+  if (st.orphans) for (const p of st.orphans) { const pl = rnd.plates[p]; if (!pl.alive) { pl.alive = true; pl.lockTo = 0; pl.q = [1, 0, 0, 0]; pl.w = [0, 0, 0]; setPlateSpeed(p, false); } }
   if (rnd.split) { const s = rnd.split; rnd.split = null; }
   // 충돌 → 같은 빠르기로 맞춰 가다가 한 판으로
   if (st.pairs) {
@@ -1052,7 +1098,16 @@ function onWorker(ev) {
       if (c < 6) continue;
       const A = rnd.plates[a], B = rnd.plates[b];
       if (!A.alive || !B.alive) continue;
-      if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) continue;   // 방금 갈라진 사이
+      if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) {
+        // 방금 갈라진 두 조각이 다시 부딪힘 → 붙지 않고 다시 밀어냄(겹쳐서 땅이 깎이지 않게)
+        const xi = A.sepAxis && A.sep[b] > sim.T ? a : B.sepAxis && B.sep[a] > sim.T ? b : 0;
+        if (xi) {
+          const X = rnd.plates[xi]; let o = xi === a ? b : a, nn = 0; while (rnd.plates[o].lockTo && nn++ < 20) o = rnd.plates[o].lockTo;
+          const O = rnd.plates[o];
+          X.wt = O.w.map((c, i) => c + X.sepAxis[i] * X.sepRate); X.fastUntil = sim.T + 3;
+        }
+        continue;
+      }
       const root = p => { let q = p, n = 0; while (rnd.plates[q].lockTo && n++ < 20) q = rnd.plates[q].lockTo; return q; };
       if (root(a) === root(b)) continue;
       let [small, big] = A.carea < B.carea ? [a, b] : [b, a];
@@ -1137,9 +1192,10 @@ function rndUpdate(dtSim) {
       const aw = qrot(pl.q, a);
       const rate = (0.45 + R01() * 0.4) * D2R;
       nb.wt = pl.w.map((c, i) => c + aw[i] * rate);
+      nb.sepAxis = aw.slice(); nb.sepRate = rate;
       pl.wt = pl.w.map((c, i) => c - aw[i] * rate * 0.5);
       addLog(rnd.plates[bp].carea > 0.05 * rnd.plates[bp].area ? `판 ${bp}의 대륙이 갈라지기 시작합니다. 사이에 새 바다가 생깁니다.` : `판 ${J(bp, '이', '가')} 둘로 갈라져 판 ${J(free, '이', '가')} 생깁니다.`);
-      rnd.nextSplitAt = sim.T + (fewPlates ? 10 + R01() * 15 : 110 + R01() * 120);
+      rnd.nextSplitAt = sim.T + (fewPlates ? (nAlive <= rnd.targetPlates / 2 ? 3 + R01() * 5 : 8 + R01() * 10) : 110 + R01() * 120);
     } else rnd.nextSplitAt = sim.T + 30;
   }
   // 가끔 판 빠르기가 천천히 바뀜
@@ -1582,7 +1638,7 @@ function loop(now) {
   } catch (err) { console.error(err); }
   requestAnimationFrame(loop);
 }
-window.__map = { sim, view, opt, draw, resize, rnd, setMode, earthQ };
+window.__map = { sim, view, opt, draw, resize, rnd, setMode, earthQ, tick: d => { sim.T += d; rndUpdate(d); starCheck(); climCheck(); } };
 if (gl) {
   resize();
   loadEarth().then(() => {
