@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>물처럼 흐르는 행성 충돌</title>
+<style>
+:root{--bg:#05070d;--panel:rgba(11,17,28,.9);--line:rgba(120,160,210,.18);--text:#d6e1ee;--dim:#8797ab;--acc:#4fb3ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.45 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
+#gl{touch-action:none;background:#05070d}
+#ui{pointer-events:none}
+#panel{position:fixed;left:10px;top:10px;bottom:10px;width:238px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 12px 16px;overflow-y:auto;scrollbar-width:thin}
+#panel h1{font-size:15px;font-weight:700;letter-spacing:.3px}
+#panel .sub{color:var(--dim);font-size:11px;margin:2px 0 4px}
+#panel h3{font-size:11px;color:var(--dim);font-weight:600;margin:14px 0 6px;letter-spacing:1px;border-top:1px solid var(--line);padding-top:10px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.btns.three{grid-template-columns:1fr 1fr 1fr}
+button{font:inherit;font-size:12px;color:var(--text);background:rgba(40,60,90,.32);border:1px solid var(--line);border-radius:5px;padding:5px 6px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(60,90,130,.5)}
+button.on{background:rgba(79,179,255,.22);border-color:var(--acc);color:#fff}
+.sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.desc{color:var(--dim);font-size:11.5px;margin-top:6px;min-height:34px}
+label.row{display:flex;justify-content:space-between;font-size:12px;margin-top:9px}
+label.row span{color:var(--dim)}
+input[type=range]{width:100%;accent-color:var(--acc);margin-top:3px}
+label.chk{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:7px;cursor:pointer}
+label.chk input{accent-color:var(--acc)}
+#scenes button{display:block;width:100%;text-align:left;margin-bottom:3px;white-space:normal}
+#top{position:fixed;top:10px;left:260px;right:10px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;pointer-events:none}
+#top>*{pointer-events:auto}
+#top .gap{width:8px;pointer-events:none}
+#top .seg{display:flex;gap:0}
+#top .seg button{border-radius:0;margin-left:-1px}
+#top .seg button:first-child{border-radius:5px 0 0 5px;margin-left:0}
+#top .seg button:last-child{border-radius:0 5px 5px 0}
+#hud{position:fixed;left:260px;bottom:10px;font-size:12px;color:var(--dim);background:rgba(5,8,14,.65);padding:4px 9px;border-radius:5px;pointer-events:none;white-space:nowrap}
+#hint{position:fixed;left:260px;bottom:38px;font-size:12px;color:var(--dim);pointer-events:none;text-shadow:0 1px 2px #000}
+#log{position:fixed;right:10px;bottom:10px;width:330px;font-size:12px;display:flex;flex-direction:column-reverse;gap:3px;align-items:flex-end;pointer-events:none}
+#log div{background:rgba(10,16,26,.82);border:1px solid var(--line);padding:3px 9px;border-radius:4px;transition:opacity .8s}
+#log div.err{border-color:#a44;color:#f9b}
+#menuBtn{display:none;position:fixed;left:10px;top:10px}
+body.nopanel #panel{display:none}
+body.nopanel #top,body.nopanel #hud,body.nopanel #hint{left:70px}
+body.nopanel #menuBtn{display:block}
+body.small #menuBtn{display:block}
+body.small #panel{top:46px}
+@media (max-width:760px){#panel{width:210px}#top,#hud,#hint{left:230px}#log{width:240px}}
+@media (max-height:500px){#log{width:240px}button{padding:4px 5px}}
+</style>
+<script src="../mobile.js"></script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ui"></canvas>
+
+<div id="panel">
+  <h1>물처럼 흐르는 행성 충돌</h1>
+  <div class="sub">암석·철·얼음이 모두 물처럼 흐릅니다.</div>
+
+  <h3>행성 만들기</h3>
+  <div class="btns" id="kinds"></div>
+  <div class="desc" id="kindDesc"></div>
+  <label class="row">크기 <span id="sizeLab"></span></label>
+  <input type="range" id="size" min="0" max="100" value="70">
+  <label class="row">회전 <span id="spinLab"></span></label>
+  <input type="range" id="spin" min="-100" max="100" value="0">
+  <label class="chk"><input type="checkbox" id="orbit"> 누르면 궤도 속도로 놓기</label>
+
+  <h3>도구</h3>
+  <div class="btns" id="tools"></div>
+  <div class="desc" id="toolDesc"></div>
+
+  <h3>장면</h3>
+  <div id="scenes"></div>
+
+  <h3>보기</h3>
+  <label class="chk"><input type="checkbox" id="labels" checked> 덩어리 이름 표시</label>
+  <label class="chk"><input type="checkbox" id="tint"> 처음 행성별로 색 나누기</label>
+  <label class="chk"><input type="checkbox" id="orbits" checked> 궤도 표시</label>
+  <label class="chk"><input type="checkbox" id="diskHelp" checked> 파편이 궤도에 잘 모이게 (달이 잘 생김)</label>
+  <label class="chk"><input type="checkbox" id="hq"> 고화질 (느린 컴퓨터는 끄기)</label>
+</div>
+
+<div id="top">
+  <button id="bPause">일시정지</button>
+  <div class="seg" id="speeds"></div>
+  <span class="gap"></span>
+  <button id="bRestart">장면 다시</button>
+  <button id="bClear">모두 지우기</button>
+  <span class="gap"></span>
+  <button id="bFit">전체 보기</button>
+  <button id="bFollow">따라가기</button>
+  <button id="bSound">소리 켜짐</button>
+</div>
+<button id="menuBtn">메뉴</button>
+<div id="hint"></div>
+<div id="hud"></div>
+<div id="log"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   물처럼 흐르는 행성 충돌 — 암석·철·얼음 행성이 모두 액체처럼 흐름(2D)
+   물리: 끈적한 액체 알갱이 계산(이중 밀도 맞추기, Clavet 2005) + 바네스-헛 중력
+   그리기: WebGL2 — 알갱이를 번지게 찍은 뒤 하나의 물 표면으로 그림
+   ===================================================================== */
+
+/* ---------- 조절값 ---------- */
+const TUNE = {
+  H: 1.0,            // 알갱이끼리 서로 미는 거리(계산 단위 1 = 250 km)
+  SPACING: 0.40,     // 행성을 만들 때 알갱이 간격
+  STIFF: 0.06,       // 눌리면 되미는 힘
+  STIFF_NEAR: 0.02,  // 바싹 붙으면 미는 힘(물방울이 둥글어지는 힘)
+  COHESION: 0.3,    // 겉에서 서로 당기는 힘의 한도(0이면 안 뭉침)
+  G: 4.0e-5,         // 끌어당기는 힘
+  SOFT: 1.2,         // 가까운 칸끼리 중력 부드럽게
+  THETA: 0.62,       // 먼 무리 한꺼번에 계산하는 기준
+  GCELL: 2.0,        // 중력 계산 칸 크기
+  LEAF: 8,
+  TICKS: 2.0,        // '보통' 빠르기에서 한 화면마다 흐르는 시간(1틱 = 4초)
+  DT_MAX: 1.0,
+  STEP_MAX: 0.3,     // 한 걸음에 알갱이가 움직이는 최대 거리(넘으면 걸음을 쪼갬)
+  MAX_SUB: 10,
+  BUDGET_MS: 26,     // 한 화면에 계산에 쓰는 최대 시간
+  VMAX: 2.5,
+  MAXD: 0.25,        // 한 번에 밀려나는 최대 거리
+  HEAT_GAIN: 45,     // 세게 눌린 만큼 뜨거워짐(물은 거품, 나머지는 빛남)
+  HEAT_COOL: 0.996,
+  DISK_DAMP: 0.002,  // '달이 잘 생기게': 행성을 도는 파편의 위아래(지름 방향) 흔들림을 줄여 궤도를 둥글게(돌아가는 힘은 그대로)
+  MAX_P: 60000,
+  SPRITE_R: 0.85,    // 그릴 때 알갱이 하나가 번지는 반지름
+  TH: 0.45,          // 이만큼 진하면 액체 표면
+  FAR: 8000,         // 이보다 멀리 날아간 알갱이는 없앰
+  THROW_T: 120,      // 끈 길이 ÷ 이 값 = 던지는 속도
+  VTHROW_MAX: 0.8,
+  UNIT_KM: 250,
+  TICK_S: 4,
+  BRUSH_PX: 46,
+};
+const KMS = TUNE.UNIT_KM / TUNE.TICK_S;   // 계산 속도 1 = 초속 62.5 km
+
+/* ---------- 재료 (모두 물처럼 흐름) ---------- */
+// mass: 알갱이 하나의 무게(암석 = 1, 실제 밀도 비율을 따름: 철 7.8 / 암석 3.3 ≈ 2.4)
+const LIQ = [
+  { name: '암석', mass: 1.0,  visc: 0.05, viscQ: 0.02, emis: [0, 0, 0], spec: 0.14, glow: true },
+  { name: '철',   mass: 2.4,  visc: 0.04, viscQ: 0.02, emis: [0, 0, 0], spec: 0.85, glow: true },
+  { name: '물',   mass: 0.35, visc: 0.03, viscQ: 0.01, emis: [0, 0, 0], spec: 0.95, foam: true },
+  { name: '얼음', mass: 0.3,  visc: 0.04, viscQ: 0.01, emis: [0, 0, 0], spec: 0.5,  foam: true },
+  { name: '별빛', mass: 0.5,  visc: 0.06, viscQ: 0.02, emis: [1.0, 0.70, 0.30], spec: 0.0, glow: true },
+];
+const NT = LIQ.length;
+const TM = new Float64Array(NT), TSM = new Float64Array(NT), VS = new Float64Array(NT), VB = new Float64Array(NT);
+LIQ.forEach((L, i) => { TM[i] = L.mass; TSM[i] = 1; VS[i] = L.visc; VB[i] = L.viscQ; });   // 단단함은 모두 같게(무거운 철만 더 단단하게 하면 속이 끓어오름)
+
+/* 겉 색 두 가지(A, B) 사이를 무늬(잡음)로 섞음 */
+const COL = {
+  earthRock: [[0.40, 0.34, 0.26], [0.58, 0.53, 0.44]],
+  marsRock:  [[0.55, 0.25, 0.13], [0.80, 0.47, 0.28]],
+  moonRock:  [[0.40, 0.40, 0.41], [0.66, 0.65, 0.63]],
+  greyRock:  [[0.36, 0.34, 0.33], [0.55, 0.52, 0.49]],
+  iron:      [[0.27, 0.26, 0.26], [0.42, 0.40, 0.38]],
+  water:     [[0.05, 0.27, 0.62], [0.10, 0.42, 0.78]],
+  ice:       [[0.74, 0.83, 0.92], [0.93, 0.96, 0.99]],
+  star:      [[1.00, 0.82, 0.50], [1.00, 0.93, 0.72]],
+};
+/* 행성 종류: layers = [[바깥 경계(반지름 비율), 재료, 색], ...] 가운데부터 */
+const KINDS = [
+  { name: '지구형 행성', sw: '#4a7fb5', layers: [[0.55, 1, 'iron'], [0.93, 0, 'earthRock'], [1, 2, 'water']],
+    desc: '가운데 철 핵, 그 바깥 암석, 겉에 얇은 바다가 있습니다.' },
+  { name: '화성형 행성', sw: '#b8623a', layers: [[0.5, 1, 'iron'], [1, 0, 'marsRock']],
+    desc: '철 핵과 붉은 암석으로 되어 있습니다.' },
+  { name: '달', sw: '#8f8e8c', layers: [[0.25, 1, 'iron'], [1, 0, 'moonRock']],
+    desc: '작은 철 핵과 회색 암석으로 되어 있습니다.' },
+  { name: '수성형 행성', sw: '#77716b', layers: [[0.75, 1, 'iron'], [1, 0, 'greyRock']],
+    desc: '철 핵이 아주 크고 겉의 암석은 얇습니다.' },
+  { name: '얼음 행성', sw: '#c9dbea', layers: [[0.55, 0, 'earthRock'], [1, 3, 'ice']],
+    desc: '암석 핵을 두꺼운 얼음이 감싸고 있습니다.' },
+  { name: '바다 행성', sw: '#1e5fae', layers: [[0.45, 1, 'iron'], [0.68, 0, 'earthRock'], [1, 2, 'water']],
+    desc: '철 핵과 암석 위를 깊은 바다가 덮고 있습니다.' },
+  { name: '철 행성', sw: '#5b5856', layers: [[1, 1, 'iron']],
+    desc: '거의 철로만 되어 있어 크기에 비해 아주 무겁습니다.' },
+  { name: '별', sw: '#ffd36b', layers: [[1, 4, 'star']],
+    desc: '스스로 빛나는 뜨거운 별입니다. 별도 물처럼 출렁입니다.' },
+];
+const PAL = [[0.20, 0.55, 0.95], [0.95, 0.45, 0.25], [0.35, 0.85, 0.45], [0.85, 0.35, 0.80], [0.95, 0.85, 0.30], [0.30, 0.85, 0.85], [0.90, 0.90, 0.90], [0.60, 0.45, 0.95]];
+
+/* 부드러운 잡음(무늬) */
+function vhash(x, y, s) { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = vhash(xi, yi, s), b = vhash(xi + 1, yi, s), c = vhash(xi, yi + 1, s), d = vhash(xi + 1, yi + 1, s);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, s) { return vnoise(x, y, s) * 0.55 + vnoise(x * 2.1, y * 2.1, s + 7) * 0.3 + vnoise(x * 4.3, y * 4.3, s + 13) * 0.15; }
+
+/* ---------- 알갱이 ---------- */
+const CAP = TUNE.MAX_P;
+let N = 0;
+const px = new Float64Array(CAP), py = new Float64Array(CAP), vx = new Float64Array(CAP), vy = new Float64Array(CAP);
+const ox = new Float64Array(CAP), oy = new Float64Array(CAP), gxA = new Float64Array(CAP), gyA = new Float64Array(CAP);
+const ms = new Float64Array(CAP), rho = new Float64Array(CAP), rhon = new Float64Array(CAP), pr = new Float64Array(CAP), prn = new Float64Array(CAP);
+const dxA = new Float64Array(CAP), dyA = new Float64Array(CAP);
+const temp = new Float32Array(CAP), ty = new Uint8Array(CAP), orig = new Uint16Array(CAP);
+const pcol = new Uint8Array(CAP * 3);   // 알갱이마다 정해진 겉 색
+const cid = new Int32Array(CAP);
+let gridValid = false;
+
+function addP(x, y, ux, uy, t, o, r, g, b) {
+  if (N >= CAP) return -1;
+  const i = N++;
+  px[i] = x; py[i] = y; vx[i] = ux; vy[i] = uy; ox[i] = x; oy[i] = y; gxA[i] = 0; gyA[i] = 0;
+  ty[i] = t; ms[i] = TM[t]; temp[i] = 0; orig[i] = o; cid[i] = -1; layoutVer++; gravStale = true;
+  pcol[3 * i] = r * 255; pcol[3 * i + 1] = g * 255; pcol[3 * i + 2] = b * 255;
+  linksValid = false;
+  return i;
+}
+function removeP(i) {
+  const l = --N;
+  if (i !== l) {
+    px[i] = px[l]; py[i] = py[l]; vx[i] = vx[l]; vy[i] = vy[l]; ox[i] = ox[l]; oy[i] = oy[l];
+    gxA[i] = gxA[l]; gyA[i] = gyA[l]; ms[i] = ms[l]; ty[i] = ty[l]; temp[i] = temp[l]; orig[i] = orig[l]; cid[i] = cid[l];
+    pcol[3 * i] = pcol[3 * l]; pcol[3 * i + 1] = pcol[3 * l + 1]; pcol[3 * i + 2] = pcol[3 * l + 2];
+  }
+  linksValid = false; gridValid = false; layoutVer++;
+}
+
+/* 쉬고 있을 때 밀도 (육각 격자) */
+function latticeRho(s) {
+  let r = 0; const R = Math.ceil(1 / s) + 2;
+  for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+    const x = (i + (j & 1) * 0.5) * s, y = j * s * 0.8660254;
+    const d = Math.hypot(x, y); if (d > 1e-9 && d < TUNE.H) { const q = 1 - d / TUNE.H; r += q * q; }
+  }
+  return r;
+}
+const RHO0 = latticeRho(TUNE.SPACING);
+
+/* ---------- 이웃 칸 ---------- */
+const CELL = TUNE.H * 1.06, INV_CELL = 1 / CELL, RS2 = CELL * CELL, H2 = TUNE.H * TUNE.H, INV_H = 1 / TUNE.H;
+const ccx = new Int32Array(CAP), ccy = new Int32Array(CAP), hk = new Int32Array(CAP), sorted = new Int32Array(CAP);
+let hMask = 4095;
+const cellStart = new Int32Array((1 << 18) + 1), cellCur = new Int32Array(1 << 18);
+function hash2(x, y, m) { return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) & m; }
+function buildGrid() {
+  let bits = 12; while ((1 << bits) < N * 2 && bits < 18) bits++;
+  const hs = 1 << bits, m = hs - 1; hMask = m;
+  cellCur.fill(0, 0, hs);
+  for (let i = 0; i < N; i++) {
+    const cx = Math.floor(px[i] * INV_CELL), cy = Math.floor(py[i] * INV_CELL);
+    ccx[i] = cx; ccy[i] = cy;
+    const k = (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & m;
+    hk[i] = k; cellCur[k]++;
+  }
+  let s = 0;
+  for (let k = 0; k < hs; k++) { const c = cellCur[k]; cellStart[k] = s; cellCur[k] = s; s += c; }
+  cellStart[hs] = s;
+  for (let i = 0; i < N; i++) sorted[cellCur[hk[i]]++] = i;
+  gridValid = true;
+}
+
+/* ---------- 이웃·밀기 계산 묶음(코어) ----------
+   코어 하나가 맡은 알갱이 [a, b)의 이웃을 찾고 끈적임·밀도·밀기를 계산한다.
+   여러 코어(워커)에서 똑같이 쓰려고 바깥 변수를 쓰지 않는다(글자로 바꿔 워커에 보냄). */
+function makeCore() {
+  let N = 0, a = 0, b = 0, X = null, Y = null, U = null, V = null, M = null, T = null;
+  let VS = null, VB = null, H2 = 1, IH = 1, IC = 1, RS2 = 1;
+  let cap = 0, ccx = null, ccy = null, hk = null, sorted = null, hMask = 0;
+  let cellStart = new Int32Array(1), cellCur = new Int32Array(1);
+  let ncap = 0, nbS = new Int32Array(1), nb = new Int32Array(1), nq = new Float32Array(1), nnx = new Float32Array(1), nny = new Float32Array(1);
+  let lk = new Int32Array(1 << 14);
+  function ensure(n) {
+    if (n <= cap) return;
+    cap = Math.max(n, cap * 2, 1024);
+    ccx = new Int32Array(cap); ccy = new Int32Array(cap); hk = new Int32Array(cap); sorted = new Int32Array(cap);
+  }
+  function growNb(min) {
+    const n2 = Math.max(min, ncap * 2, 1 << 16);
+    const t = new Int32Array(n2); t.set(nb.subarray(0, Math.min(nb.length, n2))); nb = t;
+    nq = new Float32Array(n2); nnx = new Float32Array(n2); nny = new Float32Array(n2); ncap = n2;
+  }
+  function grid() {
+    let bits = 12; while ((1 << bits) < N * 2 && bits < 20) bits++;
+    const hs = 1 << bits, m = hs - 1; hMask = m;
+    if (cellCur.length < hs) { cellCur = new Int32Array(hs); cellStart = new Int32Array(hs + 1); }
+    cellCur.fill(0, 0, hs);
+    for (let i = 0; i < N; i++) {
+      const cx = Math.floor(X[i] * IC), cy = Math.floor(Y[i] * IC);
+      ccx[i] = cx; ccy[i] = cy;
+      const k = (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & m;
+      hk[i] = k; cellCur[k]++;
+    }
+    let s = 0;
+    for (let k = 0; k < hs; k++) { const c = cellCur[k]; cellStart[k] = s; cellCur[k] = s; s += c; }
+    cellStart[hs] = s;
+    for (let i = 0; i < N; i++) sorted[cellCur[hk[i]]++] = i;
+  }
+  function neighbors() {
+    const n = b - a, m = hMask, CX = ccx, CY = ccy, SO = sorted, CS = cellStart, rs2 = RS2;
+    if (nbS.length < n + 1) nbS = new Int32Array(n + 1);
+    if (ncap < n * 16) growNb(n * 16);
+    let k = 0;
+    for (let i = a; i < b; i++) {
+      nbS[i - a] = k;
+      const cx = CX[i], cy = CY[i], xi = X[i], yi = Y[i];
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        const nx = cx + ox, ny = cy + oy, kk = (Math.imul(nx, 73856093) ^ Math.imul(ny, 19349663)) & m, e = CS[kk + 1];
+        for (let t = CS[kk]; t < e; t++) {
+          const j = SO[t];
+          if (j === i || CX[j] !== nx || CY[j] !== ny) continue;
+          const dx = X[j] - xi, dy = Y[j] - yi;
+          if (dx * dx + dy * dy < rs2) { if (k >= ncap) growNb(k + 1); nb[k++] = j; }
+        }
+      }
+    }
+    nbS[n] = k;
+  }
+  return {
+    init(o) { VS = Float64Array.from(o.VS); VB = Float64Array.from(o.VB); H2 = o.H * o.H; IH = 1 / o.H; IC = 1 / o.H; RS2 = o.H * o.H; },
+    // 1단계: 미리 옮긴 자리에서 이웃 찾기 + 밀도 (+ 덩어리 찾기용 연결)
+    A(o) {
+      N = o.N; a = o.a; b = o.b; X = o.px; Y = o.py;
+      if (o.ms) { M = o.ms; T = o.ty; }
+      ensure(N); grid(); neighbors();
+      const n = b - a, rh = new Float64Array(n), rn = new Float64Array(n), ih = IH, NB = nb, S = nbS, Q = nq, NX = nnx, NY = nny;
+      const want = !!o.links; let nl = 0;
+      for (let i = a; i < b; i++) {
+        let r = 0, rr = 0;
+        const xi = X[i], yi = Y[i], e = S[i - a + 1];
+        for (let k = S[i - a]; k < e; k++) {
+          const j = NB[k], dx = X[j] - xi, dy = Y[j] - yi;
+          const d = Math.sqrt(dx * dx + dy * dy) + 1e-9, id = 1 / d, q = 1 - d * ih;
+          Q[k] = q; NX[k] = dx * id; NY[k] = dy * id;
+          const q2 = q * q; r += q2; rr += q2 * q;
+          if (want && q >= 0.15 && j > i) { if (nl + 2 > lk.length) { const t = new Int32Array(lk.length * 2); t.set(lk); lk = t; } lk[nl++] = i; lk[nl++] = j; }
+        }
+        rh[i - a] = r; rn[i - a] = rr;
+      }
+      return { rho: rh, rhon: rn, links: want ? lk.slice(0, nl) : null };
+    },
+    // 2단계: 눌린 만큼 밀어내기 + 끈적임(서로 가까워지는 속도를 줄임)
+    C(o) {
+      const P = o.P, PN = o.PN, U = o.vx, V = o.vy, dt = o.dt, dt2 = dt * dt, n = b - a;
+      const dx = new Float64Array(n), dy = new Float64Array(n), NB = nb, S = nbS, Q = nq, NX = nnx, NY = nny, vs = VS, vb = VB;
+      for (let i = a; i < b; i++) {
+        let sx = 0, sy = 0;
+        const pi = P[i], pni = PN[i], mi = M[i], ui = U[i], vi = V[i], ti = T[i], vsi = vs[ti], vbi = vb[ti], e = S[i - a + 1];
+        for (let k = S[i - a]; k < e; k++) {
+          const q = Q[k], j = NB[k], nx = NX[k], ny = NY[k], w = M[j] / (mi + M[j]);
+          let D = dt2 * ((pi + P[j]) * q + (pni + PN[j]) * q * q);
+          const u = (ui - U[j]) * nx + (vi - V[j]) * ny;
+          if (u > 0) { const tj = T[j]; D += dt2 * q * ((vsi + vs[tj]) * 0.5 * u + (vbi + vb[tj]) * 0.5 * u * u); }
+          sx -= nx * D * w; sy -= ny * D * w;
+        }
+        dx[i - a] = sx; dy[i - a] = sy;
+      }
+      return { dx, dy };
+    },
+  };
+}
+
+/* 여러 코어(워커) — file:// 에서도 되게 blob 으로 만든다 */
+const POOL_MIN = 2500;
+const pool = { ws: [], K: 0, ok: false, broken: false, ver: -1 };
+function makePool() {
+  try {
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return;
+    const K = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 2));
+    const src = '"use strict";const core=(' + makeCore.toString() + ')();\n' +
+      'onmessage=function(e){const m=e.data;if(m.ph==="init"){core.init(m);return;}' +
+      'try{const r=core[m.ph](m);r.a=m.a;const tr=[];for(const k in r){const v=r[k];if(v&&v.buffer&&v.byteLength)tr.push(v.buffer);}postMessage(r,tr);}' +
+      'catch(err){postMessage({err:String(err&&err.message||err),a:m.a});}};';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    for (let k = 0; k < K; k++) {
+      const w = new Worker(url);
+      w._res = null;
+      w.onmessage = e => { const r = e.data, f = w._res; w._res = null; if (!f) return; if (r.err) f.rej(new Error(r.err)); else f.res(r); };
+      w.onerror = e => { if (e.preventDefault) e.preventDefault(); pool.broken = true; const f = w._res; w._res = null; if (f) f.rej(new Error('계산 코어 오류 ' + (e.message || ''))); };
+      w.postMessage({ ph: 'init', VS: Array.from(VS), VB: Array.from(VB), H: TUNE.H });
+      pool.ws.push(w);
+    }
+    pool.K = K; pool.ok = true;
+  } catch (e) { console.warn('여러 코어 계산 안 됨', e); pool.ok = false; }
+}
+function poolCall(msgs) {
+  return Promise.all(msgs.map((m, k) => new Promise((res, rej) => {
+    const w = pool.ws[k]; w._res = { res, rej };
+    const tr = []; for (const key in m) { const v = m[key]; if (v && v.buffer && v.byteLength) tr.push(v.buffer); }
+    w.postMessage(m, tr);
+  })));
+}
+const localCore = makeCore();
+
+/* 가까운 알갱이끼리 기억 공간에서도 붙여 두기(모턴 순서) — 빠르게 */
+const tmpF = new Float64Array(CAP), tmpF32 = new Float32Array(CAP), tmpU8 = new Uint8Array(CAP), tmpU16 = new Uint16Array(CAP), tmpI32 = new Int32Array(CAP);
+const mkey = new Float64Array(CAP), order = new Int32Array(CAP), tmpC = new Uint8Array(CAP * 3);
+function spread16(n) { n &= 0xffff; n = (n | (n << 8)) & 0x00FF00FF; n = (n | (n << 4)) & 0x0F0F0F0F; n = (n | (n << 2)) & 0x33333333; n = (n | (n << 1)) & 0x55555555; return n >>> 0; }
+function perm(a, tmp) { const o = order; for (let k = 0; k < N; k++) tmp[k] = a[o[k]]; a.set(tmp.subarray(0, N)); }
+function reorder() {
+  for (let i = 0; i < N; i++) {
+    const key = (spread16(ccx[i] + 32768) | (spread16(ccy[i] + 32768) << 1)) >>> 0;
+    mkey[i] = key * 65536 + i;
+  }
+  const v = mkey.subarray(0, N); v.sort();
+  for (let k = 0; k < N; k++) order[k] = v[k] % 65536;
+  perm(px, tmpF); perm(py, tmpF); perm(vx, tmpF); perm(vy, tmpF); perm(gxA, tmpF); perm(gyA, tmpF); perm(ms, tmpF);
+  perm(temp, tmpF32); perm(ty, tmpU8); perm(orig, tmpU16); perm(cid, tmpI32);
+  { const o = order, c = pcol, t = tmpC; for (let k = 0; k < N; k++) { const a = 3 * o[k], b = 3 * k; t[b] = c[a]; t[b + 1] = c[a + 1]; t[b + 2] = c[a + 2]; } c.set(t.subarray(0, 3 * N)); }
+  linksValid = false; gridValid = false; layoutVer++;
+}
+
+/* ---------- 중력 (칸 모으기 + 바네스-헛) ---------- */
+const GT = 1 << 17, GMASK = GT - 1;
+const gtX = new Int32Array(GT), gtY = new Int32Array(GT), gtS = new Int32Array(GT), gtI = new Int32Array(GT);
+let gStamp = 0;
+const sx = new Float64Array(CAP), sy = new Float64Array(CAP), sm = new Float64Array(CAP), gax = new Float64Array(CAP), gay = new Float64Array(CAP);
+const pcell = new Int32Array(CAP), srcIdx = new Int32Array(CAP), srcTmp = new Int32Array(CAP);
+const NODE_CAP = CAP * 3;
+const nCx = new Float64Array(NODE_CAP), nCy = new Float64Array(NODE_CAP), nM = new Float64Array(NODE_CAP), nSz = new Float64Array(NODE_CAP);
+const nCh = new Int32Array(NODE_CAP), nS = new Int32Array(NODE_CAP), nC = new Int32Array(NODE_CAP);
+let nNodes = 0, NS = 0;
+const gStack = new Int32Array(1024);
+
+function buildNode(id, start, cnt, cx, cy, half, depth) {
+  nSz[id] = half * 2;
+  if (cnt <= TUNE.LEAF || depth >= 30 || nNodes + 4 > NODE_CAP) {
+    nCh[id] = -1; nS[id] = start; nC[id] = cnt;
+    let m = 0, mx = 0, my = 0;
+    for (let k = start; k < start + cnt; k++) { const s = srcIdx[k], w = sm[s]; m += w; mx += w * sx[s]; my += w * sy[s]; }
+    nM[id] = m; if (m > 0) { nCx[id] = mx / m; nCy[id] = my / m; } else { nCx[id] = cx; nCy[id] = cy; }
+    return;
+  }
+  let c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+  const end = start + cnt;
+  for (let k = start; k < end; k++) {
+    const s = srcIdx[k], q = (sx[s] >= cx ? 1 : 0) + (sy[s] >= cy ? 2 : 0);
+    if (q === 0) c0++; else if (q === 1) c1++; else if (q === 2) c2++; else c3++;
+  }
+  let o0 = start, o1 = start + c0, o2 = o1 + c1, o3 = o2 + c2;
+  for (let k = start; k < end; k++) {
+    const s = srcIdx[k], q = (sx[s] >= cx ? 1 : 0) + (sy[s] >= cy ? 2 : 0);
+    if (q === 0) srcTmp[o0++] = s; else if (q === 1) srcTmp[o1++] = s; else if (q === 2) srcTmp[o2++] = s; else srcTmp[o3++] = s;
+  }
+  for (let k = start; k < end; k++) srcIdx[k] = srcTmp[k];
+  const base = nNodes; nNodes += 4; nCh[id] = base; nC[id] = cnt; nS[id] = start;
+  const h2 = half * 0.5;
+  buildNode(base, start, c0, cx - h2, cy - h2, h2, depth + 1);
+  buildNode(base + 1, start + c0, c1, cx + h2, cy - h2, h2, depth + 1);
+  buildNode(base + 2, start + c0 + c1, c2, cx - h2, cy + h2, h2, depth + 1);
+  buildNode(base + 3, start + c0 + c1 + c2, c3, cx + h2, cy + h2, h2, depth + 1);
+  let m = 0, mx = 0, my = 0;
+  for (let q = 0; q < 4; q++) { const c = base + q, w = nM[c]; m += w; mx += w * nCx[c]; my += w * nCy[c]; }
+  nM[id] = m; if (m > 0) { nCx[id] = mx / m; nCy[id] = my / m; } else { nCx[id] = cx; nCy[id] = cy; }
+}
+
+function gravity() {
+  if (++gStamp > 2e9) { gtS.fill(0); gStamp = 1; }
+  const st = gStamp, inv = 1 / TUNE.GCELL;
+  let ns = 0;
+  for (let i = 0; i < N; i++) {
+    const cx = Math.floor(px[i] * inv), cy = Math.floor(py[i] * inv);
+    let h = (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & GMASK;
+    for (;;) {
+      if (gtS[h] !== st) { gtS[h] = st; gtX[h] = cx; gtY[h] = cy; gtI[h] = ns; sx[ns] = 0; sy[ns] = 0; sm[ns] = 0; ns++; break; }
+      if (gtX[h] === cx && gtY[h] === cy) break;
+      h = (h + 1) & GMASK;
+    }
+    const s = gtI[h], m = ms[i];
+    pcell[i] = s; sm[s] += m; sx[s] += m * px[i]; sy[s] += m * py[i];
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let s = 0; s < ns; s++) {
+    const m = sm[s]; sx[s] /= m; sy[s] /= m; srcIdx[s] = s;
+    if (sx[s] < x0) x0 = sx[s]; if (sx[s] > x1) x1 = sx[s]; if (sy[s] < y0) y0 = sy[s]; if (sy[s] > y1) y1 = sy[s];
+  }
+  NS = ns;
+  nNodes = 1;
+  const half = Math.max(x1 - x0, y1 - y0) * 0.5 + 1e-3;
+  buildNode(0, 0, ns, (x0 + x1) * 0.5, (y0 + y1) * 0.5, half, 0);
+  const th2 = TUNE.THETA * TUNE.THETA, eps2 = TUNE.SOFT * TUNE.SOFT, G = TUNE.G;
+  for (let s = 0; s < ns; s++) {
+    const x = sx[s], y = sy[s];
+    let ax = 0, ay = 0, sp = 0;
+    gStack[sp++] = 0;
+    while (sp > 0) {
+      const n = gStack[--sp], m = nM[n];
+      if (m === 0) continue;
+      const ch = nCh[n];
+      if (ch < 0) {
+        const e = nS[n] + nC[n];
+        for (let k = nS[n]; k < e; k++) {
+          const t = srcIdx[k]; if (t === s) continue;
+          const dx = sx[t] - x, dy = sy[t] - y, r2 = dx * dx + dy * dy + eps2, f = sm[t] / (r2 * Math.sqrt(r2));
+          ax += dx * f; ay += dy * f;
+        }
+        continue;
+      }
+      const dx = nCx[n] - x, dy = nCy[n] - y, d2 = dx * dx + dy * dy, sz = nSz[n];
+      if (sz * sz < th2 * d2) { const r2 = d2 + eps2, f = m / (r2 * Math.sqrt(r2)); ax += dx * f; ay += dy * f; }
+      else if (sp < 1020) { gStack[sp++] = ch; gStack[sp++] = ch + 1; gStack[sp++] = ch + 2; gStack[sp++] = ch + 3; }
+    }
+    gax[s] = ax * G; gay[s] = ay * G;
+  }
+  for (let i = 0; i < N; i++) { const s = pcell[i]; gxA[i] = gax[s]; gyA[i] = gay[s]; }
+}
+
+/* ---------- 한 걸음 ---------- */
+let reorderTick = 0, simTicks = 0, compress = 1, layoutVer = 0;
+let impE = 0, impX = 0, impY = 0;   // 이번 화면에 부딪혀 생긴 열
+const removeList = [];
+const qx = new Float64Array(CAP), qy = new Float64Array(CAP);   // 미리 옮긴 자리
+let links = new Int32Array(1 << 16), nLinks = 0, linksValid = false;
+
+function stepPre() { if (++reorderTick >= 24) { reorderTick = 0; buildGrid(); reorder(); } }
+let gravStale = true;
+function stepStart(dt) {
+  stepPre();
+  for (let i = 0; i < N; i++) {
+    vx[i] += gxA[i] * dt; vy[i] += gyA[i] * dt;
+    ox[i] = px[i]; oy[i] = py[i]; qx[i] = px[i] + vx[i] * dt; qy[i] = py[i] + vy[i] * dt;
+  }
+}
+function applyDensity(res) {
+  const K = TUNE.STIFF, KN = TUNE.STIFF_NEAR, lo = -TUNE.COHESION * RHO0, r0 = RHO0;
+  let emax = 0, nl = 0;
+  for (const r of res) {
+    const a = r.a, rh = r.rho, rn = r.rhon, n = rh.length;
+    for (let k = 0; k < n; k++) { rho[a + k] = rh[k]; rhon[a + k] = rn[k]; }
+    if (r.links) nl += r.links.length;
+  }
+  for (let i = 0; i < N; i++) {
+    let e = rho[i] - r0; if (e < lo) e = lo; else if (e > emax) emax = e;
+    const s = TSM[ty[i]];
+    pr[i] = K * s * e; prn[i] = KN * s * rhon[i];
+  }
+  compress = 1 + emax / r0;
+  if (res.length && res[0].links) {
+    if (links.length < nl) links = new Int32Array(nl * 2);
+    let o = 0; for (const r of res) { links.set(r.links, o); o += r.links.length; }
+    nLinks = nl / 2; linksValid = true;
+  }
+}
+function applyMove(res, dt) {
+  for (const r of res) { const a = r.a, dx = r.dx, dy = r.dy, n = dx.length; for (let k = 0; k < n; k++) { dxA[a + k] = dx[k]; dyA[a + k] = dy[k]; } }
+  const idt = 1 / dt, idt2 = idt * idt, HG = TUNE.HEAT_GAIN, cool = Math.pow(TUNE.HEAT_COOL, dt);
+  const MD = TUNE.MAXD, MD2 = MD * MD, VM = TUNE.VMAX, VM2 = VM * VM, FAR = TUNE.FAR;
+  let eS = 0, eX = 0, eY = 0;
+  removeList.length = 0;
+  for (let i = 0; i < N; i++) {
+    let ddx = dxA[i], ddy = dyA[i];
+    const l2 = ddx * ddx + ddy * ddy;
+    if (l2 > MD2) { const s = MD / Math.sqrt(l2); ddx *= s; ddy *= s; }
+    const x = qx[i] + ddx, y = qy[i] + ddy;
+    px[i] = x; py[i] = y;
+    let ux = (x - ox[i]) * idt, uy = (y - oy[i]) * idt;
+    const u2 = ux * ux + uy * uy;
+    if (u2 > VM2) { const s = VM / Math.sqrt(u2); ux *= s; uy *= s; }
+    vx[i] = ux; vy[i] = uy;
+    const hv = Math.min(l2, MD2) * idt2;
+    let h = temp[i];
+    if (hv > 2e-5) { const add = hv * HG, w = add * ms[i]; h += add; eS += w; eX += w * x; eY += w * y; }
+    temp[i] = h > 4 ? 4 : h * cool;
+    if (!(x > -FAR && x < FAR && y > -FAR && y < FAR)) removeList.push(i);   // NaN 도 여기서 걸러짐
+  }
+  impE += eS; impX += eX; impY += eY;
+  for (let k = removeList.length - 1; k >= 0; k--) removeP(removeList[k]);
+}
+/* 한 코어로 한 걸음 */
+function substepSync(dt, wantLinks) {
+  gravity(); gravStale = false;
+  stepStart(dt);
+  const rA = localCore.A({ N, a: 0, b: N, px: qx, py: qy, ms, ty, links: wantLinks }); rA.a = 0;
+  applyDensity([rA]);
+  const rC = localCore.C({ P: pr, PN: prn, vx, vy, dt }); rC.a = 0;
+  applyMove([rC], dt);
+}
+/* 여러 코어로 한 걸음. 다음 걸음의 중력은 코어들이 밀기를 계산하는 동안 이 코어가 계산 */
+async function substepPool(dt, wantLinks) {
+  if (gravStale) { gravity(); gravStale = false; }
+  stepStart(dt);
+  const K = pool.K, n = N, R = [];
+  for (let k = 0; k < K; k++) R.push([Math.floor(k * n / K), Math.floor((k + 1) * n / K)]);
+  const lay = pool.ver !== layoutVer; pool.ver = -1;
+  const fx = new Float32Array(qx.subarray(0, n)), fy = new Float32Array(qy.subarray(0, n));
+  const fm = lay ? ms.slice(0, n) : null, ft = lay ? ty.slice(0, n) : null;
+  const rA = await poolCall(R.map(([a, b], k) => ({ ph: 'A', N: n, a, b, px: k ? fx.slice() : fx, py: k ? fy.slice() : fy, ms: fm ? (k ? fm.slice() : fm) : null, ty: ft ? (k ? ft.slice() : ft) : null, links: wantLinks })));
+  pool.ver = layoutVer;
+  applyDensity(rA);
+  const fP = new Float32Array(pr.subarray(0, n)), fN = new Float32Array(prn.subarray(0, n)), fU = new Float32Array(vx.subarray(0, n)), fV = new Float32Array(vy.subarray(0, n));
+  const pC = poolCall(R.map(([a, b], k) => ({ ph: 'C', a, b, dt, P: k ? fP.slice() : fP, PN: k ? fN.slice() : fN, vx: k ? fU.slice() : fU, vy: k ? fV.slice() : fV })));
+  gravity();
+  applyMove(await pC, dt);
+}
+/* 멈춰 있을 때 덩어리 연결만 다시 셈 */
+function refreshLinks() {
+  if (N === 0) { nLinks = 0; linksValid = true; return; }
+  const r = localCore.A({ N, a: 0, b: N, px, py, ms, ty, links: true });
+  if (links.length < r.links.length) links = new Int32Array(r.links.length * 2);
+  links.set(r.links); nLinks = r.links.length / 2; linksValid = true;
+}
+
+/* ---------- 덩어리 찾기 ---------- */
+const par = new Int32Array(CAP), rootMap = new Int32Array(CAP);
+const cN = new Int32Array(CAP), cM = new Float64Array(CAP), cX = new Float64Array(CAP), cY = new Float64Array(CAP), cVX = new Float64Array(CAP), cVY = new Float64Array(CAP), cH = new Float64Array(CAP);
+const cT = new Float64Array(CAP * NT);
+let clusters = [], stat = { big: 0, small: 0, drops: 0 };
+function findR(a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+function computeClusters() {
+  if (!linksValid) refreshLinks();
+  for (let i = 0; i < N; i++) par[i] = i;
+  for (let p = 0; p < nLinks; p++) {
+    const a = findR(links[2 * p]), b = findR(links[2 * p + 1]);
+    if (a !== b) { if (a < b) par[b] = a; else par[a] = b; }
+  }
+  let nc = 0;
+  for (let i = 0; i < N; i++) {
+    const r = findR(i);
+    let c;
+    if (r === i) {
+      c = nc++; rootMap[i] = c;
+      cN[c] = 0; cM[c] = 0; cX[c] = 0; cY[c] = 0; cVX[c] = 0; cVY[c] = 0; cH[c] = 0;
+      for (let t = 0; t < NT; t++) cT[c * NT + t] = 0;
+    } else c = rootMap[r];
+    cid[i] = c;
+    const m = ms[i];
+    cN[c]++; cM[c] += m; cX[c] += m * px[i]; cY[c] += m * py[i]; cVX[c] += m * vx[i]; cVY[c] += m * vy[i]; cH[c] += temp[i];
+    cT[c * NT + ty[i]] += m;
+  }
+  const list = [];
+  let big = 0, small = 0, drops = 0;
+  for (let c = 0; c < nc; c++) {
+    const n = cN[c], m = cM[c];
+    if (n >= 200) big++; else if (n >= 10) small++; else drops++;
+    if (n < 10) continue;
+    let bt = 0; for (let t = 1; t < NT; t++) if (cT[c * NT + t] > cT[c * NT + bt]) bt = t;
+    const frac = cT[c * NT + bt] / m;
+    list.push({ id: c, n, m, x: cX[c] / m, y: cY[c] / m, vx: cVX[c] / m, vy: cVY[c] / m,
+      r: Math.sqrt(n * TUNE.SPACING * TUNE.SPACING * 0.866 / Math.PI) + 0.3, type: bt, pure: frac > 0.8, heat: cH[c] / n });
+  }
+  // 큰 덩어리는 어느 행성에서 왔는지 셈
+  const bigs = list.filter(c => c.n >= 200);
+  if (bigs.length) {
+    const slot = new Map(); bigs.forEach((c, k) => { slot.set(c.id, k); c.org = new Map(); });
+    for (let i = 0; i < N; i++) { const k = slot.get(cid[i]); if (k === undefined) continue; const mp = bigs[k].org, o = orig[i]; mp.set(o, (mp.get(o) || 0) + 1); }
+  }
+  list.sort((a, b) => b.m - a.m);
+  // 궤도: 덩어리마다 어느 큰 천체를 도는지
+  const hosts = list.filter(c => c.n >= 200).slice(0, 8);
+  for (const c of list) {
+    c.orbit = null; c.host = null;
+    let best = null, bs = 0;
+    for (const h of hosts) { if (h === c || h.m < c.m * 3) continue; const d2 = (h.x - c.x) ** 2 + (h.y - c.y) ** 2 + 1; const sc = h.m / d2; if (sc > bs) { bs = sc; best = h; } }
+    if (best) { const o = orbitOf(c.x, c.y, c.vx, c.vy, c.m, c.r, best); if (o) { c.orbit = o; c.host = best; } }
+  }
+  // 달이 잘 생기게: 가장 큰 천체를 도는 파편 표시
+  diskHost = null;
+  const P0 = list[0];
+  if (P0 && P0.n >= 300) {
+    diskHost = { x: P0.x, y: P0.y, vx: P0.vx, vy: P0.vy, m: P0.m, r: P0.r, t: simTicks };
+    const mu = TUNE.G * P0.m;
+    for (let c = 0; c < nc; c++) {
+      cDamp[c] = 0;
+      const m = cM[c]; if (c === P0.id || m > P0.m * 0.1) continue;
+      const rx = cX[c] / m - P0.x, ry = cY[c] / m - P0.y, ux = cVX[c] / m - P0.vx, uy = cVY[c] / m - P0.vy;
+      const r = Math.hypot(rx, ry); if (r < P0.r * 1.1 || r > P0.r * 25) continue;
+      const v2 = ux * ux + uy * uy; if (v2 * 0.5 - mu / r >= 0) continue;           // 묶여 있지 않음
+      const hz = rx * uy - ry * ux, rc = hz * hz / mu;                              // 각운동량 반지름
+      if (rc > P0.r * 1.3) cDamp[c] = 1;
+    }
+  }
+  clusters = list;
+  stat = { big, small, drops };
+  // 달 수 세기
+  let moons = 0;
+  for (const c of list) if (c.n >= 60 && c.orbit && c.orbit.stable && c.orbit.Q < c.host.r * 40) moons++;
+  stat.moons = moons;
+}
+function orbitOf(x, y, ux0, uy0, m, r0, h) {
+  const mu = TUNE.G * (h.m + m);
+  const rx = x - h.x, ry = y - h.y, ux = ux0 - h.vx, uy = uy0 - h.vy;
+  const r = Math.hypot(rx, ry), v2 = ux * ux + uy * uy;
+  const E = v2 / 2 - mu / r; if (E >= 0 || r < 1e-6) return null;
+  const a = -mu / (2 * E), rv = rx * ux + ry * uy;
+  const ex = ((v2 - mu / r) * rx - rv * ux) / mu, ey = ((v2 - mu / r) * ry - rv * uy) / mu;
+  const e = Math.hypot(ex, ey);
+  return { a, e, w: Math.atan2(ey, ex), q: a * (1 - e), Q: a * (1 + e), T: 2 * Math.PI * Math.sqrt(a * a * a / mu), stable: a * (1 - e) > h.r + r0 * 0.5 };
+}
+const cDamp = new Uint8Array(CAP);
+let diskHost = null;
+function diskDamp(T) {
+  if (!view.diskHelp || !diskHost || T <= 0) return;
+  const h = diskHost, k = 1 - Math.exp(-TUNE.DISK_DAMP * T);
+  const hx = h.x + h.vx * (simTicks - h.t), hy = h.y + h.vy * (simTicks - h.t);
+  for (let i = 0; i < N; i++) {
+    const c = cid[i]; if (c < 0 || !cDamp[c]) continue;
+    const rx = px[i] - hx, ry = py[i] - hy, ux = vx[i] - h.vx, uy = vy[i] - h.vy;
+    const r2 = rx * rx + ry * ry; if (r2 < 1e-6) continue;
+    const f = (rx * ux + ry * uy) / r2 * k;
+    vx[i] -= rx * f; vy[i] -= ry * f;
+  }
+}
+function originName(o) { return o >= 0xfff0 ? '부은 ' + LIQ[o - 0xfff0].name : (planetName[o] || '행성'); }
+function clusterName(c) {
+  const moon = c.orbit && c.orbit.stable;
+  if (!c.org) return moon ? '작은 달' : (c.pure ? LIQ[c.type].name + ' 조각' : '조각');
+  let best = -1, bn = 0, tot = 0;
+  for (const [o, n] of c.org) { tot += n; if (n > bn) { bn = n; best = o; } }
+  let name = originName(best);
+  if (best < 0xfff0 && planetCount[best] && c.n < planetCount[best] * 0.35) name = moon ? '새로 생긴 달' : name + ' 조각';
+  else if (bn < tot * 0.85) name = moon ? '새로 생긴 달' : name + ' (섞임)';
+  return name;
+}
+function J(w, a, b) { const ch = w.charCodeAt(w.length - 1); if (ch < 0xAC00 || ch > 0xD7A3) return a; return (ch - 0xAC00) % 28 ? a : b; }
+
+/* ---------- 행성 만들기 ---------- */
+let planetSerial = 0;
+const planetName = [], planetCount = [];
+function planetRadius(count) { return Math.sqrt(count * TUNE.SPACING * TUNE.SPACING * 0.8660254 / Math.PI); }
+function planetPoints(count) {
+  const s = TUNE.SPACING, R = planetRadius(count), pts = [];
+  const J = Math.ceil(R / (s * 0.8660254)) + 1, I = Math.ceil(R / s) + 1;
+  for (let j = -J; j <= J; j++) for (let i = -I; i <= I; i++) {
+    const x = (i + (j & 1) * 0.5) * s, y = j * s * 0.8660254;
+    if (x * x + y * y <= R * R) pts.push(x, y);
+  }
+  return { pts, R };
+}
+function kindLayer(kind, rr) { const L = KINDS[kind].layers; for (const l of L) if (rr <= l[0] + 1e-9) return l; return L[L.length - 1]; }
+function planetMass(count, kind) { // 대략
+  const L = KINDS[kind].layers; let m = 0, prev = 0;
+  for (const [lim, t] of L) { m += (lim * lim - prev * prev) * TM[t]; prev = lim; }
+  return m * count;
+}
+/* 겹치는 알갱이 수 */
+function overlapCount(pts, cx, cy) {
+  if (N === 0) return 0;
+  if (!gridValid) buildGrid();
+  let c = 0; const r2 = 0.3 * 0.3, m = hMask;
+  for (let k = 0; k < pts.length; k += 2) {
+    const x = cx + pts[k], y = cy + pts[k + 1];
+    const gx = Math.floor(x * INV_CELL), gy = Math.floor(y * INV_CELL);
+    let hit = false;
+    for (let a = -1; a <= 1 && !hit; a++) for (let b = -1; b <= 1 && !hit; b++) {
+      const nx = gx + a, ny = gy + b, kk = hash2(nx, ny, m);
+      for (let t = cellStart[kk]; t < cellStart[kk + 1]; t++) {
+        const j = sorted[t]; if (j >= N || ccx[j] !== nx || ccy[j] !== ny) continue;
+        const dx = px[j] - x, dy = py[j] - y; if (dx * dx + dy * dy < r2 * 4) { hit = true; break; }
+      }
+    }
+    if (hit) c++;
+  }
+  return c;
+}
+/* spinFrac: -1~1 (가장 빠른 회전의 몇 %) */
+function spawnPlanet(cx, cy, ux, uy, count, kind, spinFrac, opt) {
+  opt = opt || {};
+  const { pts, R } = planetPoints(count);
+  const n = pts.length / 2;
+  if (N + n > CAP) { if (!opt.quiet) addLog('알갱이가 너무 많습니다(최대 ' + fmt(CAP) + '개). 크기를 줄이거나 지우세요.'); return 0; }
+  if (!opt.force) {
+    const ov = overlapCount(pts, cx, cy);
+    if (ov > Math.max(3, n * 0.01)) { if (!opt.quiet) addLog('다른 액체와 겹칩니다. 빈 곳에 놓으세요.'); return 0; }
+  }
+  const M = planetMass(n, kind);
+  const w = (spinFrac || 0) * Math.sqrt(TUNE.G * M / (R * R * R)) * 0.9;
+  const o = planetSerial++ & 0x7fff;
+  planetName[o] = opt.name || KINDS[kind].name; planetCount[o] = n;
+  const rnd = opt.rnd || Math.random;
+  const seed = (rnd() * 100000) | 0, fs = 2.2 / Math.max(3, Math.sqrt(R)) ;
+  for (let k = 0; k < pts.length; k += 2) {
+    const x = pts[k] + (rnd() - 0.5) * 0.01, y = pts[k + 1] + (rnd() - 0.5) * 0.01;
+    const l = kindLayer(kind, Math.hypot(x, y) / R), C = COL[l[2]];
+    const f = Math.min(1, Math.max(0, (fbm(x * fs, y * fs, seed) - 0.25) * 1.9)), sh = 0.93 + rnd() * 0.12;
+    addP(cx + x, cy + y, ux - w * y, uy + w * x, l[1], o,
+      (C[0][0] + (C[1][0] - C[0][0]) * f) * sh, (C[0][1] + (C[1][1] - C[0][1]) * f) * sh, (C[0][2] + (C[1][2] - C[0][2]) * f) * sh);
+  }
+  gridValid = false; linksValid = false; bigHold = 0;
+  return n;
+}
+
+/* ---------- 장면 ---------- */
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function orbitV(Mc, r) { return Math.sqrt(TUNE.G * Mc / r); }
+const SCENES = [
+  { name: '지구형 행성 두 개 정면 충돌', make(r) {
+    spawnPlanet(-42, 0, 0.09, 0, 4500, 0, 0, { rnd: r, force: true });
+    spawnPlanet(42, 0, -0.09, 0, 4500, 0, 0, { rnd: r, force: true });
+  } },
+  { name: '큰 행성에 화성형 행성이 비스듬히', make(r) {
+    spawnPlanet(0, 0, 0, 0, 7000, 0, 0, { rnd: r, force: true });
+    spawnPlanet(-80, -22, 0.17, 0.01, 2000, 1, 0, { rnd: r, force: true });
+  } },
+  { name: '달이 생기는 충돌 (테이아)', make(r) {
+    spawnPlanet(0, 0, 0, 0, 8000, 0, 0.15, { rnd: r, force: true, name: '원시 지구' });
+    spawnPlanet(-85, -31, 0.12, 0, 1000, 1, 0, { rnd: r, force: true, name: '테이아' });
+  } },
+  { name: '수성의 겉이 벗겨지는 충돌', make(r) {
+    spawnPlanet(0, 0, 0, 0, 4000, 3, 0, { rnd: r, force: true, name: '원시 수성' });
+    spawnPlanet(-70, 2, 0.34, 0, 1200, 2, 0, { rnd: r, force: true });
+  } },
+  { name: '얼음 행성과 화성형 행성', make(r) {
+    spawnPlanet(-40, -5, 0.08, 0, 5000, 4, 0, { rnd: r, force: true });
+    spawnPlanet(40, 5, -0.1, 0, 3000, 1, 0, { rnd: r, force: true });
+  } },
+  { name: '운석 비', make(r) {
+    spawnPlanet(0, 0, 0, 0, 7000, 0, 0, { rnd: r, force: true });
+    const M = planetMass(7000, 0);
+    for (let k = 0; k < 45; k++) {
+      const a = r() * Math.PI * 2, d = 32 + r() * 60, n = 12 + Math.floor(r() * 50);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d, vo = orbitV(M, d) * (0.15 + r() * 0.5) * (r() < 0.5 ? 1 : -1);
+      spawnPlanet(x, y, -Math.sin(a) * vo, Math.cos(a) * vo, n, 2, 0, { rnd: r, quiet: true, name: '운석' });
+    }
+  } },
+  { name: '별에 빠지는 행성', make(r) {
+    spawnPlanet(0, 0, 0, 0, 11000, 7, 0.1, { rnd: r, force: true });
+    spawnPlanet(-90, -24, 0.14, 0.01, 1800, 0, 0, { rnd: r, force: true });
+  } },
+  { name: '철 덩어리가 가운데로 가라앉음', make(r) {
+    spawnPlanet(0, 0, 0, 0, 8000, 2, 0, { rnd: r, force: true, name: '암석 행성' });
+    spawnPlanet(0, -55, 0, 0.06, 700, 6, 0, { rnd: r, force: true, name: '철 덩어리' });
+  } },
+  { name: '빨리 도는 바다 행성', make(r) {
+    spawnPlanet(0, 0, 0, 0, 9000, 5, 0.85, { rnd: r, force: true });
+    spawnPlanet(-90, -34, 0.15, 0.02, 700, 2, 0, { rnd: r, force: true });
+  } },
+  { name: '네 행성 한꺼번에', make(r) {
+    const ks = [0, 1, 4, 6], ns = [4000, 3000, 3000, 1500];
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + k * Math.PI / 2, d = 62;
+      spawnPlanet(Math.cos(a) * d, Math.sin(a) * d, -Math.cos(a) * 0.06 - Math.sin(a) * 0.035, -Math.sin(a) * 0.06 + Math.cos(a) * 0.035, ns[k], ks[k], 0, { rnd: r, force: true });
+    }
+  } },
+];
+let lastScene = -1, lastSeed = 1;
+function clearAll() {
+  N = 0; nLinks = 0; clusters = []; stat = { big: 0, small: 0, drops: 0 }; simTicks = 0; planetSerial = 0;
+  linksValid = false; gridValid = false; layoutVer++; bigHold = 0; prevBig = -1; lastImpactT = -1e9; prevMoons = -1; diskHost = null;
+}
+function loadScene(i, seed) {
+  clearAll();
+  lastScene = i; lastSeed = seed || (Math.random() * 1e9 | 0);
+  SCENES[i].make(mulberry(lastSeed));
+  computeClusters();
+  fitView(true);
+  addLog('장면: ' + SCENES[i].name);
+  setPaused(false);
+}
+
+/* ---------- 카메라 ---------- */
+const cam = { x: 0, y: 0, z: 6 };
+let camGoal = null, follow = false;
+let W = 1, H = 1, DPR = 1;
+function s2w(sx_, sy_) { return { x: cam.x + (sx_ - W / 2) / cam.z, y: cam.y + (sy_ - H / 2) / cam.z }; }
+function w2s(x, y) { return { x: (x - cam.x) * cam.z + W / 2, y: (y - cam.y) * cam.z + H / 2 }; }
+function fitView(instant) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const big0 = clusters[0];
+  const src = clusters.filter(c => c.n >= 20 && (!big0 || (c.n >= big0.n * 0.03 && Math.hypot(c.x - big0.x, c.y - big0.y) < big0.r * 12) || c === big0));
+  if (src.length) for (const c of src) { x0 = Math.min(x0, c.x - c.r); x1 = Math.max(x1, c.x + c.r); y0 = Math.min(y0, c.y - c.r); y1 = Math.max(y1, c.y + c.r); }
+  else if (N) for (let i = 0; i < N; i++) { x0 = Math.min(x0, px[i]); x1 = Math.max(x1, px[i]); y0 = Math.min(y0, py[i]); y1 = Math.max(y1, py[i]); }
+  else { x0 = -60; x1 = 60; y0 = -40; y1 = 40; }
+  const left = document.body.classList.contains('nopanel') ? 0 : 250;
+  const aw = Math.max(200, W - left - 40), ah = Math.max(200, H - 120);
+  const z = Math.max(0.2, Math.min(40, Math.min(aw / ((x1 - x0) * 1.25 + 10), ah / ((y1 - y0) * 1.25 + 10))));
+  const cxw = (x0 + x1) / 2 - (left / 2) / z, cyw = (y0 + y1) / 2;
+  camGoal = { x: cxw, y: cyw, z };
+  if (instant) { cam.x = cxw; cam.y = cyw; cam.z = z; camGoal = null; }
+}
+function updateCamera(rdt) {
+  if (follow && clusters.length) {
+    const c = clusters[0], k = Math.min(1, rdt * 3);
+    cam.x += (c.x - cam.x) * k; cam.y += (c.y - cam.y) * k;
+  }
+  if (camGoal) {
+    const k = Math.min(1, rdt * 5);
+    cam.x += (camGoal.x - cam.x) * k; cam.y += (camGoal.y - cam.y) * k; cam.z *= Math.pow(camGoal.z / cam.z, k);
+    if (Math.abs(camGoal.z / cam.z - 1) < 0.002 && Math.hypot(camGoal.x - cam.x, camGoal.y - cam.y) * cam.z < 0.5) camGoal = null;
+  }
+}
+
+/* ---------- 소리 ---------- */
+const SND = {
+  ctx: null, master: null, nbuf: null, muted: false, pour: null,
+  ensure() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return true; }
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return false;
+      this.ctx = new C(); this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.55; this.master.connect(this.ctx.destination);
+      const len = this.ctx.sampleRate * 2, b = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.nbuf = b; return true;
+    } catch (e) { return false; }
+  },
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.55; if (m) this.pourOn(false); },
+  noise(t0, dur, f, q, vol, type, f2) {
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.nbuf; s.loop = true;
+    const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t0); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur); fl.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(fl); fl.connect(g); g.connect(this.master); s.start(t0, Math.random() * 1.5); s.stop(t0 + dur + 0.05);
+  },
+  splash(s) {
+    if (this.muted || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime; s = Math.max(0, Math.min(1, s));
+    const vary = 0.85 + Math.random() * 0.3;
+    this.noise(t, 0.3 + s * 1.3, (1900 - 1000 * s) * vary, 0.7, 0.06 + 0.3 * s, 'bandpass', 450);
+    this.noise(t + 0.015, 0.45 + s * 1.6, 800 * vary, 0.5, 0.03 + 0.22 * s, 'lowpass', 180);
+    if (s > 0.45) {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(72 * vary, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.7);
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45 * s, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 2);
+    }
+  },
+  plip() {
+    if (this.muted || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime, f = 700 + Math.random() * 900;
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.45, t + 0.08);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.12);
+  },
+  place() {
+    if (this.muted || !this.ensure()) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(80, t + 0.18);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.25);
+    this.noise(t, 0.25, 1400, 0.8, 0.05, 'bandpass', 600);
+  },
+  moon() {
+    if (this.muted || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    [523.3, 784].forEach((f, k) => {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t + k * 0.12); g.gain.exponentialRampToValueAtTime(0.06, t + k * 0.12 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + k * 0.12 + 0.9);
+      o.connect(g); g.connect(this.master); o.start(t + k * 0.12); o.stop(t + k * 0.12 + 1);
+    });
+  },
+  click() {
+    if (this.muted || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = 900;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.04, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.05);
+  },
+  pourOn(on) {
+    if (on) {
+      if (this.muted || this.pour || !this.ensure()) return;
+      const c = this.ctx, s = c.createBufferSource(); s.buffer = this.nbuf; s.loop = true;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 0.9;
+      const g = c.createGain(); g.gain.value = 0.0001; g.gain.setTargetAtTime(0.06, c.currentTime, 0.05);
+      s.connect(f); f.connect(g); g.connect(this.master); s.start(); this.pour = { s, g, f };
+    } else if (this.pour) {
+      const c = this.ctx, p = this.pour; this.pour = null;
+      p.g.gain.setTargetAtTime(0.0001, c.currentTime, 0.06);
+      setTimeout(() => { try { p.s.stop(); } catch (e) {} }, 400);
+    }
+  },
+};
+
+/* ---------- 그리기 (WebGL2) ---------- */
+let glc = document.getElementById('gl');
+const uic = document.getElementById('ui'), uctx = uic.getContext('2d');
+const posF = new Float32Array(CAP * 2), colU = new Uint8ClampedArray(CAP * 8);
+const view = { labels: true, tint: false, hq: false, orbits: true, diskHelp: true };
+const R = { gl: null, ok: false, fw: 0, fh: 0, levels: 1 };
+let ctx2d = null;
+let shake = 0, shakeX = 0, shakeY = 0;
+
+const VS_SPLAT = `#version 300 es
+layout(location=0) in vec2 corner;
+layout(location=1) in vec2 pos;
+layout(location=2) in vec4 col;
+layout(location=3) in vec4 emi;
+uniform vec2 uCam; uniform float uZoom; uniform vec2 uHalf; uniform float uR; uniform float uMinPx;
+out vec2 vUV; out vec4 vCol; out vec4 vEmi;
+void main(){
+  float rr = max(uR*uZoom, uMinPx);
+  vec2 p = (pos-uCam)*uZoom + corner*rr;
+  gl_Position = vec4(p.x/uHalf.x, -p.y/uHalf.y, 0.0, 1.0);
+  vUV = corner; vCol = col; vEmi = emi;
+}`;
+const FS_SPLAT = `#version 300 es
+precision highp float;
+in vec2 vUV; in vec4 vCol; in vec4 vEmi;
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+void main(){
+  float r2 = dot(vUV,vUV); if(r2>1.0) discard;
+  float w = 1.0-r2; w = w*w*w;
+  o0 = vec4(vCol.rgb*w, w);
+  o1 = vec4(vEmi.rgb*w, vCol.a*w);
+}`;
+const VS_FULL = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID==1)?3.0:-1.0, (gl_VertexID==2)?3.0:-1.0); gl_Position = vec4(p,0.0,1.0); }`;
+const FS_COMP = `#version 300 es
+precision highp float;
+uniform sampler2D T0; uniform sampler2D T1;
+uniform vec2 uRes; uniform vec2 uStar; uniform float uTh; uniform float uMaxL; uniform float uTime; uniform vec2 uCam; uniform float uZoom;
+out vec4 o;
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float cv(vec2 uv,float L){ return smoothstep(0.0,1.8,textureLod(T0,uv,L).a); }
+vec3 stars(vec2 fc){
+  vec3 c=vec3(0.0);
+  for(int k=0;k<2;k++){
+    float sc = k==0 ? 3.0 : 6.0;
+    vec2 p=(fc+uStar*(k==0?0.35:0.8))/sc; vec2 id=floor(p); float h=hash(id);
+    float th = k==0 ? 0.988 : 0.994;
+    if(h>th){ vec2 f=fract(p)-0.5; float b=(h-th)/(1.0-th); float d=length(f);
+      c += mix(vec3(0.65,0.72,1.0),vec3(1.0,0.88,0.72),hash(id+3.1))*b*smoothstep(0.5,0.0,d)*(k==0?0.55:1.0); }
+  }
+  return c;
+}
+void main(){
+  vec2 fc=gl_FragCoord.xy; vec2 uv=fc/uRes;
+  vec3 bg = mix(vec3(0.010,0.013,0.024), vec3(0.020,0.028,0.050), uv.y) + stars(fc);
+  vec4 a=textureLod(T0,uv,0.0); float d=a.a;
+  vec4 m=textureLod(T1,uv,0.0);
+  vec3 halo=vec3(0.0); float hw=0.0;
+  for(float L=2.0; L<=9.0; L+=1.5){ if(L>uMaxL) break; halo += textureLod(T1,uv,L).rgb; hw+=1.0; }
+  halo *= 0.16;
+  vec3 col=bg;
+  float al=smoothstep(uTh*0.7,uTh*1.3,d);
+  if(al>0.002){
+    float id=1.0/max(d,1e-4);
+    vec3 base=a.rgb*id; float spec=m.a*id*2.125; vec3 emis=m.rgb*id*2.0;
+    vec2 tx=1.0/vec2(textureSize(T0,0));
+    vec2 g=vec2(0.0); float w=0.75;
+    for(float L=1.0; L<=9.0; L+=2.0){ if(L>uMaxL) break;
+      vec2 o2=tx*exp2(L);
+      g.x += w*(cv(uv+vec2(o2.x,0.0),L)-cv(uv-vec2(o2.x,0.0),L));
+      g.y += w*(cv(uv+vec2(0.0,o2.y),L)-cv(uv-vec2(0.0,o2.y),L));
+      w *= 0.9; }
+    // 물결 반짝임
+    vec2 wp = uCam + vec2(fc.x-uRes.x*0.5, uRes.y*0.5-fc.y)/uZoom;
+    g += 0.03*step(0.9,spec)*vec2(sin(wp.x*2.1+uTime*1.3)+sin(wp.y*1.7-uTime), cos(wp.y*2.3+uTime*1.1)+cos(wp.x*1.3+uTime*0.7));
+    vec3 N=normalize(vec3(-g*1.25,1.0));
+    float deep=cv(uv,min(5.0,uMaxL));
+    vec3 Ld=normalize(vec3(-0.5,0.55,0.67));
+    float dif=clamp(dot(N,Ld),0.0,1.0);
+    vec3 c=base*mix(1.25,0.62,deep);
+    c*=0.28+0.88*dif;
+    vec3 Hh=normalize(Ld+vec3(0.0,0.0,1.0));
+    float sp=pow(clamp(dot(N,Hh),0.0,1.0),70.0)*spec*1.4;
+    float fr=pow(1.0-clamp(N.z,0.0,1.0),2.0)*spec;
+    c += sp*vec3(1.0,0.97,0.92) + fr*vec3(0.16,0.30,0.50);
+    c += emis;
+    col=mix(bg,c,al);
+  }
+  col += halo;
+  col = col/(1.0+0.12*max(col.r,max(col.g,col.b)));
+  o=vec4(col,1.0);
+}`;
+
+function mkShader(gl, type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function mkProg(gl, vs, fs) {
+  const p = gl.createProgram(); gl.attachShader(p, mkShader(gl, gl.VERTEX_SHADER, vs)); gl.attachShader(p, mkShader(gl, gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+function initGL() {
+  let gl;
+  try { gl = glc.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' }); } catch (e) { gl = null; }
+  if (!gl) return false;
+  if (!gl.getExtension('EXT_color_buffer_float')) return 'noext';
+  try {
+    R.splat = mkProg(gl, VS_SPLAT, FS_SPLAT);
+    R.comp = mkProg(gl, VS_FULL, FS_COMP);
+  } catch (e) { console.error(e); return 'noext'; }
+  R.vao = gl.createVertexArray(); gl.bindVertexArray(R.vao);
+  const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  R.posB = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, R.posB); gl.bufferData(gl.ARRAY_BUFFER, posF.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(1, 1);
+  R.colB = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, R.colB); gl.bufferData(gl.ARRAY_BUFFER, colU.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 8, 0); gl.vertexAttribDivisor(2, 1);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 8, 4); gl.vertexAttribDivisor(3, 1);
+  gl.bindVertexArray(null);
+  R.empty = gl.createVertexArray();
+  R.fb = gl.createFramebuffer();
+  R.gl = gl; R.ok = true;
+  return true;
+}
+function makeTargets() {
+  const gl = R.gl; if (!gl) return;
+  const sc = view.hq ? 1.0 : 0.5;
+  const fw = Math.max(16, Math.round(glc.width * sc)), fh = Math.max(16, Math.round(glc.height * sc));
+  if (fw === R.fw && fh === R.fh && R.t0) return;
+  if (R.t0) { gl.deleteTexture(R.t0); gl.deleteTexture(R.t1); }
+  R.fw = fw; R.fh = fh; R.levels = Math.floor(Math.log2(Math.max(fw, fh))) + 1;
+  const mk = () => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, R.levels, gl.RGBA16F, fw, fh);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  R.t0 = mk(); R.t1 = mk();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.t0, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, R.t1, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+function packParticles() {
+  const tint = view.tint, C = pcol;
+  for (let i = 0; i < N; i++) {
+    posF[2 * i] = px[i]; posF[2 * i + 1] = py[i];
+    const t = ty[i], L = LIQ[t];
+    let r, g, b;
+    if (tint) { const c = PAL[orig[i] % PAL.length]; r = c[0] * 0.75; g = c[1] * 0.75; b = c[2] * 0.75; }
+    else { r = C[3 * i] / 255; g = C[3 * i + 1] / 255; b = C[3 * i + 2] / 255; }
+    let er = L.emis[0], eg = L.emis[1], eb = L.emis[2];
+    const h = temp[i];
+    if (h > 0.04) {
+      if (L.foam) { const f = Math.min(0.92, (h - 0.04) * 0.8); r += (0.86 - r) * f; g += (0.93 - g) * f; b += (1.0 - b) * f; }
+      else { const k = Math.min(1.8, (h - 0.04) * 0.9); er += k; eg += k * Math.min(1, k) * 0.5; eb += k * k * 0.1; r *= 1 - Math.min(0.6, k * 0.5); g *= 1 - Math.min(0.6, k * 0.5); b *= 1 - Math.min(0.6, k * 0.5); }
+    }
+    const o = 8 * i;
+    colU[o] = r * 255; colU[o + 1] = g * 255; colU[o + 2] = b * 255; colU[o + 3] = L.spec * 120;
+    colU[o + 4] = er * 127.5; colU[o + 5] = eg * 127.5; colU[o + 6] = eb * 127.5; colU[o + 7] = 0;
+  }
+}
+
+function render(now) {
+  shakeX = 0; shakeY = 0;
+  if (shake > 0.05) { shakeX = (Math.random() - 0.5) * shake; shakeY = (Math.random() - 0.5) * shake; }
+  const cxw = cam.x + shakeX / cam.z, cyw = cam.y + shakeY / cam.z;
+  if (R.lost) return;                       // 그림 장치가 잠깐 꺼짐(핸드폰 앱 전환 등): 다시 켜질 때까지 기다림
+  if (!R.ok) { render2D(cxw, cyw); return; }
+  const gl = R.gl;
+  makeTargets();
+  packParticles();
+  // 1) 알갱이 찍기
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb);
+  gl.viewport(0, 0, R.fw, R.fh);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (N > 0) {
+    gl.useProgram(R.splat.p);
+    const zf = cam.z * DPR * (R.fw / glc.width);
+    gl.uniform2f(R.splat.u.uCam, cxw, cyw);
+    gl.uniform1f(R.splat.u.uZoom, zf);
+    gl.uniform2f(R.splat.u.uHalf, R.fw / 2, R.fh / 2);
+    gl.uniform1f(R.splat.u.uR, TUNE.SPRITE_R);
+    gl.uniform1f(R.splat.u.uMinPx, 1.3);
+    gl.bindVertexArray(R.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.posB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, posF, 0, N * 2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.colB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, colU, 0, N * 8);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
+  gl.bindTexture(gl.TEXTURE_2D, R.t0); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindTexture(gl.TEXTURE_2D, R.t1); gl.generateMipmap(gl.TEXTURE_2D);
+  // 2) 표면 그리기
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, glc.width, glc.height);
+  gl.useProgram(R.comp.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.t0); gl.uniform1i(R.comp.u.T0, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.t1); gl.uniform1i(R.comp.u.T1, 1);
+  gl.uniform2f(R.comp.u.uRes, glc.width, glc.height);
+  gl.uniform2f(R.comp.u.uStar, -cxw * cam.z * DPR * 0.06, cyw * cam.z * DPR * 0.06);
+  gl.uniform1f(R.comp.u.uTh, TUNE.TH);
+  gl.uniform1f(R.comp.u.uMaxL, R.levels - 1);
+  gl.uniform1f(R.comp.u.uTime, (now || 0) / 1000);
+  gl.uniform2f(R.comp.u.uCam, cxw, cyw);
+  gl.uniform1f(R.comp.u.uZoom, cam.z * DPR);
+  gl.bindVertexArray(R.empty);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindVertexArray(null);
+  gl.activeTexture(gl.TEXTURE0);
+}
+/* WebGL2가 없을 때: 점으로 그리기 */
+function render2D(cxw, cyw) {
+  const c = ctx2d; if (!c) return;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = '#04060c'; c.fillRect(0, 0, glc.width, glc.height);
+  const z = cam.z * DPR, hw = glc.width / 2, hh = glc.height / 2, s = Math.max(1.5, TUNE.SPRITE_R * 1.3 * z);
+  for (let i = 0; i < N; i++) {
+    const L = LIQ[ty[i]], h = Math.min(1, temp[i]);
+    let r = pcol[3 * i] / 255, g = pcol[3 * i + 1] / 255, b = pcol[3 * i + 2] / 255;
+    if (L.foam) { r += (0.9 - r) * h; g += (0.95 - g) * h; b += (1 - b) * h; } else { r = Math.min(1, r + L.emis[0] + h); g = Math.min(1, g + L.emis[1] + h * 0.5); b = Math.min(1, b + L.emis[2]); }
+    c.fillStyle = `rgb(${r * 255 | 0},${g * 255 | 0},${b * 255 | 0})`;
+    c.fillRect((px[i] - cxw) * z + hw - s / 2, (py[i] - cyw) * z + hh - s / 2, s, s);
+  }
+}
+
+/* ---------- 겹쳐 그리는 안내선 ---------- */
+let hover = null;            // 화면 좌표
+let aim = null;              // { s0:{x,y}(세계), cur:{x,y}(세계) }
+let predCache = null;
+function predictPath(x, y, ux, uy, Mnew, Rnew) {
+  const bs = clusters.filter(c => c.n >= 30).slice(0, 12).map(c => ({ m: c.m, r: c.r, x: c.x, y: c.y, vx: c.vx, vy: c.vy }));
+  const me = { m: Mnew, r: Rnew, x, y, vx: ux, vy: uy };
+  const all = bs.concat([me]), n = all.length, G = TUNE.G;
+  const pts = [x, y]; let hit = null;
+  const acc = () => {
+    for (const a of all) { a.ax = 0; a.ay = 0; }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = all[i], b = all[j], dx = b.x - a.x, dy = b.y - a.y, r = Math.max(Math.hypot(dx, dy), (a.r + b.r) * 0.5), f = G / (r * r * r);
+      a.ax += b.m * f * dx; a.ay += b.m * f * dy; b.ax -= a.m * f * dx; b.ay -= a.m * f * dy;
+    }
+  };
+  acc();
+  const dt = 2.5;
+  for (let s = 0; s < 900; s++) {
+    for (const a of all) { a.vx += a.ax * dt * 0.5; a.vy += a.ay * dt * 0.5; a.x += a.vx * dt; a.y += a.vy * dt; }
+    acc();
+    for (const a of all) { a.vx += a.ax * dt * 0.5; a.vy += a.ay * dt * 0.5; }
+    if (s % 3 === 0) pts.push(me.x, me.y);
+    for (const b of bs) if (Math.hypot(b.x - me.x, b.y - me.y) < b.r + me.r) { hit = { x: me.x, y: me.y, t: s * dt, v: Math.hypot(me.vx - b.vx, me.vy - b.vy) }; break; }
+    if (hit) { pts.push(me.x, me.y); break; }
+  }
+  return { pts, hit };
+}
+function curPlanetCount() { return Math.round(200 * Math.pow(100, ui.sizeV / 100)); }
+function throwVel() {
+  if (!aim) return { x: 0, y: 0 };
+  let ux = (aim.cur.x - aim.s0.x) / TUNE.THROW_T, uy = (aim.cur.y - aim.s0.y) / TUNE.THROW_T;
+  const v = Math.hypot(ux, uy); if (v > TUNE.VTHROW_MAX) { ux *= TUNE.VTHROW_MAX / v; uy *= TUNE.VTHROW_MAX / v; }
+  return { x: ux, y: uy };
+}
+function orbitPlace(x, y, Mnew) {
+  let best = null, bs = 0;
+  for (const c of clusters) { if (c.n < 30) continue; const d = Math.hypot(c.x - x, c.y - y); const s = c.m / (d * d + 1); if (s > bs) { bs = s; best = c; } }
+  if (!best) return { x: 0, y: 0 };
+  const dx = x - best.x, dy = y - best.y, d = Math.hypot(dx, dy) || 1, v = Math.sqrt(TUNE.G * (best.m + Mnew) / d) * best.m / (best.m + Mnew);
+  return { x: best.vx - dy / d * v, y: best.vy + dx / d * v };
+}
+function drawUI() {
+  const c = uctx;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.font = '12px "Malgun Gothic", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+  if (view.orbits) {
+    let k = 0;
+    for (const cl of clusters) {
+      if (cl.n < 20 || !cl.orbit || k++ > 40) continue;
+      const o = cl.orbit, h = cl.host, p = o.a * (1 - o.e * o.e);
+      const hs = w2s(h.x, h.y);
+      if (o.a * cam.z < 3) continue;
+      c.strokeStyle = o.stable ? 'rgba(130,190,255,0.5)' : 'rgba(255,160,110,0.35)';
+      c.lineWidth = o.stable && cl.n >= 60 ? 1.3 : 1; c.setLineDash(o.stable ? [5, 5] : [2, 6]);
+      c.beginPath(); let pen = false;
+      for (let s = 0; s <= 160; s++) {
+        const th = s / 160 * Math.PI * 2, rr = p / (1 + o.e * Math.cos(th));
+        if (rr < h.r) { pen = false; continue; }
+        const x = hs.x + rr * Math.cos(th + o.w) * cam.z, y = hs.y + rr * Math.sin(th + o.w) * cam.z;
+        if (!pen) { c.moveTo(x, y); pen = true; } else c.lineTo(x, y);
+      }
+      c.stroke(); c.setLineDash([]); c.lineWidth = 1;
+    }
+  }
+  if (view.labels) {
+    for (const cl of clusters) {
+      if (cl.n >= 40 && cl.n < 200 && cl.orbit && cl.orbit.stable) {
+        const s = w2s(cl.x, cl.y - cl.r);
+        if (s.x > -50 && s.x < W + 50 && s.y > -20 && s.y < H + 40) { c.fillStyle = 'rgba(170,205,240,0.75)'; c.fillText(clusterName(cl) + ' · 한 바퀴 ' + fmtTime(cl.orbit.T * TUNE.TICK_S), s.x, s.y - 18); }
+        continue;
+      }
+      if (cl.n < 200) continue;
+      const s = w2s(cl.x, cl.y + cl.r), rr = cl.r * cam.z;
+      if (rr < 4 || s.x < -50 || s.x > W + 50 || s.y < -20 || s.y > H + 40) continue;
+      c.fillStyle = 'rgba(200,215,235,0.72)';
+      const nm = clusterName(cl);
+      c.fillText(nm + ' · ' + fmt(cl.n) + (cl.orbit && cl.orbit.stable ? ' · 한 바퀴 ' + fmtTime(cl.orbit.T * TUNE.TICK_S) : ''), s.x, s.y + 6);
+    }
+  }
+  if (ui.tool === 'place') {
+    const n = curPlanetCount(), Rw = planetRadius(n);
+    if (aim) {
+      const a = w2s(aim.s0.x, aim.s0.y), b = w2s(aim.cur.x, aim.cur.y);
+      c.strokeStyle = 'rgba(150,200,255,0.55)'; c.lineWidth = 1; c.setLineDash([4, 4]);
+      c.beginPath(); c.arc(a.x, a.y, Rw * cam.z, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+      const v = throwVel(), sp = Math.hypot(v.x, v.y);
+      if (sp > 0) {
+        if (!predCache || predCache.key !== aim.cur.x + ',' + aim.cur.y) {
+          predCache = { key: aim.cur.x + ',' + aim.cur.y, r: predictPath(aim.s0.x, aim.s0.y, v.x, v.y, planetMass(n, ui.kind), Rw) };
+        }
+        const pp = predCache.r.pts;
+        c.strokeStyle = 'rgba(160,210,255,0.45)'; c.setLineDash([2, 5]); c.beginPath();
+        for (let k = 0; k < pp.length; k += 2) { const q = w2s(pp[k], pp[k + 1]); if (k === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y); }
+        c.stroke(); c.setLineDash([]);
+        const h = predCache.r.hit;
+        if (h) { const q = w2s(h.x, h.y); c.strokeStyle = 'rgba(255,170,120,0.8)'; c.beginPath(); c.arc(q.x, q.y, 6, 0, Math.PI * 2); c.stroke();
+          c.fillStyle = 'rgba(255,200,170,0.85)'; c.fillText('부딪힘 · 약 ' + fmtTime(h.t * TUNE.TICK_S) + ' 뒤 · 초속 ' + (h.v * KMS).toFixed(1) + ' km', q.x, q.y + 9); }
+        // 화살표
+        c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.x - 10 * Math.cos(ang - 0.4), b.y - 10 * Math.sin(ang - 0.4)); c.moveTo(b.x, b.y); c.lineTo(b.x - 10 * Math.cos(ang + 0.4), b.y - 10 * Math.sin(ang + 0.4)); c.stroke();
+        c.lineWidth = 1;
+        c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText('초속 ' + (sp * KMS).toFixed(1) + ' km', b.x + 10, b.y + 4); c.textAlign = 'center';
+      }
+    } else if (hover) {
+      c.strokeStyle = 'rgba(150,200,255,0.4)'; c.setLineDash([4, 4]);
+      c.beginPath(); c.arc(hover.x, hover.y, Math.max(3, Rw * cam.z), 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+    }
+  } else if (hover) {
+    c.strokeStyle = ui.tool === 'erase' ? 'rgba(255,140,140,0.6)' : 'rgba(150,200,255,0.5)';
+    c.beginPath(); c.arc(hover.x, hover.y, TUNE.BRUSH_PX, 0, Math.PI * 2); c.stroke();
+  }
+}
+
+/* ---------- 도구 ---------- */
+const TOOLS = [
+  { id: 'place', name: '행성 놓기', desc: '누르면 그 자리에 놓고, 끌면 끈 방향으로 던집니다. 끄는 동안은 시간이 멈추고 앞으로 갈 길이 점선으로 보입니다.' },
+  { id: 'pour', name: '붓기', desc: '누르고 있는 동안 고른 행성의 겉 재료(바다·암석·얼음)가 물처럼 나옵니다. 움직이면서 부으면 그 방향으로 뿌려집니다.' },
+  { id: 'stir', name: '휘젓기', desc: '누른 채 움직이면 근처 액체가 손을 따라 움직입니다. 떼어 내서 던질 수도 있습니다.' },
+  { id: 'erase', name: '지우기', desc: '누른 채 문지르면 액체가 사라집니다.' },
+];
+const ui = { kind: 0, sizeV: 70, spinV: 0, orbit: false, tool: 'place', speed: 1, paused: false };
+let down = false, downScreen = null, lastPtrW = null, ptrVel = { x: 0, y: 0 };
+let pourPending = 0;
+
+function brushWorld() { return Math.max(1.2, TUNE.BRUSH_PX / cam.z); }
+function applyTools(rdt) {
+  if (!down || !hover) return;
+  const w = s2w(hover.x, hover.y);
+  const tpf = TUNE.TICKS * ui.speed;
+  if (lastPtrW) { const k = Math.min(1, rdt * 12); ptrVel.x += ((w.x - lastPtrW.x) / tpf - ptrVel.x) * k; ptrVel.y += ((w.y - lastPtrW.y) / tpf - ptrVel.y) * k; }
+  lastPtrW = w;
+  const rb = brushWorld();
+  if (ui.tool === 'pour') pourAt(w.x, w.y, rb);
+  else if (ui.tool === 'stir') {
+    const r2 = rb * rb;
+    let vx0 = ptrVel.x, vy0 = ptrVel.y; const v = Math.hypot(vx0, vy0); if (v > 0.6) { vx0 *= 0.6 / v; vy0 *= 0.6 / v; }
+    for (let i = 0; i < N; i++) {
+      const dx = w.x - px[i], dy = w.y - py[i], d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const f = 1 - Math.sqrt(d2) / rb, k = 0.25 * f;
+      vx[i] += (vx0 - vx[i]) * k + dx * 0.0015 * f; vy[i] += (vy0 - vy[i]) * k + dy * 0.0015 * f;
+    }
+  } else if (ui.tool === 'erase') {
+    const r2 = rb * rb; let removed = 0;
+    for (let i = N - 1; i >= 0; i--) { const dx = w.x - px[i], dy = w.y - py[i]; if (dx * dx + dy * dy < r2) { removeP(i); removed++; } }
+    if (removed && !ui.paused) {} // 계산은 다음 걸음에서
+  }
+}
+const pourNew = [];
+function pourAt(x, y, rb) {
+  const L = KINDS[ui.kind].layers, lay = L[L.length - 1], t = lay[1], C = COL[lay[2]];
+  if (!gridValid) buildGrid();
+  const r = Math.max(1.0, rb * 0.45), md2 = 0.36 * 0.36, m = hMask;
+  let vx0 = ptrVel.x * 0.7, vy0 = ptrVel.y * 0.7; const v = Math.hypot(vx0, vy0); if (v > 0.5) { vx0 *= 0.5 / v; vy0 *= 0.5 / v; }
+  pourNew.length = 0;
+  const want = Math.round(Math.min(60, 10 + r * r * 3) * Math.min(2, ui.speed));
+  let made = 0;
+  for (let a = 0; a < want * 3 && made < want; a++) {
+    const ang = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r;
+    const qx = x + Math.cos(ang) * rr, qy = y + Math.sin(ang) * rr;
+    let ok = true;
+    for (let k = 0; k < pourNew.length && ok; k += 2) { const dx = pourNew[k] - qx, dy = pourNew[k + 1] - qy; if (dx * dx + dy * dy < md2) ok = false; }
+    if (!ok) continue;
+    const gx = Math.floor(qx * INV_CELL), gy = Math.floor(qy * INV_CELL);
+    for (let a2 = -1; a2 <= 1 && ok; a2++) for (let b2 = -1; b2 <= 1 && ok; b2++) {
+      const nx = gx + a2, ny = gy + b2, kk = hash2(nx, ny, m);
+      for (let s = cellStart[kk]; s < cellStart[kk + 1]; s++) {
+        const j = sorted[s]; if (j >= N || ccx[j] !== nx || ccy[j] !== ny) continue;
+        const dx = px[j] - qx, dy = py[j] - qy; if (dx * dx + dy * dy < md2) { ok = false; break; }
+      }
+    }
+    if (!ok) continue;
+    const f = Math.min(1, Math.max(0, (fbm(qx * 0.3, qy * 0.3, 99) - 0.25) * 1.9)), sh = 0.93 + Math.random() * 0.12;
+    if (addP(qx, qy, vx0, vy0, t, 0xfff0 + t, (C[0][0] + (C[1][0] - C[0][0]) * f) * sh, (C[0][1] + (C[1][1] - C[0][1]) * f) * sh, (C[0][2] + (C[1][2] - C[0][2]) * f) * sh) < 0) { if (!capWarned) { addLog('알갱이가 최대 ' + fmt(CAP) + '개라 더 부을 수 없습니다.'); capWarned = true; } break; }
+    pourNew.push(qx, qy); made++;
+  }
+  gridValid = gridValid && true; // 기존 알갱이 번호는 그대로
+}
+let capWarned = false;
+
+/* ---------- 부딪힘 알림·소리 ---------- */
+let lastSplash = 0, lastPlip = 0, prevBig = -1, bigHold = 0, bigCand = -1, lastImpactT = -1e9, prevMoons = -1, moonCand = -1, moonHold = 0;
+function impactEvents(now) {
+  if (impE > 0) {
+    // 질량 단위 열 → 소리 세기
+    const e = impE;
+    if (e > 2 && now - lastSplash > 140) {
+      const s = Math.min(1, Math.log10(e / 2) / 3.2);
+      SND.splash(s); lastSplash = now;
+      if (s > 0.55) shake = Math.max(shake, 3 + 7 * (s - 0.55) / 0.45);
+    } else if (e > 0.15 && now - lastPlip > 90 && now - lastSplash > 140) { SND.plip(); lastPlip = now; }
+  }
+  impE = 0; impX = 0; impY = 0;
+}
+function clusterEvents() {
+  // 큰 덩어리끼리 닿기 직전 → 알림
+  const big = clusters.filter(c => c.n >= 60).slice(0, 10);
+  for (let i = 0; i < big.length; i++) for (let j = i + 1; j < big.length; j++) {
+    const a = big[i], b = big[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    const closing = -((b.vx - a.vx) * dx + (b.vy - a.vy) * dy) / (d || 1);
+    const gap = d - a.r - b.r;
+    if (closing > 0.02 && gap < closing * 25 + 1 && simTicks - lastImpactT > 150) {
+      lastImpactT = simTicks;
+      const v = Math.hypot(b.vx - a.vx, b.vy - a.vy);
+      const na = clusterName(a), nb = clusterName(b);
+      addLog(na + J(na, '과', '와') + ' ' + nb + J(nb, '이', '가') + ' 초속 ' + (v * KMS).toFixed(1) + ' km로 부딪힙니다');
+    }
+  }
+  // 달 수가 늘고 한동안 그대로면 알림
+  const nm = stat.moons || 0;
+  if (prevMoons < 0) { prevMoons = nm; moonCand = nm; moonHold = 0; }
+  else if (nm !== moonCand) { moonCand = nm; moonHold = 0; }
+  else if (nm !== prevMoons && ++moonHold >= 6) {
+    if (nm > prevMoons) {
+      const m = clusters.filter(c => c.n >= 60 && c.orbit && c.orbit.stable).sort((a, b) => b.n - a.n)[0];
+      addLog('달이 생겼습니다' + (m ? ' · 알갱이 ' + fmt(m.n) + ' · 한 바퀴 ' + fmtTime(m.orbit.T * TUNE.TICK_S) : '') + (nm > 1 ? ' (달 ' + nm + '개)' : ''));
+      SND.moon();
+    } else addLog('달이 ' + prevMoons + '개에서 ' + nm + '개가 되었습니다');
+    prevMoons = nm; moonHold = 0;
+  }
+  // 큰 덩어리 수가 바뀌고 한동안 그대로면 알림
+  const nb = stat.big;
+  if (prevBig < 0) { prevBig = nb; bigCand = nb; bigHold = 0; return; }
+  if (nb !== bigCand) { bigCand = nb; bigHold = 0; return; }
+  if (nb !== prevBig && ++bigHold >= 8) {
+    if (nb < prevBig) addLog('큰 덩어리 ' + prevBig + '개가 ' + nb + '개로 합쳐졌습니다');
+    else addLog('큰 덩어리가 새로 떨어져 나왔습니다 (지금 ' + nb + '개)');
+    prevBig = nb; bigHold = 0;
+  }
+}
+
+/* ---------- 화면 글씨 ---------- */
+const $ = id => document.getElementById(id);
+function fmt(n) { return Math.round(n).toLocaleString('ko-KR'); }
+function fmtTime(sec) {
+  if (sec < 60) return Math.round(sec) + '초';
+  if (sec < 3600) return Math.round(sec / 60) + '분';
+  if (sec < 86400) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h + '시간' + (m ? ' ' + m + '분' : ''); }
+  const d = Math.floor(sec / 86400), h = Math.round((sec % 86400) / 3600); return d + '일' + (h ? ' ' + h + '시간' : '');
+}
+function addLog(text, err) {
+  const box = $('log'), d = document.createElement('div');
+  d.textContent = text; if (err) d.className = 'err';
+  box.appendChild(d);
+  while (box.children.length > 5) box.removeChild(box.firstChild);
+  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 900); }, err ? 12000 : 6000);
+}
+let errShown = 0;
+function showErr(e) { console.error(e); if (errShown++ < 3) addLog('오류: ' + (e && e.message || e), true); }
+
+let fpsS = 60, simRate = 1;
+function updateHUD() {
+  const parts = ['알갱이 ' + fmt(N), '큰 덩어리 ' + stat.big, '작은 덩어리 ' + stat.small, '물방울 ' + fmt(stat.drops), '달 ' + (stat.moons || 0), '흐른 시간 ' + fmtTime(simTicks * TUNE.TICK_S), Math.round(fpsS) + ' fps'];
+  if (!ui.paused && N && simRate < 0.9) parts.push('계산이 늦어 실제 빠르기 ' + Math.round(simRate * 100) + '%');
+  $('hud').textContent = parts.join(' · ');
+}
+function updateHint() {
+  const base = { place: '누르기: 놓기 · 끌기: 던지기', pour: '누르고 있기: 붓기', stir: '누른 채 움직이기: 휘젓기', erase: '누른 채 문지르기: 지우기' }[ui.tool];
+  const touch = window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches;
+  $('hint').textContent = base + (touch ? ' · 두 손가락: 화면 옮기기·확대' : ' · 오른쪽 끌기: 화면 옮기기 · 휠: 확대 · Space: 일시정지');
+}
+
+/* ---------- 왼쪽 메뉴 ---------- */
+const SPEEDS = [[0.25, '아주 느리게'], [0.5, '느리게'], [1, '보통'], [2, '빠르게'], [4, '아주 빠르게']];
+function buildPanel() {
+  KINDS.forEach((k, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = '<span class="sw" style="background:' + k.sw + '"></span>' + k.name;
+    b.onclick = () => { ui.kind = i; SND.click(); refreshPanel(); save(); };
+    $('kinds').appendChild(b);
+  });
+  TOOLS.forEach(t => {
+    const b = document.createElement('button'); b.textContent = t.name;
+    b.onclick = () => { setTool(t.id); SND.click(); };
+    $('tools').appendChild(b);
+  });
+  SCENES.forEach((s, i) => {
+    const b = document.createElement('button'); b.textContent = (i + 1) + '. ' + s.name;
+    b.onclick = () => { SND.ensure(); SND.click(); whenIdle(() => loadScene(i)); };
+    $('scenes').appendChild(b);
+  });
+  SPEEDS.forEach(([v, name]) => {
+    const b = document.createElement('button'); b.textContent = name; b.dataset.v = v;
+    b.onclick = () => { ui.speed = v; SND.click(); refreshPanel(); save(); };
+    $('speeds').appendChild(b);
+  });
+  $('size').oninput = e => { ui.sizeV = +e.target.value; refreshPanel(); save(); };
+  $('spin').oninput = e => { ui.spinV = +e.target.value; if (Math.abs(ui.spinV) < 4) ui.spinV = 0; refreshPanel(); save(); };
+  $('orbit').onchange = e => { ui.orbit = e.target.checked; save(); };
+  $('labels').onchange = e => { view.labels = e.target.checked; save(); };
+  $('tint').onchange = e => { view.tint = e.target.checked; save(); };
+  $('hq').onchange = e => { view.hq = e.target.checked; save(); };
+  $('orbits').onchange = e => { view.orbits = e.target.checked; save(); };
+  $('diskHelp').onchange = e => { view.diskHelp = e.target.checked; save(); };
+  $('bPause').onclick = () => { setPaused(!ui.paused); SND.click(); };
+  $('bRestart').onclick = () => { SND.click(); whenIdle(() => { if (lastScene >= 0) loadScene(lastScene, lastSeed); else addLog('불러온 장면이 없습니다'); }); };
+  $('bClear').onclick = () => { SND.click(); whenIdle(() => { clearAll(); addLog('모두 지웠습니다'); }); };
+  $('bFit').onclick = () => { SND.click(); follow = false; refreshPanel(); fitView(false); };
+  $('bFollow').onclick = () => { SND.click(); follow = !follow; refreshPanel(); };
+  $('bSound').onclick = () => { SND.setMuted(!SND.muted); SND.ensure(); refreshPanel(); save(); };
+  $('menuBtn').onclick = () => { document.body.classList.toggle('nopanel'); };
+}
+function setTool(id) { ui.tool = id; refreshPanel(); updateHint(); save(); }
+function setPaused(p) { ui.paused = p; refreshPanel(); }
+function refreshPanel() {
+  [...$('kinds').children].forEach((b, i) => b.classList.toggle('on', i === ui.kind));
+  const k = KINDS[ui.kind];
+  $('kindDesc').textContent = k.desc;
+  const n = curPlanetCount(), Rk = planetRadius(n);
+  $('sizeLab').textContent = '알갱이 ' + fmt(n) + ' · 반지름 ' + fmt(Rk * TUNE.UNIT_KM) + ' km';
+  $('size').value = ui.sizeV; $('spin').value = ui.spinV;
+  $('spinLab').textContent = ui.spinV === 0 ? '돌지 않음' : (ui.spinV > 0 ? '시계 방향 ' : '시계 반대 방향 ') + Math.abs(ui.spinV) + '%';
+  $('orbit').checked = ui.orbit; $('labels').checked = view.labels; $('tint').checked = view.tint; $('hq').checked = view.hq; $('orbits').checked = view.orbits; $('diskHelp').checked = view.diskHelp;
+  [...$('tools').children].forEach((b, i) => b.classList.toggle('on', TOOLS[i].id === ui.tool));
+  $('toolDesc').textContent = TOOLS.find(t => t.id === ui.tool).desc;
+  [...$('speeds').children].forEach(b => b.classList.toggle('on', +b.dataset.v === ui.speed));
+  $('bPause').textContent = ui.paused ? '재생' : '일시정지';
+  $('bPause').classList.toggle('on', ui.paused);
+  $('bFollow').classList.toggle('on', follow);
+  $('bSound').textContent = SND.muted ? '소리 꺼짐' : '소리 켜짐';
+}
+const SAVE_KEY = 'waterPlanetCrash_v1';
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ kind: ui.kind, sizeV: ui.sizeV, spinV: ui.spinV, orbit: ui.orbit, tool: ui.tool, speed: ui.speed, muted: SND.muted, labels: view.labels, tint: view.tint, hq: view.hq, orbits: view.orbits, diskHelp: view.diskHelp })); } catch (e) {}
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (!s) return;
+    if (s.kind >= 0 && s.kind < KINDS.length) ui.kind = s.kind;
+    if (typeof s.sizeV === 'number') ui.sizeV = Math.max(0, Math.min(100, s.sizeV));
+    if (typeof s.spinV === 'number') ui.spinV = Math.max(-100, Math.min(100, s.spinV));
+    ui.orbit = !!s.orbit; if (TOOLS.some(t => t.id === s.tool)) ui.tool = s.tool;
+    if (SPEEDS.some(x => x[0] === s.speed)) ui.speed = s.speed;
+    SND.muted = !!s.muted; view.labels = s.labels !== false; view.tint = !!s.tint; view.hq = !!s.hq; view.orbits = s.orbits !== false; view.diskHelp = s.diskHelp !== false;
+  } catch (e) {}
+}
+
+/* ---------- 입력 ---------- */
+const ptrs = new Map();
+let mode = null, panLast = null, pinch0 = null;
+function cancelTool() {
+  if (ui.tool === 'pour') SND.pourOn(false);
+  down = false; aim = null; predCache = null; lastPtrW = null;
+}
+function toolDown(x, y) {
+  down = true; downScreen = { x, y }; lastPtrW = null; ptrVel = { x: 0, y: 0 };
+  hover = { x, y };
+  if (ui.tool === 'place') { const w = s2w(x, y); aim = { s0: w, cur: w }; predCache = null; }
+  else if (ui.tool === 'pour') SND.pourOn(true);
+}
+function toolMove(x, y) {
+  hover = { x, y };
+  if (down && aim) aim.cur = s2w(x, y);
+}
+function toolUp(x, y) {
+  if (ui.tool === 'place' && aim) {
+    const n = curPlanetCount(), drag = Math.hypot(x - downScreen.x, y - downScreen.y);
+    let v;
+    if (drag < 6) v = ui.orbit ? orbitPlace(aim.s0.x, aim.s0.y, planetMass(n, ui.kind)) : { x: 0, y: 0 };
+    else v = throwVel();
+    const p0 = aim.s0, kind = ui.kind, spin = ui.spinV / 100;
+    whenIdle(() => {
+      const made = spawnPlanet(p0.x, p0.y, v.x, v.y, n, kind, spin);
+      if (made) {
+        SND.place();
+        const sp = Math.hypot(v.x, v.y);
+        addLog(KINDS[kind].name + J(KINDS[kind].name, '을', '를') + ' 놓았습니다' + (sp > 0 ? ' · 초속 ' + (sp * KMS).toFixed(1) + ' km' : ''));
+        computeClusters();
+        if (N === made) fitView(false);
+      }
+    });
+  }
+  if (ui.tool === 'pour') SND.pourOn(false);
+  down = false; aim = null; predCache = null; lastPtrW = null;
+}
+function setupInput() {
+  glc.addEventListener('contextmenu', e => e.preventDefault());
+  glc.addEventListener('pointerdown', e => {
+    SND.ensure();
+    try { glc.setPointerCapture(e.pointerId); } catch (_) {}
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {
+      cancelTool(); mode = 'pinch';
+      const [a, b] = [...ptrs.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: cam.z, w: s2w(mid.x, mid.y) };
+      camGoal = null; return;
+    }
+    if (ptrs.size > 2) return;
+    if (e.button === 1 || e.button === 2) { mode = 'pan'; panLast = { x: e.clientX, y: e.clientY }; camGoal = null; follow = false; refreshPanel(); return; }
+    if (e.button === 0) { mode = 'tool'; toolDown(e.clientX, e.clientY); }
+  });
+  glc.addEventListener('pointermove', e => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch' && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      cam.z = Math.max(0.15, Math.min(60, pinch0.z * d / pinch0.d));
+      cam.x = pinch0.w.x - (mid.x - W / 2) / cam.z; cam.y = pinch0.w.y - (mid.y - H / 2) / cam.z;
+      follow = false; return;
+    }
+    if (mode === 'pan') { cam.x -= (e.clientX - panLast.x) / cam.z; cam.y -= (e.clientY - panLast.y) / cam.z; panLast = { x: e.clientX, y: e.clientY }; return; }
+    if (e.pointerType === 'mouse' || mode === 'tool') toolMove(e.clientX, e.clientY);
+  });
+  const up = e => {
+    const was = ptrs.has(e.pointerId);
+    ptrs.delete(e.pointerId);
+    if (!was) return;
+    if (mode === 'tool') toolUp(e.clientX, e.clientY);
+    if (ptrs.size === 0) { mode = null; if (e.pointerType !== 'mouse') hover = null; }
+  };
+  glc.addEventListener('pointerup', up);
+  glc.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); cancelTool(); if (ptrs.size === 0) mode = null; });
+  glc.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !down) hover = null; });
+  glc.addEventListener('wheel', e => {
+    e.preventDefault();
+    const before = s2w(e.clientX, e.clientY);
+    cam.z = Math.max(0.15, Math.min(60, cam.z * Math.exp(-e.deltaY * 0.0015)));
+    cam.x = before.x - (e.clientX - W / 2) / cam.z; cam.y = before.y - (e.clientY - H / 2) / cam.z;
+    camGoal = null; predCache = null;
+  }, { passive: false });
+  window.addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+    if (e.code === 'Space') { e.preventDefault(); setPaused(!ui.paused); }
+    else if (e.key === '1') setTool('place'); else if (e.key === '2') setTool('pour'); else if (e.key === '3') setTool('stir'); else if (e.key === '4') setTool('erase');
+    else if (e.key === 'f' || e.key === 'F') { follow = !follow; refreshPanel(); }
+    else if (e.key === 'c' || e.key === 'C') { follow = false; refreshPanel(); fitView(false); }
+    else if (e.key === 'Escape') cancelTool();
+  });
+}
+
+/* ---------- 크기 ---------- */
+function resize() {
+  W = Math.max(1, window.innerWidth); H = Math.max(1, window.innerHeight);
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  glc.width = Math.round(W * DPR); glc.height = Math.round(H * DPR);
+  uic.width = Math.round(W * DPR); uic.height = Math.round(H * DPR);
+  document.body.classList.toggle('small', W < 640 || H < 500);   // 핸드폰 가로 화면도 메뉴 단추를 보임
+  if (R.ok) makeTargets();
+}
+
+/* ---------- 물리 한 화면 ---------- */
+let stepping = false, wantClusters = false;
+const idleQ = [];
+function whenIdle(fn) { if (!stepping) { try { fn(); } catch (e) { showErr(e); } } else idleQ.push(fn); }
+function pickDt(T) {
+  let vm2 = 0;
+  for (let i = 0; i < N; i++) { const v2 = vx[i] * vx[i] + vy[i] * vy[i]; if (v2 > vm2) vm2 = v2; }
+  const vmax = Math.sqrt(vm2) + 1e-6;
+  // 가운데가 많이 눌리면(무거운 큰 행성) 걸음을 잘게: 안 그러면 속이 끓어오름
+  const dtR = compress > 1.06 ? Math.max(0.55, 1 - (compress - 1.06) * 3) : 1;
+  let dt = Math.min(TUNE.DT_MAX * dtR, TUNE.STEP_MAX / vmax);
+  let n = Math.ceil(T / dt - 1e-9);
+  if (n > TUNE.MAX_SUB) n = TUNE.MAX_SUB; else dt = T / n;
+  return { dt, n };
+}
+async function physFrame() {
+  stepping = true;
+  let got = false;
+  try {
+    const T = TUNE.TICKS * ui.speed, { dt, n } = pickDt(T);
+    const usePool = pool.ok && !pool.broken && N >= POOL_MIN;
+    const t0 = performance.now();
+    let done = 0;
+    for (let k = 0; k < n && N > 0; k++) {
+      const lastOne = k === n - 1 || performance.now() - t0 > TUNE.BUDGET_MS;
+      const wl = lastOne && wantClusters;
+      if (usePool) await substepPool(dt, wl); else substepSync(dt, wl);
+      simTicks += dt; done += dt; diskDamp(dt);
+      if (wl && linksValid) got = true;
+      if (lastOne) break;
+    }
+    simRate += (done / T - simRate) * 0.1;
+  } catch (e) {
+    if (pool.ok && !pool.broken) { pool.broken = true; addLog('여러 코어 계산을 끄고 한 코어로 계산합니다.'); }
+    showErr(e);
+  } finally { stepping = false; }
+  if (got) { wantClusters = false; try { computeClusters(); clusterEvents(); } catch (e) { showErr(e); } }
+  while (idleQ.length && !stepping) { const f = idleQ.shift(); try { f(); } catch (e) { showErr(e); } }
+}
+
+/* ---------- 큰 반복 ---------- */
+let last = performance.now(), frameNo = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  try {
+    const rdt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now;
+    fpsS += (1 / rdt - fpsS) * 0.05;
+    frameNo++;
+    if (frameNo % 8 === 0) wantClusters = true;
+    if (!stepping) {
+      applyTools(rdt);
+      if (!ui.paused && !aim && N > 0) physFrame();
+      else if (wantClusters) { wantClusters = false; computeClusters(); }
+    }
+    impactEvents(now);
+    shake *= Math.pow(0.02, rdt);
+    updateCamera(rdt);
+    render(now);
+    drawUI();
+    if (frameNo % 10 === 0) updateHUD();
+  } catch (e) { showErr(e); }
+}
+
+/* ---------- 시작 ---------- */
+function start() {
+  load();
+  localCore.init({ VS: Array.from(VS), VB: Array.from(VB), H: TUNE.H });
+  makePool();
+  buildPanel();
+  const r = initGL();
+  if (r !== true) {
+    if (r === 'noext') { const c = document.createElement('canvas'); c.id = 'gl'; glc.replaceWith(c); glc = c; }
+    ctx2d = glc.getContext('2d');
+    addLog('이 컴퓨터는 WebGL2가 안 되어서 간단한 그림으로 보여 줍니다.');
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  if (R.ok) {   // 그림 장치가 꺼졌다 켜지면 다시 준비(안 하면 화면이 하얗거나 검게 멈춤)
+    glc.addEventListener('webglcontextlost', e => { e.preventDefault(); R.ok = false; R.lost = true; });
+    glc.addEventListener('webglcontextrestored', () => { R.lost = false; R.t0 = null; R.fw = 0; R.fh = 0; try { if (initGL() === true) makeTargets(); } catch (e) { showErr(e); } });
+  }
+  setupInput();
+  if (W < 760 || H < 500) document.body.classList.add('nopanel');   // 작은 화면은 메뉴를 접고 시작
+  refreshPanel(); updateHint(); updateHUD();
+  fitView(true);
+  requestAnimationFrame(loop);
+}
+start();
+
+/* ---------- 시험용 ---------- */
+window.WP = {
+  spawnPlanet, loadScene, clearAll, computeClusters, render, cam, ui, view, TUNE, SCENES, pool,
+  get N() { return N; }, get clusters() { return clusters; }, get stat() { return stat; }, get simTicks() { return simTicks; }, get stepping() { return stepping; },
+  arrays: { px, py, vx, vy, temp, ty, rho },
+  _f: { buildGrid, gravity, reorder, substepSync, substepPool },
+  run(ticks) { // 정해진 시간만큼 바로 계산(한 코어)
+    let t = 0; const t0 = performance.now();
+    while (t < ticks && N > 0) { const { dt } = pickDt(1e9); substepSync(dt, false); diskDamp(dt); simTicks += dt; t += dt; }
+    computeClusters(); return performance.now() - t0;
+  },
+  async runPool(ticks) { // 여러 코어로
+    let t = 0; const t0 = performance.now();
+    while (t < ticks && N > 0) { const { dt } = pickDt(1e9); await substepPool(dt, false); diskDamp(dt); simTicks += dt; t += dt; }
+    computeClusters(); return performance.now() - t0;
+  },
+  snapshot() {
+    render(performance.now()); drawUI();
+    const c = document.createElement('canvas'); c.width = glc.width; c.height = glc.height;
+    const x = c.getContext('2d'); x.drawImage(glc, 0, 0); x.drawImage(uic, 0, 0);
+    return c.toDataURL('image/png');
+  },
+};
+</script>
+<script src="../track.js" defer></script>
+</body>
+</html>
