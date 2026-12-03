@@ -695,7 +695,7 @@ function periodAt(T) { for (const p of PERIODS) if (T >= p[0] && T < p[1]) retur
 
 /* ---------- 무작위 행성 ---------- */
 const WORKER_SRC = `
-let W, H, N, V, elev, age, pid, cont, bump, hot = [], rnd, contTarget = 0, CW = null, STEP = 0;
+let BIG = false, W, H, N, V, elev, age, pid, cont, bump, hot = [], rnd, contTarget = 0, CW = null, STEP = 0;
 function mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hash(x,y,z,s){ let h = (x*374761393 + y*668265263 + z*2147483647 + s*1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function vn(x,y,z,s){
@@ -738,7 +738,7 @@ function sampleSame(fx, fy, p, c0, out){
 function init(m){
   setup(m.W, m.H); rnd = mulberry(m.seed); const S = (m.seed % 1000);
   elev = new Float32Array(N); age = new Float32Array(N); pid = new Uint8Array(N); cont = new Uint8Array(N); bump = new Float32Array(N);
-  const K = m.nPlates, seeds = [];
+  const K = m.nPlates, seeds = []; BIG = rnd() < 0.67;
   while (seeds.length < K){
     const u = rnd()*2-1, t = rnd()*Math.PI*2, r = Math.sqrt(1-u*u), v = [r*Math.cos(t), r*Math.sin(t), u];
     if (seeds.every(s => s[0]*v[0]+s[1]*v[1]+s[2]*v[2] < Math.cos(0.5))) seeds.push(v);
@@ -751,7 +751,8 @@ function init(m){
     let best = -2, bi = 0;
     for (let k = 0; k < K; k++){ const d = wx*seeds[k][0] + wy*seeds[k][1] + wz*seeds[k][2]; if (d > best){ best = d; bi = k; } }
     pid[i] = bi + 1;
-    f[i] = fbm(x*1.7+11, y*1.7, z*1.7, S+7, 5)*0.8 + fbm(x*4, y*4, z*4+3, S+9, 4)*0.35;
+    f[i] = BIG ? fbm(x*0.95+11, y*0.95, z*0.95, S+7, 5)*0.85 + fbm(x*3.2, y*3.2, z*3.2+3, S+9, 4)*0.2
+               : fbm(x*1.7+11, y*1.7, z*1.7, S+7, 5)*0.8 + fbm(x*4, y*4, z*4+3, S+9, 4)*0.35;
   }
   const sorted = Float32Array.from(f).sort();
   // 위도 보정 없이 칸 비율로 대충 문턱 정하기(극지방 칸이 작으니 조금 덜어냄)
@@ -784,7 +785,7 @@ function init(m){
   contTarget = 0; for (let i = 0; i < N; i++) if (cont[i]) contTarget += CW[(i / W) | 0];
   hot = [];
   for (let k = 0; k < m.hot; k++){ const u = rnd()*1.6-0.8, t = rnd()*Math.PI*2, r = Math.sqrt(1-u*u); hot.push([r*Math.cos(t), r*Math.sin(t), u]); }
-  return stats(null);
+  const st0 = stats(null); st0.big = BIG; return st0;
 }
 function oceanDepth(a){ return Math.max(-6300, -2500 - 330*Math.sqrt(Math.max(0, a))); }
 function stats(pairs){
@@ -1021,7 +1022,7 @@ function newPlanet() {
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
   rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value });
   addLog('새 행성이 생겼습니다. 판 ' + K + '개.');
@@ -1029,7 +1030,11 @@ function newPlanet() {
 function setPlateSpeed(p, first) {
   const pl = rnd.plates[p];
   const cf = pl.area ? pl.carea / pl.area : 0;
-  const deg = (0.35 + R01() * 0.75) * (1 - 0.6 * cf);  // 대륙이 많은 판은 느림
+  // 아주 느린 판부터 빠른 판까지(느린 쪽이 많게), 가끔 옛날 인도처럼 아주 빠른 판
+  let deg = (0.12 + Math.pow(R01(), 1.6) * 1.5) * (1 - 0.55 * cf);   // 대륙이 많은 판은 느림
+  const fast = !first && R01() < 0.12;
+  if (fast) deg = 1.9 + R01() * 0.9;
+  if (fast && sim.T > 5) addLog(`판 ${J(p, '이', '가')} 아주 빠르게 움직이기 시작합니다(1년에 ${Math.round(deg * 11.1)} cm).`);
   const ax = randAxis();
   pl.wt = ax.map(c => c * deg * D2R);
   if (first) pl.w = pl.wt.slice();
@@ -1078,6 +1083,7 @@ function onWorker(ev) {
     if (pi.area > 0 && !pl.alive) pl.alive = true;
   }
   if (!rnd.started) {
+    addLog(st.big ? '큰 대륙이 몇 개 있는 행성입니다.' : '중간 크기 대륙이 여럿 흩어진 행성입니다.');
     rnd.started = true;
     for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive) setPlateSpeed(p, true);
     $('loading').style.opacity = 0;
@@ -1199,10 +1205,11 @@ function rndUpdate(dtSim) {
     } else rnd.nextSplitAt = sim.T + 30;
   }
   // 가끔 판 빠르기가 천천히 바뀜
-  if (sim.T - rnd.lastDrift > 70) {
-    rnd.lastDrift = sim.T;
+  if (sim.T > rnd.nextDrift) {
+    rnd.nextDrift = sim.T + 25 + R01() * 20;
     const al = []; for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive && !rnd.plates[p].lockTo) al.push(p);
-    if (al.length) setPlateSpeed(al[Math.floor(R01() * al.length)], false);
+    const n = Math.min(al.length, R01() < 0.45 ? 2 : 1);
+    for (let k = 0; k < n; k++) { const j = Math.floor(R01() * al.length); setPlateSpeed(al[j], false); al.splice(j, 1); }
   }
   const rots = [];
   rnd.reqQ = [];
