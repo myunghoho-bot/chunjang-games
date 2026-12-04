@@ -245,13 +245,14 @@ const dxA = new Float64Array(CAP), dyA = new Float64Array(CAP);
 const temp = new Float32Array(CAP), ty = new Uint8Array(CAP), orig = new Uint16Array(CAP);
 const pcol = new Uint8Array(CAP * 3);   // 알갱이마다 정해진 겉 색
 const cid = new Int32Array(CAP);
+const ltag = new Uint16Array(CAP);   // 땅에서 보기: 달·조각마다 따로 땅 나이를 기억하려고 붙이는 꼬리표(0 = 없음)
 let gridValid = false;
 
 function addP(x, y, ux, uy, t, o, r, g, b) {
   if (N >= CAP) return -1;
   const i = N++;
   px[i] = x; py[i] = y; vx[i] = ux; vy[i] = uy; ox[i] = x; oy[i] = y; gxA[i] = 0; gyA[i] = 0;
-  ty[i] = t; ms[i] = TM[t]; temp[i] = 0; orig[i] = o; cid[i] = -1; layoutVer++; gravStale = true;
+  ty[i] = t; ms[i] = TM[t]; temp[i] = 0; orig[i] = o; cid[i] = -1; ltag[i] = 0; layoutVer++; gravStale = true;
   pcol[3 * i] = r * 255; pcol[3 * i + 1] = g * 255; pcol[3 * i + 2] = b * 255;
   linksValid = false;
   return i;
@@ -260,7 +261,7 @@ function removeP(i) {
   const l = --N;
   if (i !== l) {
     px[i] = px[l]; py[i] = py[l]; vx[i] = vx[l]; vy[i] = vy[l]; ox[i] = ox[l]; oy[i] = oy[l];
-    gxA[i] = gxA[l]; gyA[i] = gyA[l]; ms[i] = ms[l]; ty[i] = ty[l]; temp[i] = temp[l]; orig[i] = orig[l]; cid[i] = cid[l];
+    gxA[i] = gxA[l]; gyA[i] = gyA[l]; ms[i] = ms[l]; ty[i] = ty[l]; temp[i] = temp[l]; orig[i] = orig[l]; cid[i] = cid[l]; ltag[i] = ltag[l];
     pcol[3 * i] = pcol[3 * l]; pcol[3 * i + 1] = pcol[3 * l + 1]; pcol[3 * i + 2] = pcol[3 * l + 2];
   }
   linksValid = false; gridValid = false; layoutVer++;
@@ -572,7 +573,7 @@ function reorder() {
   const v = mkey.subarray(0, N); v.sort();
   for (let k = 0; k < N; k++) order[k] = v[k] % 65536;
   perm(px, tmpF); perm(py, tmpF); perm(vx, tmpF); perm(vy, tmpF); perm(gxA, tmpF); perm(gyA, tmpF); perm(ms, tmpF);
-  perm(temp, tmpF32); perm(ty, tmpU8); perm(orig, tmpU16); perm(cid, tmpI32);
+  perm(temp, tmpF32); perm(ty, tmpU8); perm(orig, tmpU16); perm(ltag, tmpU16); perm(cid, tmpI32);
   { const o = order, c = pcol, t = tmpC; for (let k = 0; k < N; k++) { const a = 3 * o[k], b = 3 * k; t[b] = c[a]; t[b + 1] = c[a + 1]; t[b + 2] = c[a + 2]; } c.set(t.subarray(0, 3 * N)); }
   linksValid = false; gridValid = false; layoutVer++;
 }
@@ -831,9 +832,12 @@ function computeClusters() {
     const slot = new Map(); bigs.forEach((c, k) => { slot.set(c.id, k); c.org = new Map(); });
     for (let i = 0; i < N; i++) { const k = slot.get(cid[i]); if (k === undefined) continue; const mp = bigs[k].org, o = orig[i]; mp.set(o, (mp.get(o) || 0) + 1); }
     // 큰 충돌로 뜨거워진 행성 기억(땅에서 보기: 땅이 다시 녹음)
-    for (const c of bigs) if (c.heat > TUNE.MELT_HEAT) {
+    const seenO = new Set();
+    for (const c of [...bigs].sort((p, q) => q.n - p.n)) {
       let bo = -1, bn = 0; for (const [o, k] of c.org) if (o < 0xfff0 && k > bn) { bn = k; bo = o; }
-      if (bo >= 0) { meltTick.set(bo, simTicks); meltPeak.set(bo, Math.max(meltPeak.get(bo) || 0, c.heat)); }
+      if (bo < 0 || seenO.has(bo)) continue;   // 같은 출신의 작은 덩어리(달·조각)는 따로 기억함
+      seenO.add(bo);
+      if (c.heat > TUNE.MELT_HEAT) { meltTick.set(bo, simTicks); meltPeak.set(bo, Math.max(meltPeak.get(bo) || 0, c.heat)); }
     }
   }
   list.sort((a, b) => b.m - a.m);
@@ -1909,13 +1913,13 @@ function loop(now) {
    - 땅의 나이(지질 시간)는 따로 빨리 감음: 용암 바다 → 굳은 땅 → 비 → 바다 → 유기물
    - 유기물은 식은 물 바다에만 생김(용암 속에서는 타 버림) — 아이가 정함
    ===================================================================== */
-const SURF_SPEEDS = [[1e3, '천 년/초'], [1e5, '10만 년/초'], [1e7, '1천만 년/초']];
+const SURF_SPEEDS = [[1e3, '천 년/초'], [1e5, '10만 년/초'], [1e7, '1천만 년/초'], [1e8, '1억 년/초']];
 const TEQ = [288, 218, 250, 440, 110, 290, 450, 0];   // 종류별 다 식은 뒤 땅 온도(K)
 const planetKind = [];
 const surfMem = new Map();                  // 처음 행성 번호 → { age, tick, T0 }
 const meltTick = new Map(), meltPeak = new Map();   // 큰 충돌로 뜨거워진 때
 let clusterVer = 0, clusterTick = 0;
-const SURF = { on: false, speed: 1e5, paused: false, lens: true, pan: 0, phi: 0, w: 0, cv: -1, lastTicks: 0, t: 0,
+const SURF = { on: false, speed: 1e5, paused: false, lens: true, lmode: 'mol', tier: 0, tier0: null, cells: null, crit: null, frag: false, pan: 0, phi: 0, w: 0, cv: -1, lastTicks: 0, t: 0,
   b: null, tgt: null, mem: null, T: 300, drag: null };
 const SUN_DIR = (() => { const l = Math.hypot(0.5, 0.55); return { x: -0.5 / l, y: -0.55 / l }; })();   // 우주 화면의 빛 방향
 const scv = document.getElementById('surfCv');
@@ -1946,7 +1950,7 @@ function bodyInfo(c) {
   if (c.org && c.org.size) { let bn = 0; for (const [o, n] of c.org) if (o < 0xfff0 && n > bn) { bn = n; origin = o; } if (origin >= 0 && planetKind[origin] !== undefined) kind = planetKind[origin]; }
   const wf = fr[2] + fr[3];
   const icy = kind === 4 || fr[3] > Math.max(0.25, fr[2] + fr[0] * 0.3);
-  const atm = c.n >= 1500;                                   // 중력이 세야 공기를 붙잡음
+  const atm = c.n >= 400;                                    // 400알(지름 약 2,000 km) 이상이면 공기를 붙잡음 — 아이가 정함(달도 해당)
   let Teq = kind >= 0 ? TEQ[kind] : (icy ? 110 : 250);
   if (!atm && Teq === 288) Teq = 255;
   const wet = wf >= 0.01;
@@ -2084,20 +2088,38 @@ function surfPick(wx, wy) {
   }
   return best;
 }
+/* 땅 기억 열쇠: 처음 행성(출신이 같은 것 중 가장 큰 덩어리)은 출신 번호, 달·조각은 알갱이 꼬리표(ltag)로 따로 기억 */
+let ltagSerial = 0;
+function domOrigin(c) { let bo = -1, bn = 0; if (c.org) for (const [o, k] of c.org) if (o < 0xfff0 && k > bn) { bn = k; bo = o; } return bo; }
+function surfKey(c, b) {
+  if (b.origin >= 0) {
+    let main = null; for (const o of clusters) if (o.org && domOrigin(o) === b.origin && (!main || o.n > main.n)) main = o;
+    if (main === c) return { key: b.origin, frag: false };
+  }
+  const cnt = new Map(); let tot = 0;
+  for (let i = 0; i < N; i++) if (cid[i] === c.id) { tot++; const t = ltag[i]; if (t) cnt.set(t, (cnt.get(t) || 0) + 1); }
+  let bt = 0, bn = 0; for (const [t, k] of cnt) if (k > bn) { bn = k; bt = t; }
+  if (bt && bn >= tot * 0.4 && surfMem.has('t' + bt)) { for (let i = 0; i < N; i++) if (cid[i] === c.id && !ltag[i]) ltag[i] = bt; return { key: 't' + bt, frag: true }; }
+  ltagSerial = ltagSerial % 65535 + 1;
+  for (let i = 0; i < N; i++) if (cid[i] === c.id) ltag[i] = ltagSerial;
+  return { key: 't' + ltagSerial, frag: true };
+}
 function surfEnter(c) {
   if (!c) { addLog('행성을 눌러 주세요'); return; }
   if ((c.fr || [])[4] > 0.5) { addLog('별에는 내릴 수 없습니다. 겉이 수천 도의 기체라서 땅이 없습니다.'); return; }
   const b = bodyInfo(c);
   SURF.b = b;
-  const key = b.origin >= 0 ? b.origin : -1;
-  let mem = key >= 0 ? surfMem.get(key) : null;
-  if (!mem || (meltTick.get(key) || -1) > mem.tick) {
-    const pk = meltPeak.get(key) || 0;
-    mem = { age: 0, tick: simTicks, T0: b.icy ? 300 + 60 * Math.min(1, pk / 0.5) : 1800 + 700 * Math.min(1, pk / 0.5) };
-    meltPeak.delete(key);
-    if (key >= 0) surfMem.set(key, mem);
+  const sk = surfKey(c, b), key = sk.key, frag = sk.frag;
+  let mem = surfMem.get(key);
+  if (!mem || (!frag && (meltTick.get(key) || -1) > mem.tick)) {
+    const pk = frag ? (c.heat || 0) : (meltPeak.get(key) || 0);
+    mem = { age: 0, tick: simTicks, T0: b.icy ? 300 + 60 * Math.min(1, pk / 0.5) : 1800 + 700 * Math.min(1, pk / 0.5), life: null };
+    if (!frag) meltPeak.delete(key);
   }
-  SURF.mem = mem; SURF.key = key;
+  mem.hot = (c.heat || 0) > TUNE.MELT_HEAT;
+  surfMem.set(key, mem);
+  SURF.mem = mem; SURF.key = key; SURF.frag = frag;
+  SURF.tier0 = null; SURF.cells = SURF.crit = null; SURF.lmode = 'mol';
   SURF.tgt = { x: c.x, y: c.y, vx: c.vx, vy: c.vy, m: c.m, r: c.r, n: c.n, id: c.id, tick: clusterTick, c };
   SURF.cv = -1; SURF.lastTicks = simTicks; SURF.pan = 0; SURF.mols = []; SURF.fx = { rain: [], steam: [], sparks: [], puffs: [], meteors: [] }; SURF.flash = 0; SURF.bolt = null;
   SURF.a373 = surfAgeAt(373); SURF.a640 = surfAgeAt(640);
@@ -2133,14 +2155,18 @@ function surfTrack() {
   if (!best || bd > Math.max(4, g.r * 1.5)) { surfExit('땅이 부서져서 우주로 돌아왔습니다'); return; }
   SURF.tgt = { x: best.x, y: best.y, vx: best.vx, vy: best.vy, m: best.m, r: best.r, n: best.n, id: best.id, tick: clusterTick, c: best };
   surfSpin(best);
-  const k = SURF.key;
-  if (k >= 0 && (meltTick.get(k) || -1) > SURF.mem.tick) {   // 내가 서 있는 행성에 큰 충돌
-    const pk = meltPeak.get(k) || 0;
-    SURF.mem.age = 0; SURF.mem.T0 = SURF.b.icy ? 330 : 1800 + 700 * Math.min(1, pk / 0.5); meltPeak.delete(k);
-    SURF.a373 = surfAgeAt(373); SURF.a640 = surfAgeAt(640); SURF.mols = [];
-    addLog('큰 충돌로 땅이 다시 녹았습니다');
+  const k = SURF.key, mem = SURF.mem;
+  let remelt = false, pk = 0;
+  if (!SURF.frag && (meltTick.get(k) || -1) > mem.tick) { remelt = true; pk = meltPeak.get(k) || 0; meltPeak.delete(k); }   // 내가 서 있는 행성에 큰 충돌
+  const hot = (best.heat || 0) > TUNE.MELT_HEAT;
+  if (SURF.frag && hot && !mem.hot) { remelt = true; pk = best.heat; }   // 달·조각: 뜨거워지는 순간에만
+  mem.hot = hot;
+  if (remelt) {
+    mem.age = 0; mem.T0 = SURF.b.icy ? 330 : 1800 + 700 * Math.min(1, pk / 0.5); mem.life = null;
+    SURF.a373 = surfAgeAt(373); SURF.a640 = surfAgeAt(640); SURF.mols = []; SURF.cells = SURF.crit = null; SURF.tier0 = null;
+    addLog('큰 충돌로 땅이 다시 녹았습니다' + (SURF.tier > 0 ? '. 생명도 모두 사라졌습니다' : ''));
   }
-  SURF.mem.tick = simTicks;
+  mem.tick = simTicks;
 }
 
 /* ---------- 지금 땅 상태 ---------- */
@@ -2163,12 +2189,14 @@ function surfState() {
     if (T < 373) S.org = Math.max(S.org, 0.15 + 0.85 * clamp01(Math.log10(age / SURF.a373) / 1.3));
   }
   S.late = age > SURF.a373 * 8;
+  S.life = lifeState(S); S.tier = S.life ? S.life.tier : 0;
   return S;
 }
 function surfStage(S) {
   const b = SURF.b, T = S.T;
   if (b.icy) {
     if (T >= 273) return ['녹은 물 바다', '충돌의 열로 얼음이 녹아 물이 되었습니다. 곧 다시 얼기 시작합니다.'];
+    const lsI = lifeStage(S); if (lsI) return lsI;
     return [S.org > 0.1 ? '얼음 아래 바다 · 유기물' : '얼음 덮인 바다', '겉은 얼었지만 바닥의 열 때문에 얼음 아래 바다는 녹아 있습니다.' + (S.org > 0.1 ? ' 바다 밑 열수 분출구 둘레에서 유기물이 생깁니다.' : '')];
   }
   if (S.lavaQ >= 1) return ['용암 바다', '행성 겉 전체가 녹은 ' + (b.iron ? '철' : '암석') + '입니다. 큰 충돌이나 행성이 생길 때 나온 열 때문입니다. 식으면서 검은 껍질 조각이 떠다닙니다.'];
@@ -2177,6 +2205,7 @@ function surfStage(S) {
   if (!b.wet) return ['굳은 땅 · 물 없음', '이 행성에는 물이 거의 없어서 바다와 유기물이 생기지 않습니다.'];
   if (S.steamSky) return ['굳은 땅 · 짙은 수증기', '땅은 굳었지만 아직 수백 도라서 물은 모두 수증기가 되어 하늘을 덮고 있습니다.'];
   if (S.seaFill < 0.98) return ['비가 내려 바다가 생기는 중', '374 °C 아래로 식으면 하늘의 수증기가 비가 되어 쏟아집니다. 수백만 년 동안 내려 낮은 곳부터 바다가 됩니다.'];
+  const ls = lifeStage(S); if (ls) return ls;
   if (S.frozen) return ['얼음 덮인 바다', '너무 추워서 바다 겉이 얼었습니다. 얼음 아래 물에는 유기물이 남아 있습니다.'];
   if (T >= 373) return ['뜨거운 바다', '바다는 생겼지만 아직 100 °C가 넘습니다. 공기가 무거워서(기압이 높아서) 끓지 않습니다. 번개로 사이안화 수소 같은 작은 분자가 생깁니다.'];
   return ['유기물이 떠다니는 바다', '번개, 바다 밑 열수 분출구, 떨어진 운석에서 생긴 유기물이 바닷물에 녹아 떠다닙니다. 아직 생명은 아니고 생명을 이루는 재료입니다. 오른쪽 아래 확대경으로 볼 수 있습니다.'];
@@ -2187,6 +2216,7 @@ function surfAtmText(S) {
   if (!b.wet) return '이산화 탄소';
   if (S.steamSky) return '짙은 수증기 (수백 기압)';
   if (S.rain > 0.05) return '수증기·이산화 탄소, 비';
+  if (S.life && S.life.oxy > 0.25) return '질소·산소' + (S.life.oxy < 0.8 ? ' (산소 늘어나는 중)' : '');
   return S.age > 3e8 ? '질소·이산화 탄소 (옅어짐)' : '이산화 탄소·질소 (짙음)';
 }
 function surfInfoUpdate() {
@@ -2199,6 +2229,7 @@ function surfInfoUpdate() {
     '<div class="sr">땅 나이 <b>' + fmtAge(S.age) + '</b> · 땅 온도 <b>' + fmt(S.T - 273) + ' °C</b></div>' +
     '<div class="ss">' + st[0] + '</div><div class="sd">' + st[1] + '</div>' +
     '<div class="sr">대기 <b>' + surfAtmText(S) + '</b></div><div class="sr">바다 <b>' + sea + '</b> · 유기물 <b>' + org + '</b></div>' +
+    '<div class="sr">생명 <b>' + lifeText(S) + '</b></div>' +
     '<div class="sr">하루 길이 <b>' + day + '</b></div>' +
     '<div class="sd sn">하늘의 해·달·행성은 지금 계산되는 실제 자리와 모양입니다. 땅 나이는 위 단추로 따로 빨리 감습니다. 끌면 옆을 둘러봅니다.</div>';
 }
@@ -2207,6 +2238,7 @@ function refreshSurfBar() {
   $('sPause').classList.toggle('on', SURF.paused);
   [...$('sSpeeds').children].forEach(b => b.classList.toggle('on', +b.dataset.v === SURF.speed));
   $('sLens').classList.toggle('on', SURF.lens);
+  $('sLens').textContent = '확대경: ' + LENS_NAME[SURF.lens ? (SURF.lmode || 'mol') : 'off'];
 }
 function buildSurfBar() {
   SURF_SPEEDS.forEach(([v, name]) => {
@@ -2216,7 +2248,12 @@ function buildSurfBar() {
   });
   $('sBack').onclick = () => { SND.click(); surfExit(); };
   $('sPause').onclick = () => { SURF.paused = !SURF.paused; SND.click(); refreshSurfBar(); };
-  $('sLens').onclick = () => { SURF.lens = !SURF.lens; SND.click(); refreshSurfBar(); };
+  $('sLens').onclick = () => {   // 끔 → 분자 → 세포(생명이 생긴 뒤) → 바다 생물(여러 세포 생물이 생긴 뒤) → 끔
+    const M = lensModes();
+    if (!SURF.lens) { SURF.lens = true; SURF.lmode = 'mol'; }
+    else { const k = M.indexOf(SURF.lmode); if (k < 0 || k === M.length - 1) SURF.lens = false; else SURF.lmode = M[k + 1]; }
+    SND.click(); refreshSurfBar();
+  };
   scv.addEventListener('pointerdown', e => { SND.ensure(); try { scv.setPointerCapture(e.pointerId); } catch (_) {} SURF.drag = { x: e.clientX, pan: SURF.pan }; });
   scv.addEventListener('pointermove', e => { if (SURF.drag) SURF.pan = SURF.drag.pan - (e.clientX - SURF.drag.x) / (SW / 30); });
   const up = () => { SURF.drag = null; };
@@ -2308,15 +2345,21 @@ function drawMol(c, m) {
   c.globalAlpha = 1;
 }
 function drawLens(c, S, dt, lx, ly, bw, bh, srcX, srcY) {
-  surfMolsStep(S, dt, bw, bh);
+  const mode = SURF.lmode || 'mol';
+  if (mode === 'mol') surfMolsStep(S, dt, bw, bh);
   const hotW = clamp01((S.T - 300) / 300);
   c.save();
   if (srcX !== null) { c.strokeStyle = 'rgba(200,220,240,0.5)'; c.lineWidth = 1; c.beginPath(); c.arc(srcX, srcY, 7, 0, 6.2832); c.stroke(); c.beginPath(); c.moveTo(srcX, srcY); c.lineTo(lx, ly); c.stroke(); }
   c.beginPath(); c.rect(lx, ly, bw, bh); c.clip();   // 둥근 모서리로 자르면 느려서 네모로 자름
   const g = c.createLinearGradient(0, ly, 0, ly + bh);
-  g.addColorStop(0, css(mixC([0.04, 0.16, 0.30], [0.16, 0.18, 0.16], hotW))); g.addColorStop(1, css(mixC([0.02, 0.07, 0.15], [0.08, 0.09, 0.08], hotW)));
+  if (mode === 'mol') { g.addColorStop(0, css(mixC([0.04, 0.16, 0.30], [0.16, 0.18, 0.16], hotW))); g.addColorStop(1, css(mixC([0.02, 0.07, 0.15], [0.08, 0.09, 0.08], hotW))); }
+  else if (mode === 'cell') { const pg = S.life ? S.life.L.pig[1] : [0.2, 0.3, 0.3], f = S.tier >= 3 ? 0.12 : 0.04; g.addColorStop(0, css(mixC([0.07, 0.20, 0.30], pg, f))); g.addColorStop(1, css(mixC([0.03, 0.09, 0.15], pg, f * 0.6))); }
+  else { const pg = S.life ? S.life.L.pig[1] : [0.2, 0.3, 0.3]; g.addColorStop(0, css(mixC([0.10, 0.30, 0.42], pg, 0.1))); g.addColorStop(1, css(mixC([0.02, 0.07, 0.12], pg, 0.06))); }
   c.fillStyle = g; c.fillRect(lx, ly, bw, bh);
   c.translate(lx, ly);
+  if (mode === 'cell') drawCells(c, S, dt, bw, bh);
+  else if (mode === 'sea') drawSeaLife(c, S, dt, bw, bh);
+  else {
   // 물 분자: 온도가 높을수록 빨리 떨림
   const jig = 40 * Math.sqrt(S.T / 300);
   const WH = new Path2D(), WO = new Path2D();
@@ -2335,13 +2378,272 @@ function drawLens(c, S, dt, lx, ly, bw, bh, srcX, srcY) {
   }
   c.fillStyle = 'rgba(150,100,215,0.7)'; c.fill(NA); c.fillStyle = 'rgba(80,180,75,0.7)'; c.fill(CL);
   drawMols(c, SURF.mols, bh, bw);
+  }
   c.fillStyle = 'rgba(5,10,19,0.72)'; c.fillRect(0, 0, bw, 21); c.fillRect(0, bh - 21, bw, 21);   // 위아래 글씨 띠(분자에 안 가리게)
   c.restore();
   c.strokeStyle = 'rgba(150,180,210,0.45)'; c.lineWidth = 1; c.beginPath(); c.roundRect ? c.roundRect(lx + 0.5, ly + 0.5, bw - 1, bh - 1, 8) : c.rect(lx, ly, bw, bh); c.stroke();
   c.font = '11px "Malgun Gothic",sans-serif'; c.textAlign = 'left'; c.fillStyle = 'rgba(214,225,238,0.9)';
-  c.fillText('바닷물 속 (약 5천만 배 확대)', lx + 8, ly + 15);
+  const LS = S.life;
+  c.fillText(mode === 'cell' ? '바닷물 속 (약 1천 배 확대)' : mode === 'sea' ? '바다 속 (가로 약 4 m)' : '바닷물 속 (약 5천만 배 확대)', lx + 8, ly + 15);
   c.fillStyle = 'rgba(160,175,195,0.85)';
-  c.fillText(SURF.mols.length ? '빨강 산소 · 검정 탄소 · 파랑 질소 · 흰 수소' : '물 분자와 녹은 소금(보라 나트륨, 초록 염소)', lx + 8, ly + bh - 8);
+  const foot = mode === 'cell' ? (!LS || LS.tier < 2 ? '원시 세포: 기름 막 안에서 스스로 복제하는 분자' : '미생물 ' + LS.L.microbes.length + '종 · 이 천체에만 사는 생물')
+    : mode === 'sea' ? '여러 세포 생물 ' + (LS ? LS.L.creatures.length : 0) + '종'
+    : SURF.mols.length ? '빨강 산소 · 검정 탄소 · 파랑 질소 · 흰 수소' : '물 분자와 녹은 소금(보라 나트륨, 초록 염소)';
+  c.fillText(foot, lx + 8, ly + bh - 8);
+}
+
+/* =====================================================================
+   생명 — "무작위 생명이 생기게"(아이가 정함). 천체마다 생김새·이름·생기는 때가 무작위.
+   식은 물 바다에 유기물이 많아지면 차례로 생김:
+   원시 세포 → 미생물 여러 종 → 미생물 더미(햇빛으로 양분, 산소를 냄) → 공기에 산소 → 여러 세포 생물 → 땅 위 생물
+   얼음 아래 바다(햇빛이 안 닿음)는 미생물까지. 달도 400알 이상이면 공기·바다가 생겨 같은 순서를 밟음(아이가 정함).
+   ===================================================================== */
+const LIFE_SYL = ['카', '로', '미', '세', '타', '브', '온', '레', '즈', '파', '쿠', '델', '니', '하', '소', '벨', '투', '가', '르', '시', '마', '노', '테', '반', '오', '키', '덴', '루', '사', '피'];
+const PIGMENT = [['초록', [0.27, 0.55, 0.26]], ['청록', [0.17, 0.50, 0.48]], ['보라', [0.46, 0.27, 0.56]], ['붉은 갈색', [0.56, 0.29, 0.20]], ['주황', [0.74, 0.46, 0.16]], ['누런 갈색', [0.60, 0.53, 0.26]], ['검붉은', [0.42, 0.14, 0.19]]];
+const MSHAPE = ['공', '막대', '나선', '콩', '별', '사슬', '납작'];
+const CPLAN = ['마디', '갓', '잎', '가시공', '띠'], CPLAN_NAME = { 마디: '마디동물', 갓: '갓동물', 잎: '잎동물', 가시공: '가시공', 띠: '띠동물' };
+const PFORM = ['융단', '줄기', '부채', '덩이'];
+function lifeName(r) { let s = ''; const n = 2 + (r() < 0.45 ? 1 : 0); for (let k = 0; k < n; k++) s += LIFE_SYL[Math.floor(r() * LIFE_SYL.length)]; return s; }
+function lifeBag(r, A) {   // 겹치지 않게 돌아가며 뽑기(다 쓰면 다시 섞음)
+  let bag = [];
+  return () => { if (!bag.length) { bag = A.slice(); for (let k = bag.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [bag[k], bag[j]] = [bag[j], bag[k]]; } } return bag.pop(); };
+}
+function makeLife(b) {
+  const id = (Math.random() * 2147483647) | 0, r = mulberry(id), nextShape = lifeBag(r, MSHAPE), nextPlan = lifeBag(r, CPLAN);
+  const dark = b.icy || b.Teq < 262;               // 겉이 늘 얼어 있으면 햇빛이 바다에 안 닿음 → 미생물까지
+  const pig = PIGMENT[Math.floor(r() * PIGMENT.length)];
+  const tH = Math.max((SURF.a373 || 0) * 3, 1e7);  // 바다가 식고 유기물이 충분해지는 때
+  const T = {};
+  T.life = tH + 1.5e8 + r() * 4.5e8;
+  T.micro = T.life + 4e7 + r() * 8e7;
+  if (dark) T.mat = T.oxy = T.multi = T.land = Infinity;
+  else {
+    T.mat = T.micro + 1.5e8 + r() * 4e8;
+    T.oxy = T.mat + 3e8 + r() * 9e8;
+    T.multi = T.oxy + 4e8 + r() * 1.1e9;
+    T.land = b.seaQ < 1 ? T.multi + 1.5e8 + r() * 4.5e8 : Infinity;   // 온 천체가 바다면 올라갈 땅이 없음
+  }
+  const microbes = [], nm = 3 + Math.floor(r() * 4);
+  for (let k = 0; k < nm; k++) {
+    const photo = !dark && k === 0;   // 첫 종: 햇빛으로 양분을 만드는 미생물(더미를 쌓고 산소를 냄)
+    const shape = nextShape();
+    const col = photo ? pig[1] : mixC([0.5 + r() * 0.35, 0.45 + r() * 0.35, 0.4 + r() * 0.35], pig[1], r() * 0.3);
+    microbes.push({ name: lifeName(r) + ' ' + shape + '균', shape, len: 12 + r() * 14, wid: 4 + r() * 4, col, flag: Math.floor(r() * 4), dots: 1 + Math.floor(r() * 4), speed: 6 + r() * 22, photo, n: 3 + Math.floor(r() * 5), seed: Math.floor(r() * 1000) });
+  }
+  const creatures = [], nc = 3 + Math.floor(r() * 4);
+  for (let k = 0; k < nc; k++) {
+    const plan = nextPlan();
+    const col = mixC(mixC([0.3 + r() * 0.5, 0.25 + r() * 0.45, 0.2 + r() * 0.45], pig[1], 0.25), [0.5, 0.45, 0.4], 0.15);
+    creatures.push({ name: lifeName(r) + ' ' + CPLAN_NAME[plan], plan, size: 24 + r() * 36, seg: 3 + Math.floor(r() * 7), legs: Math.floor(r() * 4), tent: 3 + Math.floor(r() * 7), col, col2: mixC(col, [r(), r(), r()], 0.45), stripe: r() < 0.5, spikes: 7 + Math.floor(r() * 9), n: 1 + Math.floor(r() * 3), seed: Math.floor(r() * 1000) });
+  }
+  const pf = PFORM[Math.floor(r() * PFORM.length)];
+  const plant = { name: lifeName(r) + ' ' + pf + '풀', form: pf, col: mixC(pig[1], [0.15, 0.22, 0.12], 0.25), h: 4 + r() * 6 };
+  return { id, pig, dark, t: T, microbes, creatures, plant };
+}
+function lifeState(S) {
+  const b = SURF.b, m = SURF.mem;
+  if (!b.ocean || S.seaFill < 0.98 || S.org < 0.3 || S.T > 395) return null;
+  if (!m.life) m.life = makeLife(b);
+  const L = m.life, a = S.age, t = L.t;
+  const tier = a >= t.land ? 6 : a >= t.multi ? 5 : a >= t.oxy ? 4 : a >= t.mat ? 3 : a >= t.micro ? 2 : a >= t.life ? 1 : 0;
+  return { tier, L, mat: clamp01((a - t.mat) / 2e8), oxy: clamp01((a - t.oxy) / 6e8), multi: clamp01((a - t.multi) / 3e8), land: clamp01((a - t.land) / 3e8) };
+}
+function lifeStage(S) {   // [단계 이름, 설명] 또는 null
+  const LS = S.life; if (!LS || LS.tier < 1) return null;
+  const b = SURF.b, L = LS.L, under = b.icy || S.frozen;
+  if (LS.tier === 1) return [under ? '얼음 아래 바다 · 첫 생명' : '첫 생명 (원시 세포)', '바다 밑 열수 분출구 둘레에서 스스로 복제하는 분자가 기름 막에 싸여 첫 세포가 되었습니다. 확대경(세포)으로 볼 수 있습니다.'];
+  if (LS.tier === 2) return [under ? '얼음 아래 바다 · 미생물' : '미생물 바다', '세포가 둘로 갈라지며 늘어나 미생물 ' + L.microbes.length + '종이 바다에 퍼졌습니다. 생김새와 이름은 이 천체에만 있는 무작위 생명입니다.' + (L.dark ? ' 햇빛이 바다에 닿지 않아 열수 분출구의 열과 화학 물질로만 삽니다. 그래서 미생물보다 크게 자라기 어렵습니다.' : '')];
+  const ph = L.microbes[0];
+  if (LS.tier === 3) return ['미생물 더미', '얕은 바다 바닥에 ' + ph.name + J(ph.name, '이', '가') + ' 층층이 쌓여 더미(스트로마톨라이트)를 만듭니다. 햇빛으로 양분을 만들고 산소를 내놓습니다.'];
+  if (LS.tier === 4) return ['산소가 생긴 바다', '미생물이 내놓은 산소가 쌓여 공기에 산소가 생겼습니다. 바닷물에 녹아 있던 철이 녹슬어 바다 밑에 붉은 띠 바위로 쌓입니다.'];
+  if (LS.tier === 5) return ['여러 세포 생물', '세포들이 모여 큰 몸을 가진 생물 ' + L.creatures.length + '종이 생겼습니다. 확대경(바다 생물)로 볼 수 있습니다.'];
+  return ['땅 위 생물', '생물이 바다에서 땅 위로 올라와 ' + L.plant.name + J(L.plant.name, '이', '가') + ' 땅을 덮었습니다. 바다에는 여러 세포 생물 ' + L.creatures.length + '종이 삽니다.'];
+}
+function lifeText(S) {
+  const LS = S.life, b = SURF.b;
+  if (!LS) return b.ocean ? '아직 없음' : '생길 수 없음';
+  if (LS.tier === 0) return '아직 없음';
+  if (LS.tier === 1) return '원시 세포';
+  let s = '미생물 ' + LS.L.microbes.length + '종';
+  if (LS.tier >= 5) s += ' · 큰 생물 ' + LS.L.creatures.length + '종';
+  if (LS.tier >= 6) s += ' · 땅 위 생물';
+  return s;
+}
+function lifeNews(tier) {   // 보고 있는 동안 새 단계가 되면 알림 + 확대경 바꿈
+  const L = SURF.mem.life; if (!L) return;
+  if (tier === 1) { addLog('첫 생명이 생겼습니다(원시 세포)'); if (SURF.lens && SURF.lmode === 'mol') SURF.lmode = 'cell'; }
+  if (tier === 2) addLog('미생물 ' + L.microbes.length + '종이 퍼졌습니다');
+  if (tier === 3) addLog('얕은 바다에 미생물 더미가 쌓이기 시작했습니다');
+  if (tier === 4) addLog('공기에 산소가 생기기 시작했습니다');
+  if (tier === 5) { addLog('여러 세포 생물 ' + L.creatures.length + '종이 생겼습니다'); if (SURF.lens) SURF.lmode = 'sea'; }
+  if (tier === 6) addLog('생물이 땅 위로 올라왔습니다: ' + L.plant.name);
+  refreshSurfBar();
+}
+function lensModes() { const t = SURF.tier || 0; const a = ['mol']; if (t >= 1) a.push('cell'); if (t >= 5) a.push('sea'); return a; }
+const LENS_NAME = { off: '끔', mol: '분자', cell: '세포', sea: '바다 생물' };
+
+/* ---------- 확대경: 세포(약 1천 배) ---------- */
+function lensCells(S, bw, bh) {
+  const LS = S.life, st = !LS || LS.tier < 1 ? 0 : LS.tier < 2 ? 1 : 2;
+  const key = (LS ? LS.L.id : 0) + ':' + st + ':' + Math.round(bw) + 'x' + Math.round(bh);
+  if (SURF.cellKey === key && SURF.cells) return SURF.cells;
+  SURF.cellKey = key;
+  const A = [], room = Math.max(0.4, Math.min(1, bw * bh / (360 * 260))), r = Math.random;
+  if (st === 1) for (let k = 0; k < Math.round(6 * room); k++) A.push({ proto: true, x: r() * bw, y: 28 + r() * (bh - 56), a: r() * 6.28, rr: 9 + r() * 7, ph: r() * 6.28 });
+  if (st === 2) for (const sp of LS.L.microbes) for (let k = 0; k < Math.max(1, Math.round(sp.n * room)); k++) A.push({ sp, x: r() * bw, y: 28 + r() * (bh - 56), a: r() * 6.28, ph: r() * 6.28 });
+  SURF.cells = A;
+  return A;
+}
+function microbePath(c, sp) {
+  const L = sp.len, Wd = sp.wid;
+  c.beginPath();
+  if (sp.shape === '공') c.arc(0, 0, Wd * 1.1, 0, 6.2832);
+  else if (sp.shape === '막대') { if (c.roundRect) c.roundRect(-L / 2, -Wd / 2, L, Wd, Wd / 2); else c.rect(-L / 2, -Wd / 2, L, Wd); }
+  else if (sp.shape === '납작') c.ellipse(0, 0, L * 0.55, Wd * 0.42, 0, 0, 6.2832);
+  else if (sp.shape === '콩') { c.ellipse(0, 0, L * 0.42, Wd * 0.85, 0, 0.35, 6.2832 - 0.35); c.quadraticCurveTo(L * 0.2, 0, L * 0.42 * Math.cos(0.35), Wd * 0.85 * Math.sin(0.35)); }
+  else if (sp.shape === '별') { for (let q = 0; q < 12; q++) { const rr = q % 2 ? Wd * 0.6 : L * 0.55, aa = q / 12 * 6.2832; q ? c.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr) : c.moveTo(rr, 0); } c.closePath(); }
+  else if (sp.shape === '사슬') for (let q = 0; q < 4; q++) { const cx = (q - 1.5) * Wd * 1.6; c.moveTo(cx + Wd * 0.85, 0); c.arc(cx, 0, Wd * 0.85, 0, 6.2832); }
+}
+function drawMicrobe(c, sp, x, y, a, t) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  const L = sp.len, Wd = sp.wid;
+  if (sp.flag) {   // 편모(꼬리털): 뒤쪽에서 물결치며 몸을 밀어냄
+    c.strokeStyle = css(mixC(sp.col, [1, 1, 1], 0.35), 0.55); c.lineWidth = 0.8;
+    const back = sp.shape === '공' ? -Wd * 1.1 : -L / 2;
+    for (let f = 0; f < sp.flag; f++) { const oy = (f - (sp.flag - 1) / 2) * Wd * 0.45; c.beginPath(); c.moveTo(back, oy); for (let q = 1; q <= 8; q++) c.lineTo(back - q * L * 0.13, oy + Math.sin(t * 9 + q * 0.9 + f * 1.3) * 2.2); c.stroke(); }
+  }
+  if (sp.shape === '나선') {
+    c.lineCap = 'round'; c.lineWidth = Wd * 0.85; c.strokeStyle = css(mixC(sp.col, [0, 0, 0], 0.3), 0.95);
+    c.beginPath(); for (let q = 0; q <= 18; q++) { const xx = -L / 2 + q / 18 * L, yy = Math.sin(q / 18 * 6.2832 * 1.5 + t * 2) * Wd * 0.8; q ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke();
+    c.lineWidth = Wd * 0.5; c.strokeStyle = css(sp.col, 0.85); c.stroke();
+  } else {
+    microbePath(c, sp);
+    c.fillStyle = css(sp.col, 0.5); c.fill();
+    c.strokeStyle = css(mixC(sp.col, [0, 0, 0], 0.35), 0.95); c.lineWidth = 1.1; c.stroke();
+    c.fillStyle = css(mixC(sp.col, [0, 0, 0], 0.45), 0.7);
+    const sx = sp.shape === '공' ? Wd * 1.1 : sp.shape === '사슬' ? Wd * 2.4 : L * 0.3, sy = sp.shape === '공' ? Wd * 0.6 : Wd * 0.22;
+    for (let q = 0; q < sp.dots; q++) { const dx = (vhash(q, 7, sp.seed) - 0.5) * 2 * sx * 0.6, dy = (vhash(q, 8, sp.seed) - 0.5) * 2 * sy; c.beginPath(); c.arc(dx, dy, 0.9 + Wd * 0.12, 0, 6.2832); c.fill(); }
+  }
+  c.restore();
+}
+function drawProtocell(c, p, t) {
+  const r = p.rr * (1 + 0.04 * Math.sin(t * 1.5 + p.ph));
+  c.fillStyle = 'rgba(205,190,140,0.16)'; c.beginPath(); c.arc(p.x, p.y, r, 0, 6.2832); c.fill();
+  c.strokeStyle = 'rgba(225,210,160,0.75)'; c.lineWidth = 1.2; c.stroke();
+  c.strokeStyle = 'rgba(225,210,160,0.4)'; c.lineWidth = 0.8; c.beginPath(); c.arc(p.x, p.y, r - 2.2, 0, 6.2832); c.stroke();   // 두 겹 기름 막
+  c.strokeStyle = 'rgba(200,120,150,0.8)'; c.lineWidth = 1;   // 안에서 스스로 복제하는 긴 분자
+  for (let q = 0; q < 2; q++) { c.beginPath(); for (let k = 0; k <= 10; k++) { const u = k / 10 - 0.5, xx = p.x + u * r * 1.1 * Math.cos(p.a + q), yy = p.y + u * r * 1.1 * Math.sin(p.a + q) + Math.sin(k * 1.4 + t * 2 + q * 2) * 2; k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); }
+}
+function drawCells(c, S, dt, bw, bh) {
+  const A = lensCells(S, bw, bh), t = SURF.t;
+  c.fillStyle = 'rgba(190,200,170,0.25)';   // 떠다니는 작은 부스러기
+  for (let k = 0; k < 40; k++) { const x = (vhash(k, 61, 7) * bw + t * (2 + vhash(k, 62, 7) * 4)) % bw, y = 22 + vhash(k, 63, 7) * (bh - 44); c.fillRect(x, y, 1.5, 1.5); }
+  for (const p of A) {
+    const sp = p.sp, v = p.proto ? 2 : sp.speed * (sp.flag ? 1 : 0.25);
+    p.a += (Math.random() - 0.5) * dt * 2.2; p.x += Math.cos(p.a) * v * dt; p.y += Math.sin(p.a) * v * dt;
+    if (p.x < -25) p.x += bw + 50; if (p.x > bw + 25) p.x -= bw + 50;
+    if (p.y < 28) { p.y = 28; p.a = Math.abs(p.a) % 3.1416; } if (p.y > bh - 28) { p.y = bh - 28; p.a = -Math.abs(p.a) % 3.1416; }
+    if (p.proto) drawProtocell(c, p, t); else drawMicrobe(c, sp, p.x, p.y, p.a, t + p.ph);
+  }
+  c.font = '10px "Malgun Gothic",sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(214,225,238,0.9)';
+  const put = [], done = new Set();
+  for (const p of A) {
+    const tx = p.proto ? '원시 세포' : p.sp.name; if (done.has(tx)) continue;
+    const hw = c.measureText(tx).width / 2 + 3, y = p.y + (p.proto ? p.rr : p.sp.len * 0.6) + 12, x = Math.max(hw, Math.min(bw - hw, p.x));
+    if (y > bh - 24 || y < 30 || put.some(q => Math.abs(q[0] - x) < q[1] + hw && Math.abs(q[2] - y) < 13)) continue;
+    put.push([x, hw, y]); done.add(tx); c.fillText(tx, x, y);
+  }
+}
+
+/* ---------- 확대경: 바다 속 생물(가로 약 4 m) ---------- */
+function lensCritters(S, bw, bh) {
+  const LS = S.life, key = (LS ? LS.L.id : 0) + ':' + Math.round(bw) + 'x' + Math.round(bh);
+  if (SURF.critKey === key && SURF.crit) return SURF.crit;
+  SURF.critKey = key;
+  const A = [], room = Math.max(0.45, Math.min(1, bw * bh / (360 * 260))), r = Math.random, floor = bh - 46;
+  if (LS) for (const sp of LS.L.creatures) {
+    const n = Math.max(1, Math.round(sp.n * room)), sz = sp.size * (0.75 + 0.25 * room);
+    for (let k = 0; k < n; k++) {
+      const p = { sp, sz, x: r() * bw, y: 0, dir: r() < 0.5 ? -1 : 1, ph: r() * 6.28 };
+      if (sp.plan === '잎') p.y = floor + 2;
+      else if (sp.plan === '가시공') p.y = floor - sz * 0.22 - (r() < 0.5 ? 0 : r() * (floor - 60));
+      else p.y = 34 + r() * Math.max(10, floor - 34 - sz * 0.5);
+      A.push(p);
+    }
+  }
+  A.sort((p, q) => (p.sp.plan === '잎' ? 0 : 1) - (q.sp.plan === '잎' ? 0 : 1));
+  SURF.crit = A;
+  return A;
+}
+function drawCritter(c, p, t) {
+  const sp = p.sp, z = p.sz, d = p.dir, col = sp.col, edge = css(mixC(col, [0, 0, 0], 0.4), 0.9);
+  c.lineCap = 'round';
+  if (sp.plan === '마디') {   // 마디가 이어진 몸으로 헤엄침
+    const n = sp.seg, segL = z / n;
+    for (let q = n - 1; q >= 0; q--) {
+      const sx = p.x - d * q * segL * 0.95, sy = p.y + Math.sin(t * 3 - q * 0.8 + p.ph) * z * 0.05, rr = z * 0.13 * (1 - q / n * 0.55) + 1.5;
+      if (sp.legs) { c.strokeStyle = edge; c.lineWidth = 1; for (let l = 0; l < sp.legs; l++) { const sw = Math.sin(t * 6 + q + l) * 2; c.beginPath(); c.moveTo(sx, sy + rr * 0.6); c.lineTo(sx - d * 2 + sw, sy + rr + 4 + l); c.stroke(); } }
+      c.fillStyle = css(sp.stripe && q % 2 ? sp.col2 : col, 0.95); c.beginPath(); c.ellipse(sx, sy, segL * 0.62 + 1, rr, 0, 0, 6.2832); c.fill(); c.strokeStyle = edge; c.lineWidth = 1; c.stroke();
+    }
+  } else if (sp.plan === '갓') {   // 갓을 오므렸다 폈다 하며 떠다님
+    const pul = Math.sin(t * 2.4 + p.ph), w = z * 0.42 * (1 + 0.12 * pul), h = z * 0.3 * (1 - 0.08 * pul);
+    c.strokeStyle = css(sp.col2, 0.6); c.lineWidth = 1;
+    for (let k = 0; k < sp.tent; k++) { const x0 = p.x - w * 0.85 + (k + 0.5) / sp.tent * w * 1.7; c.beginPath(); c.moveTo(x0, p.y); for (let q = 1; q <= 6; q++) c.lineTo(x0 + Math.sin(t * 2 + q * 0.8 + k) * 3, p.y + q * z * 0.13); c.stroke(); }
+    c.fillStyle = css(col, 0.55); c.beginPath(); c.ellipse(p.x, p.y, w, h, 0, Math.PI, 0); c.closePath(); c.fill(); c.strokeStyle = edge; c.stroke();
+    if (sp.stripe) { c.strokeStyle = css(sp.col2, 0.6); c.beginPath(); c.ellipse(p.x, p.y, w * 0.55, h * 0.55, 0, Math.PI, 0); c.stroke(); }
+  } else if (sp.plan === '잎') {   // 바닥에 붙어 흔들림
+    const H = z * 1.3, sway = Math.sin(t * 0.9 + p.ph) * z * 0.12, tx = p.x + sway, ty = p.y - H;
+    c.strokeStyle = edge; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x, p.y); c.quadraticCurveTo(p.x, p.y - H * 0.5, tx, ty); c.stroke();
+    for (let k = 0; k < 3; k++) {
+      const f = 0.45 + k * 0.22, bx = p.x + sway * f * f, by = p.y - H * f, side = k % 2 ? 1 : -1, lw = z * (0.35 - k * 0.06), lh = z * 0.12;
+      c.fillStyle = css(sp.stripe && k === 1 ? sp.col2 : col, 0.9); c.beginPath(); c.moveTo(bx, by);
+      c.quadraticCurveTo(bx + side * lw * 0.5, by - lh * 1.6, bx + side * lw, by - lh * 0.4); c.quadraticCurveTo(bx + side * lw * 0.5, by + lh * 0.6, bx, by); c.fill(); c.strokeStyle = edge; c.lineWidth = 1; c.stroke();
+    }
+    c.fillStyle = edge; c.beginPath(); c.ellipse(p.x, p.y, 4, 2, 0, 0, 6.2832); c.fill();
+  } else if (sp.plan === '가시공') {   // 가시 돋친 공: 천천히 구름
+    const R = z * 0.24, rot = t * 0.25 * d + p.ph;
+    c.strokeStyle = css(sp.col2, 0.9); c.lineWidth = 1.2; c.beginPath();
+    for (let k = 0; k < sp.spikes; k++) { const a = rot + k / sp.spikes * 6.2832; c.moveTo(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R); c.lineTo(p.x + Math.cos(a) * (R + z * 0.16), p.y + Math.sin(a) * (R + z * 0.16)); }
+    c.stroke();
+    c.fillStyle = css(col, 0.95); c.beginPath(); c.arc(p.x, p.y, R, 0, 6.2832); c.fill(); c.strokeStyle = edge; c.lineWidth = 1; c.stroke();
+  } else {   // 띠: 긴 몸을 물결치며 헤엄침
+    const Lg = z * 1.6;
+    c.strokeStyle = edge; c.lineWidth = z * 0.15 + 2;
+    c.beginPath(); for (let q = 0; q <= 16; q++) { const u = q / 16, xx = p.x - d * u * Lg, yy = p.y + Math.sin(t * 3.2 - u * 7 + p.ph) * z * 0.12 * (0.3 + u); q ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke();
+    c.strokeStyle = css(col, 0.95); c.lineWidth = z * 0.15; c.stroke();
+    if (sp.stripe) { c.strokeStyle = css(sp.col2, 0.8); c.lineWidth = 1.2; c.stroke(); }
+  }
+}
+function drawSeaLife(c, S, dt, bw, bh) {
+  const LS = S.life, A = lensCritters(S, bw, bh), t = SURF.t, floor = bh - 46, b = SURF.b;
+  // 빛살
+  c.fillStyle = 'rgba(200,225,255,0.05)';
+  for (let k = 0; k < 4; k++) { const x = ((k * 0.29 + t * 0.01) % 1) * bw; c.beginPath(); c.moveTo(x - 10, 0); c.lineTo(x + 14, 0); c.lineTo(x + 60, floor); c.lineTo(x + 20, floor); c.closePath(); c.fill(); }
+  // 바닥: 돌 + 미생물 더미
+  c.fillStyle = css(mixC(b.rockC, [0, 0, 0], 0.45)); c.beginPath(); c.moveTo(0, bh);
+  for (let x = 0; x <= bw + 6; x += 6) c.lineTo(x, floor + Math.sin(x * 0.05) * 3 + vhash((x / 6) | 0, 71, 3) * 2); c.lineTo(bw, bh); c.closePath(); c.fill();
+  if (LS && LS.tier >= 3) {
+    c.fillStyle = css(mixC(LS.L.pig[1], [0, 0, 0], 0.35), 0.95);
+    for (let k = 0; k < 6; k++) { const x = (k + 0.3 + vhash(k, 72, 5) * 0.4) / 6 * bw, w = 10 + vhash(k, 73, 5) * 14, h = 6 + vhash(k, 74, 5) * 10; c.beginPath(); c.ellipse(x, floor + 2, w, h, 0, Math.PI, 0); c.fill(); }
+  }
+  for (const p of A) {
+    const pl = p.sp.plan;
+    if (pl === '마디' || pl === '띠') { p.x += p.dir * p.sz * (pl === '띠' ? 0.35 : 0.5) * dt; p.y += Math.sin(t * 0.5 + p.ph) * 4 * dt; }
+    else if (pl === '갓') { p.y += Math.sin(t * 0.4 + p.ph) * 6 * dt; p.x += p.dir * 3 * dt; }
+    else if (pl === '가시공') p.x += p.dir * 2 * dt;
+    const m = p.sz * 1.8;
+    if (p.x < -m) p.x += bw + 2 * m; if (p.x > bw + m) p.x -= bw + 2 * m;
+    drawCritter(c, p, t);
+  }
+  c.font = '10px "Malgun Gothic",sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(220,230,240,0.92)';
+  const put = [], done = new Set();
+  for (const p of A) {
+    const tx = p.sp.name; if (done.has(tx)) continue;
+    const hw = c.measureText(tx).width / 2 + 3, x = Math.max(hw, Math.min(bw - hw, p.x - (p.sp.plan === '마디' || p.sp.plan === '띠' ? p.dir * p.sz * 0.5 : 0)));
+    const y = p.sp.plan === '잎' ? p.y - p.sz * 1.3 - 6 : p.y + p.sz * 0.45 + 12;
+    if (y > bh - 24 || y < 30 || put.some(q => Math.abs(q[0] - x) < q[1] + hw && Math.abs(q[2] - y) < 13)) continue;
+    put.push([x, hw, y]); done.add(tx); c.fillText(tx, x, y);
+  }
 }
 
 /* ---------- 하늘에 보이는 천체 ---------- */
@@ -2430,6 +2732,12 @@ function surfFrame(now, rdt) {
   if (!SURF.paused) SURF.mem.age = Math.min(1e10, SURF.mem.age + SURF.speed * rdt);
   SURF.t += rdt;
   const S = surfState(), b = SURF.b, c = sctx, W = SW, H = SH, t = SURF.t;
+  // 생명 단계가 바뀌면 알림(보는 동안 새로 생긴 것만)
+  SURF.tier = S.tier;
+  if (SURF.tier0 === null) SURF.tier0 = S.tier;
+  else if (S.tier !== SURF.tier0) { const t0 = SURF.tier0; SURF.tier0 = S.tier; for (let q = t0 + 1; q <= S.tier; q++) lifeNews(q); }
+  if (!lensModes().includes(SURF.lmode)) { SURF.lmode = 'mol'; refreshSurfBar(); }
+  const LF = S.life, LL = LF ? LF.L : null;
   c.setTransform(SDPR, 0, 0, SDPR, 0, 0);
   const s = W / 30, vs = s * 0.8, y0 = H * 0.62, pan = SURF.pan;
   const tg = SURF.tgt, dk = simTicks - tg.tick, PX = tg.x + tg.vx * dk, PY = tg.y + tg.vy * dk, phi = SURF.phi;
@@ -2500,7 +2808,7 @@ function surfFrame(now, rdt) {
     const vis = b.atm ? 1 - S.cloud * 0.9 : 1;
     c.globalAlpha = Math.max(0.08, vis);
     const prof = r >= 3 ? shapes.get(o.id) : null, shp = prof ? skyOutline(prof, dx / dist, dy / dist, pxRad / dist) : null;
-    drawSkyBody(c, p.x, p.y, r, cosPsi, sunAng, bodyCol(o), clamp01((o.heat || 0) / 0.4), o.n >= 1500 && (o.fr ? o.fr[2] + o.fr[3] : 0) > 0.01, shp);
+    drawSkyBody(c, p.x, p.y, r, cosPsi, sunAng, bodyCol(o), clamp01((o.heat || 0) / 0.4), o.n >= 400 && (o.fr ? o.fr[2] + o.fr[3] : 0) > 0.01, shp);
     c.globalAlpha = 1;
     if (o.n >= 60 && vis > 0.3) labels.push([clusterName(o), p.x, p.y + (shp ? shp.rm : r) + 14]);
   }
@@ -2539,7 +2847,7 @@ function surfFrame(now, rdt) {
   const ldl = day * (b.atm ? 1 - S.cloud * 0.5 : 1);
   const rock = mixC(mixC(b.rockC, [0, 0, 0], 0.55), b.rockC, ldl);
   if (S.lavaQ < 1 && S.seaQ < 1) {
-    c.fillStyle = css(mixC(bot, rock, 0.45));
+    c.fillStyle = css(mixC(bot, LF && LF.tier >= 6 ? mixC(rock, mixC(LL.plant.col, [0, 0, 0], 0.5 * (1 - ldl)), 0.3 * LF.land) : rock, 0.45));
     c.beginPath(); c.moveTo(0, y0);
     for (let x = 0; x <= W + 8; x += 8) { const km = pan * 0.35 + (x - W / 2) / s * 1.6 + 5000; c.lineTo(x, y0 - 24 - Math.max(-1, surfElev(km)) * vs * 0.45); }
     c.lineTo(W, y0 + 40); c.lineTo(0, y0 + 40); c.closePath(); c.fill();
@@ -2633,7 +2941,8 @@ function surfFrame(now, rdt) {
     seaY = y0 - levelAt(S.seaQ) * vs;
     const wav = x => Math.sin(x * 0.03 + t * 1.3) * 1.6 + Math.sin(x * 0.07 - t * 2.1) * 0.9;
     const hotW = clamp01((S.T - 330) / 250);
-    const wt = mixC(mixC([0.10, 0.36, 0.55], [0.36, 0.40, 0.36], hotW), [0, 0, 0], 0.5 * (1 - ldl)), wd = mixC(mixC([0.02, 0.10, 0.22], [0.12, 0.13, 0.11], hotW), [0, 0, 0], 0.3 * (1 - ldl));
+    let wt = mixC(mixC([0.10, 0.36, 0.55], [0.36, 0.40, 0.36], hotW), [0, 0, 0], 0.5 * (1 - ldl)), wd = mixC(mixC([0.02, 0.10, 0.22], [0.12, 0.13, 0.11], hotW), [0, 0, 0], 0.3 * (1 - ldl));
+    if (LF && LF.tier >= 3 && !S.frozen) wt = mixC(wt, mixC(LL.pig[1], [0, 0, 0], 0.5 * (1 - ldl)), 0.14 * LF.mat);   // 미생물 색소로 바다 빛이 조금 바뀜
     g = c.createLinearGradient(0, seaY, 0, Math.min(H, seaY + 260)); g.addColorStop(0, css(wt, 0.93)); g.addColorStop(1, css(wd, 0.97));
     c.fillStyle = g; c.beginPath(); c.moveTo(0, seaY + wav(0)); for (let x = 0; x <= W + 6; x += 6) c.lineTo(x, seaY + wav(x)); c.lineTo(W, H); c.lineTo(0, H); c.closePath(); c.fill();
     c.strokeStyle = 'rgba(220,235,245,' + (0.25 + 0.35 * ldl).toFixed(3) + ')'; c.lineWidth = 1.2; c.beginPath(); for (let x = 0; x <= W + 6; x += 6) x ? c.lineTo(x, seaY + wav(x)) : c.moveTo(0, seaY + wav(0)); c.stroke();
@@ -2647,6 +2956,46 @@ function surfFrame(now, rdt) {
     if (S.T > 360 && !S.frozen && Math.random() < rdt * 12) { const x = Math.random() * W; if (yAt(kmAt(x)) > seaY + 3) SURF.fx.steam.push({ x, y: seaY, r: 6, life: 2.5 }); }
   }
   c.restore();
+
+  // 생명: 붉은 띠 바위(산소) · 얕은 바다 바닥의 미생물 더미 · 땅 위 생물
+  if (LF && LF.tier >= 3 && !flood) {
+    const night = 0.55 * (1 - ldl);
+    if (LF.tier >= 4 && seaY !== null) {   // 바다에 녹은 철이 산소와 만나 녹슬어 바다 밑에 쌓인 줄무늬
+      c.strokeStyle = css(mixC([0.58, 0.22, 0.13], [0, 0, 0], night), 0.6 * LF.oxy); c.lineWidth = 2;
+      for (const d of [7, 12, 17]) {
+        c.beginPath(); let on = false;
+        for (let k = 0; k < n; k++) { const x = k * step, y = TY[k] + d + Math.sin(k * 0.09 + d) * 1.2; if (TY[k] > seaY + 4) { on ? c.lineTo(x, y) : c.moveTo(x, y); on = true; } else on = false; }
+        c.stroke();
+      }
+    }
+    if (seaY !== null && !S.frozen) {   // 얕은 바다(1.6 km보다 얕은 곳) 바닥에 층층이 쌓인 미생물 더미
+      c.fillStyle = css(mixC(mixC(LL.pig[1], [0, 0, 0], 0.3), [0, 0, 0], night), 0.9);
+      c.beginPath();
+      for (let k = 0; k < n; k += 3) {
+        const dep = (TY[k] - seaY) / vs; if (dep < 0.08 || dep > 1.6) continue;
+        const km = Math.floor(kmAt(k * step) * 3); if (vhash(km, 81, b.seed) > 0.35 + 0.5 * LF.mat) continue;
+        const x = k * step, w = 4 + vhash(km, 82, b.seed) * 5, h = (2 + vhash(km, 83, b.seed) * 5) * (0.4 + 0.6 * LF.mat);
+        c.moveTo(x - w, TY[k] + 1); c.ellipse(x, TY[k] + 1, w, h, 0, Math.PI, 0);
+      }
+      c.fill();
+    }
+    if (LF.tier >= 6 && !S.frozen) {   // 땅 위 생물: 물 위로 드러난 땅을 덮음
+      const P = LL.plant, pc = mixC(P.col, [0, 0, 0], night), pc2 = mixC(pc, [1, 0.95, 0.7], 0.25 * ldl), fl = LF.land;
+      c.strokeStyle = css(pc, 0.95); c.fillStyle = css(pc2, 0.95); c.lineCap = 'round';
+      const P1 = new Path2D(), P2 = new Path2D();
+      for (let k = 0; k < n; k++) {
+        if (seaY !== null && TY[k] > seaY - 1.5) continue;
+        const x = k * step, y = TY[k], km = Math.floor(kmAt(x) * 10);
+        if (vhash(km, 91, b.seed) > 0.25 + 0.7 * fl) continue;
+        const hh = P.h * (0.5 + vhash(km, 92, b.seed)) * (0.4 + 0.6 * fl);
+        if (P.form === '융단') { P1.moveTo(x - 2.5, y - 1); P1.lineTo(x + 2.5, y - 1 - hh * 0.15); }
+        else if (P.form === '줄기') { const sw = Math.sin(t * 0.8 + km) * 1.2; P1.moveTo(x, y); P1.lineTo(x + sw, y - hh); P2.moveTo(x + sw + 1.6, y - hh); P2.arc(x + sw, y - hh, 1.6, 0, 6.2832); }
+        else if (P.form === '부채') { P2.moveTo(x, y); P2.lineTo(x - hh * 0.45, y - hh); P2.lineTo(x + hh * 0.45, y - hh); P2.closePath(); }
+        else { const r = 1.5 + hh * 0.3; P2.moveTo(x + r, y - r * 0.6); P2.arc(x, y - r * 0.6, r, 0, 6.2832); }
+      }
+      c.lineWidth = P.form === '융단' ? 3 : 1.3; c.stroke(P1); c.fill(P2);
+    }
+  }
 
   // 바다 밑 열수 분출구
   if (seaY !== null) {
@@ -2725,6 +3074,7 @@ start();
 /* ---------- 시험용 ---------- */
 window.WP = {
   spawnPlanet, loadScene, clearAll, computeClusters, render, cam, ui, view, TUNE, SCENES, pool, SURF, surfEnter, surfExit, surfPick, surfState, surfFrame,
+  surfStage, surfInfoUpdate, lensModes, surfMem, get ltag() { return ltag; },
   get N() { return N; }, get clusters() { return clusters; }, get stat() { return stat; }, get simTicks() { return simTicks; }, get stepping() { return stepping; },
   arrays: { px, py, vx, vy, temp, ty, rho },
   _f: { buildGrid, gravity, reorder, substepSync, substepPool },
