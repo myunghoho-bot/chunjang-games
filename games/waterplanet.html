@@ -71,7 +71,8 @@ body.surface #surfBar{display:flex}
 body.surface #surfInfo{display:block}
 body.surface #panel,body.surface #top,body.surface #hud,body.surface #hint,body.surface #menuBtn{display:none!important}
 #log{z-index:7}
-@media (max-height:500px){#surfInfo{width:250px;font-size:11px}#surfInfo .sd{font-size:10.5px}}
+@media (max-height:500px){#surfInfo{width:240px;font-size:11px}#surfInfo .sd{font-size:10.5px}#surfInfo .sn{display:none}}
+body.surface #log{bottom:auto;top:48px;flex-direction:column}
 </style>
 <script src="../mobile.js"></script>
 </head>
@@ -148,10 +149,14 @@ const TUNE = {
   STIFF: 0.06,       // 눌리면 되미는 힘
   STIFF_NEAR: 0.02,  // 바싹 붙으면 미는 힘(물방울이 둥글어지는 힘)
   COHESION: 0.3,    // 겉에서 서로 당기는 힘의 한도(0이면 안 뭉침)
+  THIN_LO: 0.2,      // 실처럼 얇은 곳(둘레 알갱이가 적음)은 당기는 힘이 약해 끊어짐 → 꼬리가 구슬처럼 방울짐
+  THIN_HI: 0.4,      //   (밀도 비율이 THIN_LO 이하면 0, THIN_HI 이상이면 그대로)
   G: 4.0e-5,         // 끌어당기는 힘
   SOFT: 1.2,         // 가까운 칸끼리 중력 부드럽게
   THETA: 0.62,       // 먼 무리 한꺼번에 계산하는 기준
   GCELL: 2.0,        // 중력 계산 칸 크기
+  G_NEAR: true,      // 가까운 곳 중력은 작은 칸(GCELL의 1/3)으로 촘촘히: 꼬리·파편이 스스로 당겨 구슬처럼 뭉침
+  SOFT_NEAR: 0.4,    // 작은 칸끼리 중력 부드럽게
   LEAF: 8,
   TICKS: 2.0,        // '보통' 빠르기에서 한 화면마다 흐르는 시간(1틱 = 4초)
   DT_MAX: 1.0,
@@ -305,6 +310,124 @@ function makeCore() {
   let cellStart = new Int32Array(1), cellCur = new Int32Array(1);
   let ncap = 0, nbS = new Int32Array(1), nb = new Int32Array(1), nq = new Float32Array(1), nnx = new Float32Array(1), nny = new Float32Array(1);
   let lk = new Int32Array(1 << 14);
+  // 가까운 곳 중력(작은 칸): 거친 칸(GCELL) 계산은 칸 안·옆 칸끼리 당기는 힘이 거의 빠짐 → 작은 파편·꼬리가 스스로 못 뭉침
+  let gF = null, gC = null, gSt = 0, gFi = new Int32Array(1);
+  function gTable(hs) { return { hs, m: hs - 1, use: new Int32Array(hs), kx: new Int32Array(hs), ky: new Int32Array(hs), M: new Float64Array(hs), X: new Float64Array(hs), Y: new Float64Array(hs), ax: new Float64Array(hs), ay: new Float64Array(hs), done: new Int32Array(hs) }; }
+  function gFind(t, cx, cy, st, make) {
+    let h = (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & t.m;
+    for (;;) {
+      if (t.use[h] !== st) { if (!make) return -1; t.use[h] = st; t.kx[h] = cx; t.ky[h] = cy; t.M[h] = 0; t.X[h] = 0; t.Y[h] = 0; t.done[h] = 0; return h; }
+      if (t.kx[h] === cx && t.ky[h] === cy) return h;
+      h = (h + 1) & t.m;
+    }
+  }
+  // 바둑판 배열판(빠름): 맡은 알갱이 둘레 네모 안만 칸에 넣음. 네모가 너무 크면(흩어진 파편) 해시판으로
+  let dCap = 0, dUse = null, dDone = null, dM = null, dX = null, dY = null, dAx = null, dAy = null, dList = new Int32Array(1);
+  let cCap = 0, cUse = null, cM = null, cX = null, cY = null;
+  function gNear(o) {
+    const n = b - a, inf = 3 / o.GC;
+    if (n <= 0) return { gx: new Float32Array(0), gy: new Float32Array(0) };
+    let x0 = 2e9, x1 = -2e9, y0 = 2e9, y1 = -2e9;
+    for (let i = a; i < b; i++) {
+      const fx = Math.floor(X[i] * inf), fy = Math.floor(Y[i] * inf);
+      if (fx < x0) x0 = fx; if (fx > x1) x1 = fx; if (fy < y0) y0 = fy; if (fy > y1) y1 = fy;
+    }
+    x0 = Math.floor((x0 - 6) / 3) * 3; y0 = Math.floor((y0 - 6) / 3) * 3;
+    x1 = Math.floor((x1 + 6) / 3) * 3 + 2; y1 = Math.floor((y1 + 6) / 3) * 3 + 2;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, nc = w * h;
+    if (!(nc > 0 && nc <= 250000)) return gNearHash(o);
+    const wc = w / 3, ncc = nc / 9;
+    if (dCap < nc) { dCap = Math.max(nc, dCap * 2, 4096); dUse = new Int32Array(dCap); dDone = new Int32Array(dCap); dM = new Float64Array(dCap); dX = new Float64Array(dCap); dY = new Float64Array(dCap); dAx = new Float32Array(dCap); dAy = new Float32Array(dCap); dList = new Int32Array(dCap); gSt = 0; }
+    if (cCap < ncc) { cCap = Math.max(ncc, cCap * 2, 1024); cUse = new Int32Array(cCap); cM = new Float64Array(cCap); cX = new Float64Array(cCap); cY = new Float64Array(cCap); gSt = 0; }
+    if (gSt === 0) { dUse.fill(0); cUse.fill(0); }
+    const st = ++gSt, FS2 = o.FS * o.FS, SC2 = o.SC * o.SC, G = o.G;
+    let nl = 0;
+    for (let i = 0; i < N; i++) {
+      const x = X[i], y = Y[i], fx = Math.floor(x * inf) - x0, fy = Math.floor(y * inf) - y0;
+      if (fx < 0 || fy < 0 || fx >= w || fy >= h) continue;
+      const k = fy * w + fx, m = M[i];
+      if (dUse[k] !== st) { dUse[k] = st; dM[k] = 0; dX[k] = 0; dY[k] = 0; dDone[k] = 0; dList[nl++] = k; }
+      dM[k] += m; dX[k] += m * x; dY[k] += m * y;
+      const kc = ((fy / 3) | 0) * wc + ((fx / 3) | 0);
+      if (cUse[kc] !== st) { cUse[kc] = st; cM[kc] = 0; cX[kc] = 0; cY[kc] = 0; }
+      cM[kc] += m; cX[kc] += m * x; cY[kc] += m * y;
+    }
+    for (let l = 0; l < nl; l++) {
+      const k = dList[l]; dX[k] /= dM[k]; dY[k] /= dM[k];
+      const fy = (k / w) | 0, fx = k - fy * w, kc = ((fy / 3) | 0) * wc + ((fx / 3) | 0);
+      if (cUse[kc] === st) { cUse[kc] = -st; cX[kc] /= cM[kc]; cY[kc] /= cM[kc]; }   // -st: 나눗셈 끝남
+    }
+    const gx = new Float32Array(n), gy = new Float32Array(n);
+    for (let i = a; i < b; i++) {
+      const fx = Math.floor(X[i] * inf) - x0, fy = Math.floor(Y[i] * inf) - y0, k = fy * w + fx;
+      if (dDone[k] !== 1) {
+        dDone[k] = 1;
+        const x = dX[k], y = dY[k], cx = (fx / 3) | 0, cy = (fy / 3) | 0;
+        let ax = 0, ay = 0;
+        for (let yy = cy * 3 - 3, ye = cy * 3 + 6; yy < ye; yy++) {
+          const row = yy * w;
+          for (let xx = cx * 3 - 3, xe = cx * 3 + 6; xx < xe; xx++) {
+            const t = row + xx; if (t === k || dUse[t] !== st) continue;
+            const dx = dX[t] - x, dy = dY[t] - y, r2 = dx * dx + dy * dy + FS2, f = dM[t] / (r2 * Math.sqrt(r2));
+            ax += dx * f; ay += dy * f;
+          }
+        }
+        const c0 = cy * wc + cx, qx = cX[c0], qy = cY[c0];
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+          if (!ox && !oy) continue;
+          const t = c0 + oy * wc + ox; if (cUse[t] !== -st) continue;
+          const dx = cX[t] - qx, dy = cY[t] - qy, r2 = dx * dx + dy * dy + SC2, f = cM[t] / (r2 * Math.sqrt(r2));
+          ax -= dx * f; ay -= dy * f;
+        }
+        dAx[k] = ax * G; dAy[k] = ay * G;
+      }
+      gx[i - a] = dAx[k]; gy[i - a] = dAy[k];
+    }
+    return { gx, gy };
+  }
+  function gNearHash(o) {
+    const n = b - a, gx = new Float32Array(n), gy = new Float32Array(n);
+    let bits = 10; while ((1 << bits) < N * 2 && bits < 22) bits++;
+    const hs = 1 << bits;
+    if (!gF || gF.hs < hs) { gF = gTable(hs); gC = gTable(hs); gSt = 0; }
+    const st = ++gSt, F = gF, C = gC, inf = 3 / o.GC, FS2 = o.FS * o.FS, SC2 = o.SC * o.SC, G = o.G;
+    if (gFi.length < N) gFi = new Int32Array(Math.max(N, gFi.length * 2));
+    for (let i = 0; i < N; i++) {
+      const x = X[i], y = Y[i], m = M[i], fx = Math.floor(x * inf), fy = Math.floor(y * inf);
+      const s = gFind(F, fx, fy, st, true); F.M[s] += m; F.X[s] += m * x; F.Y[s] += m * y; gFi[i] = s;
+      const c = gFind(C, Math.floor(fx / 3), Math.floor(fy / 3), st, true); C.M[c] += m; C.X[c] += m * x; C.Y[c] += m * y;
+    }
+    for (let h = 0; h < hs; h++) {
+      if (F.use[h] === st) { F.X[h] /= F.M[h]; F.Y[h] /= F.M[h]; }
+      if (C.use[h] === st) { C.X[h] /= C.M[h]; C.Y[h] /= C.M[h]; }
+    }
+    for (let i = a; i < b; i++) {
+      const s = gFi[i];
+      if (F.done[s] !== 1) {
+        F.done[s] = 1;
+        const fx = F.kx[s], fy = F.ky[s], x = F.X[s], y = F.Y[s], cx = Math.floor(fx / 3), cy = Math.floor(fy / 3);
+        let ax = 0, ay = 0;
+        // 둘레 3×3 거친 칸 안의 작은 칸들에게서 받는 힘
+        for (let yy = cy * 3 - 3; yy < cy * 3 + 6; yy++) for (let xx = cx * 3 - 3; xx < cx * 3 + 6; xx++) {
+          if (xx === fx && yy === fy) continue;
+          const t = gFind(F, xx, yy, st, false); if (t < 0) continue;
+          const dx = F.X[t] - x, dy = F.Y[t] - y, r2 = dx * dx + dy * dy + FS2, f = F.M[t] / (r2 * Math.sqrt(r2));
+          ax += dx * f; ay += dy * f;
+        }
+        // 거친 칸 계산에 이미 들어간 옆 칸 8개 몫은 뺌(두 번 세지 않게)
+        const c0 = gFind(C, cx, cy, st, false), qx = C.X[c0], qy = C.Y[c0];
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+          if (!ox && !oy) continue;
+          const t = gFind(C, cx + ox, cy + oy, st, false); if (t < 0) continue;
+          const dx = C.X[t] - qx, dy = C.Y[t] - qy, r2 = dx * dx + dy * dy + SC2, f = C.M[t] / (r2 * Math.sqrt(r2));
+          ax -= dx * f; ay -= dy * f;
+        }
+        F.ax[s] = ax * G; F.ay[s] = ay * G;
+      }
+      gx[i - a] = F.ax[s]; gy[i - a] = F.ay[s];
+    }
+    return { gx, gy };
+  }
   function ensure(n) {
     if (n <= cap) return;
     cap = Math.max(n, cap * 2, 1024);
@@ -372,8 +495,12 @@ function makeCore() {
         }
         rh[i - a] = r; rn[i - a] = rr;
       }
-      return { rho: rh, rhon: rn, links: want ? lk.slice(0, nl) : null };
+      const res = { rho: rh, rhon: rn, links: want ? lk.slice(0, nl) : null };
+      if (o.g) { const g = gNear(o.g); res.gx = g.gx; res.gy = g.gy; }
+      return res;
     },
+    // 가까운 곳 중력만(한 코어로 돌 때)
+    G(o) { N = o.N; a = o.a; b = o.b; X = o.px; Y = o.py; M = o.ms; return gNear(o.g); },
     // 2단계: 눌린 만큼 밀어내기 + 끈적임(서로 가까워지는 속도를 줄임)
     C(o) {
       const P = o.P, PN = o.PN, U = o.vx, V = o.vy, dt = o.dt, dt2 = dt * dt, n = b - a;
@@ -565,6 +692,7 @@ function stepStart(dt) {
 }
 function applyDensity(res) {
   const K = TUNE.STIFF, KN = TUNE.STIFF_NEAR, lo = -TUNE.COHESION * RHO0, r0 = RHO0;
+  const tl = TUNE.THIN_LO * r0, ti = 1 / Math.max(1e-6, (TUNE.THIN_HI - TUNE.THIN_LO) * r0);
   let emax = 0, nl = 0;
   for (const r of res) {
     const a = r.a, rh = r.rho, rn = r.rhon, n = rh.length;
@@ -572,7 +700,9 @@ function applyDensity(res) {
     if (r.links) nl += r.links.length;
   }
   for (let i = 0; i < N; i++) {
-    let e = rho[i] - r0; if (e < lo) e = lo; else if (e > emax) emax = e;
+    let e = rho[i] - r0;
+    if (e < lo) { const th = (rho[i] - tl) * ti; e = th >= 1 ? lo : th <= 0 ? 0 : lo * th; }   // 얇은 실은 덜 당김
+    else if (e > emax) emax = e;
     const s = TSM[ty[i]];
     pr[i] = K * s * e; prn[i] = KN * s * rhon[i];
   }
@@ -608,9 +738,19 @@ function applyMove(res, dt) {
   impE += eS; impX += eX; impY += eY;
   for (let k = removeList.length - 1; k >= 0; k--) removeP(removeList[k]);
 }
+/* 가까운 곳 중력(작은 칸) 보탬 */
+function gOpt() { return TUNE.G_NEAR ? { GC: TUNE.GCELL, SC: TUNE.SOFT, FS: TUNE.SOFT_NEAR, G: TUNE.G } : null; }
+function addNear(res) {
+  for (const r of res) {
+    if (!r.gx) continue;
+    const a = r.a, gx = r.gx, gy = r.gy, n = gx.length;
+    for (let k = 0; k < n; k++) { gxA[a + k] += gx[k]; gyA[a + k] += gy[k]; }
+  }
+}
 /* 한 코어로 한 걸음 */
 function substepSync(dt, wantLinks) {
   gravity(); gravStale = false;
+  const go = gOpt(); if (go && N > 0) { const rg = localCore.G({ N, a: 0, b: N, px, py, ms, g: go }); rg.a = 0; addNear([rg]); }
   stepStart(dt);
   const rA = localCore.A({ N, a: 0, b: N, px: qx, py: qy, ms, ty, links: wantLinks }); rA.a = 0;
   applyDensity([rA]);
@@ -626,7 +766,8 @@ async function substepPool(dt, wantLinks) {
   const lay = pool.ver !== layoutVer; pool.ver = -1;
   const fx = new Float32Array(qx.subarray(0, n)), fy = new Float32Array(qy.subarray(0, n));
   const fm = lay ? ms.slice(0, n) : null, ft = lay ? ty.slice(0, n) : null;
-  const rA = await poolCall(R.map(([a, b], k) => ({ ph: 'A', N: n, a, b, px: k ? fx.slice() : fx, py: k ? fy.slice() : fy, ms: fm ? (k ? fm.slice() : fm) : null, ty: ft ? (k ? ft.slice() : ft) : null, links: wantLinks })));
+  const go = gOpt();
+  const rA = await poolCall(R.map(([a, b], k) => ({ ph: 'A', N: n, a, b, px: k ? fx.slice() : fx, py: k ? fy.slice() : fy, ms: fm ? (k ? fm.slice() : fm) : null, ty: ft ? (k ? ft.slice() : ft) : null, links: wantLinks, g: go })));
   pool.ver = layoutVer;
   applyDensity(rA);
   const fP = new Float32Array(pr.subarray(0, n)), fN = new Float32Array(prn.subarray(0, n)), fU = new Float32Array(vx.subarray(0, n)), fV = new Float32Array(vy.subarray(0, n));
@@ -634,6 +775,7 @@ async function substepPool(dt, wantLinks) {
   // 다음 걸음에 쓸 중력: 옮기기 전 자리에서 재면 한 걸음 늦어져서, 도는 행성을 계속 앞으로 밀어 저절로 빨라짐(조각이 날아감).
   // 그래서 미리 옮긴 자리(qx, qy ≈ 다음 자리)에서 잰다.
   gravity(qx, qy);
+  addNear(rA);
   applyMove(await pC, dt);
 }
 /* 멈춰 있을 때 덩어리 연결만 다시 셈 */
@@ -2058,7 +2200,7 @@ function surfInfoUpdate() {
     '<div class="ss">' + st[0] + '</div><div class="sd">' + st[1] + '</div>' +
     '<div class="sr">대기 <b>' + surfAtmText(S) + '</b></div><div class="sr">바다 <b>' + sea + '</b> · 유기물 <b>' + org + '</b></div>' +
     '<div class="sr">하루 길이 <b>' + day + '</b></div>' +
-    '<div class="sd">하늘의 해·달·행성은 지금 계산되는 실제 자리입니다. 땅 나이는 위 단추로 따로 빨리 감습니다. 끌면 옆을 둘러봅니다.</div>';
+    '<div class="sd sn">하늘의 해·달·행성은 지금 계산되는 실제 자리와 모양입니다. 땅 나이는 위 단추로 따로 빨리 감습니다. 끌면 옆을 둘러봅니다.</div>';
 }
 function refreshSurfBar() {
   $('sPause').textContent = SURF.paused ? '땅 시간 계속' : '땅 시간 멈춤';
@@ -2101,7 +2243,8 @@ function pickMol(S) {
   return ok[0];
 }
 function surfMolsStep(S, dt, bw, bh) {
-  const want = S.org <= 0 ? 0 : Math.round(1 + S.org * 8), L = SURF.mols, sc = 13, top = 22, hh = bh - 44;
+  const room = Math.max(0.35, Math.min(1, bw * bh / (360 * 260)));   // 작은 화면(핸드폰)은 확대경이 작으니 분자도 적게
+  const want = S.org <= 0 ? 0 : Math.round(1 + S.org * 8 * room), L = SURF.mols, sc = 13, top = 22, hh = bh - 44;
   if (L.length < want && Math.random() < dt * 2) {
     const d = pickMol(S); let cx = 0, cy = 0; for (const a of d.atoms) { cx += a[1]; cy += a[2]; } cx /= d.atoms.length; cy /= d.atoms.length;
     let rr = 0; for (const a of d.atoms) rr = Math.max(rr, Math.hypot(a[1] - cx, a[2] - cy));
@@ -2116,7 +2259,7 @@ function surfMolsStep(S, dt, bw, bh) {
     if (m.y < top + m.rr * 0.6) m.vy += 30 * dt; if (m.y > top + hh - m.rr * 0.6 - 10) m.vy -= 30 * dt;   // 위아래 글씨 자리는 비움
   }
 }
-function drawMols(c, L) {
+function drawMols(c, L, bh, bw) {
   const BS = new Path2D(), BD = new Path2D(), AT = {}, HL = new Path2D();
   for (const e in ATOM) AT[e] = new Path2D();
   for (const m of L) {
@@ -2137,7 +2280,12 @@ function drawMols(c, L) {
   for (const e in ATOM) { c.fillStyle = css(ATOM[e][0]); c.fill(AT[e]); }
   c.fillStyle = 'rgba(255,255,255,0.35)'; c.fill(HL);
   c.font = '10px "Malgun Gothic",sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(205,220,235,0.85)';
-  for (const m of L) c.fillText(m.d.name + ' ' + m.d.f, m.x, m.y + m.rr + 4);
+  const put = [];   // 이름표끼리 겹치면 뒤의 것은 생략
+  for (const m of L) {
+    const tx = m.d.name + ' ' + m.d.f, hw = c.measureText(tx).width / 2 + 3, y = m.y + m.rr + 4, x = Math.max(hw, Math.min(bw - hw, m.x));   // 확대경 밖으로 안 잘리게
+    if (y > bh - 24 || y < 30 || put.some(r => Math.abs(r[0] - x) < r[1] + hw && Math.abs(r[2] - y) < 13)) continue;
+    put.push([x, hw, y]); c.fillText(tx, x, y);
+  }
 }
 function drawMol(c, m) {
   const d = m.d, sc = 13, ca = Math.cos(m.a), sa = Math.sin(m.a);
@@ -2186,7 +2334,8 @@ function drawLens(c, S, dt, lx, ly, bw, bh, srcX, srcY) {
     const P = s.na ? NA : CL, rr = s.na ? 5 : 7; P.moveTo(s.x * bw + rr, s.y * bh); P.arc(s.x * bw, s.y * bh, rr, 0, 6.2832);
   }
   c.fillStyle = 'rgba(150,100,215,0.7)'; c.fill(NA); c.fillStyle = 'rgba(80,180,75,0.7)'; c.fill(CL);
-  drawMols(c, SURF.mols);
+  drawMols(c, SURF.mols, bh, bw);
+  c.fillStyle = 'rgba(5,10,19,0.72)'; c.fillRect(0, 0, bw, 21); c.fillRect(0, bh - 21, bw, 21);   // 위아래 글씨 띠(분자에 안 가리게)
   c.restore();
   c.strokeStyle = 'rgba(150,180,210,0.45)'; c.lineWidth = 1; c.beginPath(); c.roundRect ? c.roundRect(lx + 0.5, ly + 0.5, bw - 1, bh - 1, 8) : c.rect(lx, ly, bw, bh); c.stroke();
   c.font = '11px "Malgun Gothic",sans-serif'; c.textAlign = 'left'; c.fillStyle = 'rgba(214,225,238,0.9)';
@@ -2200,7 +2349,59 @@ function skyPos(d, horizonY) {   // 하늘 각도(머리 위 0) → 화면
   const arcH = Math.max(40, horizonY - 46);
   return { x: SW / 2 + d / (Math.PI / 2) * SW / 2, y: horizonY - Math.cos(d) * arcH };
 }
-function drawSkyBody(c, x, y, r, cosPsi, sunAng, col, hot, atm) {
+/* 하늘의 달 모양: 진짜 알갱이로 테두리를 재서(각도 48칸마다 가장 먼 거리) 찌그러진 모양 그대로 그림. 몇 화면마다 다시 잼 */
+const SKY_NB = 48, skySlot = new Int16Array(CAP).fill(-1);
+const SKY_SHAPE = { frame: 0, ver: -1, map: new Map() };
+function skyShapes(skipId) {
+  if (SKY_SHAPE.ver === clusterVer && ++SKY_SHAPE.frame < 6) return SKY_SHAPE.map;
+  SKY_SHAPE.frame = 0; SKY_SHAPE.ver = clusterVer;
+  const want = clusters.filter(o => o.n >= 30 && o.id !== skipId).slice(0, 40), list = [];
+  want.forEach((o, k) => { skySlot[o.id] = k; list.push({ id: o.id, sx: 0, sy: 0, m: 0, cx: 0, cy: 0, prof: new Float32Array(SKY_NB) }); });
+  for (let i = 0; i < N; i++) { const c = cid[i]; if (c < 0) continue; const k = skySlot[c]; if (k < 0) continue; const e = list[k], m = ms[i]; e.sx += px[i] * m; e.sy += py[i] * m; e.m += m; }
+  for (const e of list) if (e.m > 0) { e.cx = e.sx / e.m; e.cy = e.sy / e.m; }
+  const kb = SKY_NB / 6.283185307;
+  for (let i = 0; i < N; i++) {
+    const c = cid[i]; if (c < 0) continue; const k = skySlot[c]; if (k < 0) continue;
+    const e = list[k], dx = px[i] - e.cx, dy = py[i] - e.cy, r = Math.sqrt(dx * dx + dy * dy) + 0.3;
+    let bn = Math.floor((Math.atan2(dy, dx) + Math.PI) * kb); if (bn >= SKY_NB) bn = 0;
+    if (r > e.prof[bn]) e.prof[bn] = r;
+  }
+  const map = new Map();
+  for (const e of list) {
+    const P = e.prof, Q = new Float32Array(SKY_NB);
+    for (let rep = 0; rep < 3; rep++) for (let k = 0; k < SKY_NB; k++) if (P[k] === 0) P[k] = Math.max(P[(k + SKY_NB - 1) % SKY_NB], P[(k + 1) % SKY_NB]) * 0.97;   // 빈 칸 메우기
+    for (let k = 0; k < SKY_NB; k++) Q[k] = P[(k + SKY_NB - 1) % SKY_NB] * 0.25 + P[k] * 0.5 + P[(k + 1) % SKY_NB] * 0.25;   // 살짝 매끈하게
+    map.set(e.id, Q);
+  }
+  for (const o of want) skySlot[o.id] = -1;
+  SKY_SHAPE.map = map;
+  return map;
+}
+// 테두리(세계 거리)를 하늘 화면 점으로: 보는 방향 L에 수직인 쪽 = 화면 가로, 보는 방향 = 화면 세로(위 = 멀어지는 쪽)
+function skyOutline(prof, Lx, Ly, k) {
+  const pts = new Float32Array(SKY_NB * 2); let rm = 0;
+  for (let j = 0; j < SKY_NB; j++) {
+    const a = (j + 0.5) / SKY_NB * 6.283185307 - Math.PI, ex = Math.cos(a) * prof[j], ey = Math.sin(a) * prof[j];
+    const u = (ex * -Ly + ey * Lx) * k, v = (ex * Lx + ey * Ly) * k;
+    pts[j * 2] = u; pts[j * 2 + 1] = -v; const rr = Math.hypot(u, v); if (rr > rm) rm = rr;
+  }
+  return { pts, rm };
+}
+function skyPath(c, x, y, pts, sc) {
+  c.beginPath(); c.moveTo(x + pts[0] * sc, y + pts[1] * sc);
+  for (let j = 1; j < SKY_NB; j++) c.lineTo(x + pts[j * 2] * sc, y + pts[j * 2 + 1] * sc);
+  c.closePath();
+}
+function drawSkyBody(c, x, y, r, cosPsi, sunAng, col, hot, atm, shp) {
+  if (shp) {   // 찌그러진 모양: 테두리로 자른 뒤 같은 방식(어두운 바탕 + 해 쪽 밝은 면)으로 칠함
+    r = shp.rm;
+    if (hot > 0.05) { const gl = c.createRadialGradient(x, y, r * 0.5, x, y, r * 2.2); gl.addColorStop(0, css(hotCol(900 + hot * 900), 0.35 * hot)); gl.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gl; c.beginPath(); c.arc(x, y, r * 2.2, 0, 6.2832); c.fill(); }
+    c.save(); skyPath(c, x, y, shp.pts, 1); c.clip();
+    drawSkyBody(c, x, y, r * 1.02, cosPsi, sunAng, col, hot, false, null);
+    c.restore();
+    if (atm) { c.strokeStyle = 'rgba(140,190,255,0.35)'; c.lineWidth = Math.max(1, r * 0.06); skyPath(c, x, y, shp.pts, 1.02); c.stroke(); }
+    return;
+  }
   if (hot > 0.05) { const gl = c.createRadialGradient(x, y, r * 0.5, x, y, r * 2.2); gl.addColorStop(0, css(hotCol(900 + hot * 900), 0.35 * hot)); gl.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gl; c.beginPath(); c.arc(x, y, r * 2.2, 0, 6.2832); c.fill(); }
   c.fillStyle = css(mixC(col, [0, 0, 0], 0.88)); c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill();
   c.save(); c.translate(x, y); c.rotate(sunAng);
@@ -2283,7 +2484,7 @@ function surfFrame(now, rdt) {
     c.fillStyle = 'rgba(255,252,240,' + sa.toFixed(3) + ')'; c.beginPath(); c.arc(sp.x, sp.y, sr, 0, 6.2832); c.fill();
   }
   // 달과 다른 행성(실제 자리)
-  const labels = [];
+  const labels = [], shapes = skyShapes(tg.id);
   for (const o of clusters) {
     if (o.id === tg.id || o === sunObj || o.n < 10) continue;
     const ox = o.x + o.vx * (simTicks - clusterTick), oy = o.y + o.vy * (simTicks - clusterTick), dx = ox - PX, dy = oy - PY, dist = Math.hypot(dx, dy);
@@ -2298,9 +2499,10 @@ function surfFrame(now, rdt) {
     const sunAng = Math.atan2(sp.y - p.y, sp.x - p.x);
     const vis = b.atm ? 1 - S.cloud * 0.9 : 1;
     c.globalAlpha = Math.max(0.08, vis);
-    drawSkyBody(c, p.x, p.y, r, cosPsi, sunAng, bodyCol(o), clamp01((o.heat || 0) / 0.4), o.n >= 1500 && (o.fr ? o.fr[2] + o.fr[3] : 0) > 0.01);
+    const prof = r >= 3 ? shapes.get(o.id) : null, shp = prof ? skyOutline(prof, dx / dist, dy / dist, pxRad / dist) : null;
+    drawSkyBody(c, p.x, p.y, r, cosPsi, sunAng, bodyCol(o), clamp01((o.heat || 0) / 0.4), o.n >= 1500 && (o.fr ? o.fr[2] + o.fr[3] : 0) > 0.01, shp);
     c.globalAlpha = 1;
-    if (o.n >= 60 && vis > 0.3) labels.push([clusterName(o), p.x, p.y + r + 14]);
+    if (o.n >= 60 && vis > 0.3) labels.push([clusterName(o), p.x, p.y + (shp ? shp.rm : r) + 14]);
   }
 
   // 구름(수증기·비구름)
@@ -2399,6 +2601,15 @@ function surfFrame(now, rdt) {
         const bx = ((k * 0.137 + t * 0.006 * (k % 2 ? 1 : -1) - pan * s / W * 0.2) % 1 + 1) % 1 * W, by = lavaY + 60 + (H - lavaY - 60) * (0.2 + 0.7 * vhash(k, 1, 2)) + Math.sin(t * 0.25 + k) * 25, br = 70 + 60 * vhash(k, 3, 4);
         const cg = c.createRadialGradient(bx, by, 5, bx, by, br); cg.addColorStop(0, css(hotCol(TL + 260), 0.5)); cg.addColorStop(1, css(hotCol(TL + 260), 0));
         c.fillStyle = cg; c.fillRect(bx - br, by - br, br * 2, br * 2);
+      }
+      for (let k = 0; k < 6; k++) {   // 겉에서 식어 가라앉는 줄기(더 어둡고 붉음): 부드러운 덩어리를 이어 그림
+        const bx = ((k * 0.211 + 0.07 + t * 0.004 * (k % 2 ? -1 : 1) - pan * s / W * 0.2) % 1 + 1) % 1 * W, top = lavaY + 10;
+        const len = (H - lavaY) * (0.35 + 0.4 * vhash(k, 5, 6)), wd = 30 + 24 * vhash(k, 7, 8), sw = Math.sin(t * 0.2 + k * 1.7) * 22, col = hotCol(TL - 430);
+        for (let j = 0; j < 14; j++) {
+          const f = j / 13, x = bx + sw * f * f + Math.sin(t * 0.3 + j * 0.45 + k) * 4 * f, y = top + len * f, r = wd * (1 - 0.45 * f), al = 0.16 * (1 - 0.75 * f);
+          const pg = c.createRadialGradient(x, y, r * 0.35, x, y, r); pg.addColorStop(0, css(col, al)); pg.addColorStop(1, css(col, 0));
+          c.fillStyle = pg; c.fillRect(x - r, y - r, r * 2, r * 2);
+        }
       }
     }
     // 검은 껍질 조각이 떠다님
