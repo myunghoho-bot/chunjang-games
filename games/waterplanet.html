@@ -345,9 +345,14 @@ function makeCore() {
       const dx = new Float64Array(n), dy = new Float64Array(n), NB = nb, S = nbS, Q = nq, NX = nnx, NY = nny, vs = VS, vb = VB;
       for (let i = a; i < b; i++) {
         let sx = 0, sy = 0;
-        const pi = P[i], pni = PN[i], mi = M[i], ui = U[i], vi = V[i], ti = T[i], vsi = vs[ti], vbi = vb[ti], e = S[i - a + 1];
+        const pi = P[i], pni = PN[i], mi = M[i], ui = U[i], vi = V[i], ti = T[i], vsi = vs[ti], vbi = vb[ti], e = S[i - a + 1], xi = X[i], yi = Y[i];
         for (let k = S[i - a]; k < e; k++) {
-          const q = Q[k], j = NB[k], nx = NX[k], ny = NY[k], w = M[j] / (mi + M[j]);
+          const q = Q[k], j = NB[k], w = M[j] / (mi + M[j]);
+          // 미는 방향은 '지금 자리'(미리 옮긴 자리 − 속도×dt)끼리의 방향. 미리 옮긴 자리 방향으로 밀면
+          // 도는 행성이 걸음마다 조금씩 더 빨리 돌게 됨(회전량이 늘어남) → 원심력으로 조각이 계속 날아감
+          const ex = X[j] - xi - (U[j] - ui) * dt, ey = Y[j] - yi - (V[j] - vi) * dt, el = Math.sqrt(ex * ex + ey * ey);
+          let nx = NX[k], ny = NY[k];
+          if (el > 1e-6) { nx = ex / el; ny = ey / el; }
           let D = dt2 * ((pi + P[j]) * q + (pni + PN[j]) * q * q);
           const u = (ui - U[j]) * nx + (vi - V[j]) * ny;
           if (u > 0) { const tj = T[j]; D += dt2 * q * ((vsi + vs[tj]) * 0.5 * u + (vbi + vb[tj]) * 0.5 * u * u); }
