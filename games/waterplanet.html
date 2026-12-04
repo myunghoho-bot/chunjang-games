@@ -454,12 +454,14 @@ function buildNode(id, start, cnt, cx, cy, half, depth) {
   nM[id] = m; if (m > 0) { nCx[id] = mx / m; nCy[id] = my / m; } else { nCx[id] = cx; nCy[id] = cy; }
 }
 
-function gravity() {
+/* X, Y: 어느 자리에서 잴지(기본은 지금 자리). 코어 여러 개로 돌 때는 '미리 옮긴 자리'에서 잼 */
+function gravity(X, Y) {
+  X = X || px; Y = Y || py;
   if (++gStamp > 2e9) { gtS.fill(0); gStamp = 1; }
   const st = gStamp, inv = 1 / TUNE.GCELL;
   let ns = 0;
   for (let i = 0; i < N; i++) {
-    const cx = Math.floor(px[i] * inv), cy = Math.floor(py[i] * inv);
+    const cx = Math.floor(X[i] * inv), cy = Math.floor(Y[i] * inv);
     let h = (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & GMASK;
     for (;;) {
       if (gtS[h] !== st) { gtS[h] = st; gtX[h] = cx; gtY[h] = cy; gtI[h] = ns; sx[ns] = 0; sy[ns] = 0; sm[ns] = 0; ns++; break; }
@@ -467,7 +469,7 @@ function gravity() {
       h = (h + 1) & GMASK;
     }
     const s = gtI[h], m = ms[i];
-    pcell[i] = s; sm[s] += m; sx[s] += m * px[i]; sy[s] += m * py[i];
+    pcell[i] = s; sm[s] += m; sx[s] += m * X[i]; sy[s] += m * Y[i];
   }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let s = 0; s < ns; s++) {
@@ -589,7 +591,9 @@ async function substepPool(dt, wantLinks) {
   applyDensity(rA);
   const fP = new Float32Array(pr.subarray(0, n)), fN = new Float32Array(prn.subarray(0, n)), fU = new Float32Array(vx.subarray(0, n)), fV = new Float32Array(vy.subarray(0, n));
   const pC = poolCall(R.map(([a, b], k) => ({ ph: 'C', a, b, dt, P: k ? fP.slice() : fP, PN: k ? fN.slice() : fN, vx: k ? fU.slice() : fU, vy: k ? fV.slice() : fV })));
-  gravity();
+  // 다음 걸음에 쓸 중력: 옮기기 전 자리에서 재면 한 걸음 늦어져서, 도는 행성을 계속 앞으로 밀어 저절로 빨라짐(조각이 날아감).
+  // 그래서 미리 옮긴 자리(qx, qy ≈ 다음 자리)에서 잰다.
+  gravity(qx, qy);
   applyMove(await pC, dt);
 }
 /* 멈춰 있을 때 덩어리 연결만 다시 셈 */
