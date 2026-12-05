@@ -181,6 +181,9 @@ const mat=new Uint8Array(MAXP), flag=new Uint8Array(MAXP); // flag 0 움직임, 
 const org=new Int32Array(MAXP), grp=new Int32Array(MAXP);
 const heat=new Float32Array(MAXP), tb=new Float32Array(MAXP);
 const ej=new Uint8Array(MAXP); // 1 붉은 킬로노바, 2 푸른 킬로노바
+const rz=new Uint8Array(MAXP); // 1 로슈 한계 안을 도는 조각(서로 안 붙음), 2 그중 고리에 든 것
+const RING={g:null,rR:0,Rp:0,L:[0,1,0],on:false,said:false,n:0,rin:0,rout:0};
+const ordBuf=new Int32Array(MAXP);
 const bcol=new Float32Array(MAXP*3);
 let s=.1,h=.21,h2=.04,invH=5,rho0=3,kP=1,kN=1,eps2=1e-3;
 let space=SPACES[SET.space]||SPACES.planet;
@@ -377,12 +380,14 @@ function fluid(list,n,dt){
     if(top+m>csrJ.length){const nn=new Int32Array(csrJ.length*2);nn.set(csrJ);csrJ=nn;}
     let rho=0,rhoN=0;
     for(let a=0;a<m;a++){const q=1-nbR[a]*invH;nbR[a]=q;rho+=q*q;rhoN+=q*q*q;const j=nbJ[a];if(j>i)csrJ[top++]=j;}
-    let P=kP*(rho-rho0);if(P<0){P*=coh;const lo=-kP*coh*rho0*.3;if(P<lo)P=lo;}
-    const PN=kN*rhoN;let dxi=0,dyi=0,dzi=0;const mi=pm[i];
+    let P=kP*(rho-rho0);if(P<0){if(rz[i])P=0;else{P*=coh;const lo=-kP*coh*rho0*.3;if(P<lo)P=lo;}}
+    const PN=kN*rhoN;let dxi=0,dyi=0,dzi=0;const mi=pm[i];const oxi=ox[i],oyi=oy[i],ozi=oz[i];
     for(let a=0;a<m;a++){
-      const q=nbR[a],j=nbJ[a];const r=(1-q)*h+1e-9;
-      const D=dt2*(P*q+PN*q*q)/r;const mj=pm[j];const wj=mj/(mi+mj),wi=1-wj;
-      const ddx=nbX[a]*D,ddy=nbY[a]*D,ddz=nbZ[a]*D;
+      const q=nbR[a],j=nbJ[a];
+      // 미는 방향은 걸음 전 자리(ox)끼리 잰다: 이래야 회전량이 저절로 늘지 않는다
+      const ex=ox[j]-oxi,ey=oy[j]-oyi,ez=oz[j]-ozi;const el=Math.sqrt(ex*ex+ey*ey+ez*ez)+1e-12;
+      const D=dt2*(P*q+PN*q*q)/el;const mj=pm[j];const wj=mj/(mi+mj),wi=1-wj;
+      const ddx=ex*D,ddy=ey*D,ddz=ez*D;
       px[j]+=ddx*wi;py[j]+=ddy*wi;pz[j]+=ddz*wi;dxi-=ddx*wj;dyi-=ddy*wj;dzi-=ddz*wj;
     }
     px[i]+=dxi;py[i]+=dyi;pz[i]+=dzi;
@@ -570,6 +575,7 @@ function regroup(){
     }
   }
   findMoons();
+  findRing();
   if(space.key==='ns')nsChecks();
   updateTrailsKeys();
 }
@@ -610,6 +616,7 @@ function findMoons(){
     g.orbit=orb;
     if(orb.peri>host.R*1.08&&!host.isBH&&orb.e<0.95){
       g.moonOf=host.pid;
+      const orig=g.dom>=0&&g.domFrac>0.85&&g.M>origins[g.dom].M*0.6;if(orig)g.saidMoon=true;
       if(!g.saidMoon&&g.n>=12&&simT-g.born>0.5&&space.key==='planet'){
         g.saidMoon=true;
         if(g.name.startsWith('조각'))g.name=uniqueMoonName(host);
@@ -629,6 +636,58 @@ function orbitOf(g,host){
   const ex=(uy*hz-uz*hy)/M-rx/r,ey=(uz*hx-ux*hz)/M-ry/r,ez=(ux*hy-uy*hx)/M-rz/r;const e=Math.hypot(ex,ey,ez);
   const P=2*Math.PI*Math.sqrt(a*a*a/M);
   return{a,e,peri:a*(1-e),apo:a*(1+e),P,host,hn:[hx/hh,hy/hh,hz/hh],ev:e>1e-6?[ex/e,ey/e,ez/e]:[rx/r,ry/r,rz/r]};
+}
+// ================= 고리 (로슈 한계) =================
+// 큰 행성 가까이(유체 로슈 한계 약 2.9 × 행성 반지름 안)에서는 조석력이 조각끼리 붙는 힘보다 세서
+// 조각이 다시 뭉치지 못하고, 서로 부딪히며 납작하고 둥근 궤도로 퍼져 고리가 된다.
+function findRing(){
+  rz.fill(0,0,N);RING.on=false;
+  if(space.key!=='planet'){RING.g=null;return;}
+  let host=null;for(const g of groups)if(g.n>=100&&(!host||g.M>host.M))host=g;
+  if(!host){RING.g=null;return;}
+  for(const g of groups)if(g!==host&&g.M>host.M*0.25){RING.g=null;return;}   // 비슷한 두 행성이 부딪히는 중
+  const Rp=Math.cbrt(host.M/1.0)*1.0*Math.cbrt(5.51/Math.max(1.5,hostDensity(host)))||1;
+  const rR=2.9*Rp;RING.g=host;RING.rR=rR;RING.Rp=Rp;
+  const hi=groups.indexOf(host);let Lx=0,Ly=0,Lz=0,cnt=0;
+  for(let i=0;i<N;i++){if(flag[i]===2||grp[i]===hi)continue;
+    const dx=px[i]-host.cx,dy=py[i]-host.cy,dz=pz[i]-host.cz;const d=Math.hypot(dx,dy,dz);if(d>rR*1.1||d<Rp*1.3)continue;
+    const ux=vx[i]-host.vx,uy=vy[i]-host.vy,uz=vz[i]-host.vz;const E=.5*(ux*ux+uy*uy+uz*uz)-host.M/d;if(E>=0)continue;
+    const lx=dy*uz-dz*uy,ly=dz*ux-dx*uz,lz=dx*uy-dy*ux;const peri=orbitPeri(d,E,Math.hypot(lx,ly,lz),host.M);
+    if(peri<Rp*1.15)continue;   // 곧 떨어질 조각
+    rz[i]=1;Lx+=pm[i]*lx;Ly+=pm[i]*ly;Lz+=pm[i]*lz;cnt++;}
+  if(cnt<12)return;
+  const LL=Math.hypot(Lx,Ly,Lz)||1;RING.L=[Lx/LL,Ly/LL,Lz/LL];
+  // 고리 면에서 방향이 고르게 퍼졌는지 (12칸 중 몇 칸 찼나)
+  const L=RING.L;let a=norm(cross(L,[0.37,0.11,0.92]));const b=cross(L,a);const sec=new Int32Array(12);let rin=1e9,rout=0,thick=0;
+  for(let i=0;i<N;i++){if(rz[i]!==1)continue;const dx=px[i]-host.cx,dy=py[i]-host.cy,dz=pz[i]-host.cz;
+    const ang=Math.atan2(dx*b[0]+dy*b[1]+dz*b[2],dx*a[0]+dy*a[1]+dz*a[2]);sec[Math.min(11,Math.floor((ang+Math.PI)/(2*Math.PI)*12))]++;
+    const d=Math.hypot(dx,dy,dz);rin=Math.min(rin,d);rout=Math.max(rout,d);thick+=Math.abs(dx*L[0]+dy*L[1]+dz*L[2]);}
+  let filled=0;for(const c of sec)if(c>0)filled++;
+  if(filled>=(RING.said?6:10)){RING.on=true;RING.n=cnt;RING.rin=rin;RING.rout=rout;RING.thick=thick/cnt;
+    for(let i=0;i<N;i++)if(rz[i]===1)rz[i]=2;
+    // 띠 그림용: 반지름별 조각 양과 색
+    const NB=40,hist=new Float32Array(NB);let cr=0,cg=0,cb=0,cm=0;
+    for(let i=0;i<N;i++){if(rz[i]!==2)continue;const d=Math.hypot(px[i]-host.cx,py[i]-host.cy,pz[i]-host.cz);
+      const k=Math.min(NB-1,Math.max(0,Math.floor((d-rin)/(rout-rin+1e-9)*NB)));hist[k]+=1;hist[Math.max(0,k-1)]+=.5;hist[Math.min(NB-1,k+1)]+=.5;
+      cr+=bcol[i*3];cg+=bcol[i*3+1];cb+=bcol[i*3+2];cm++;}
+    let hm=0;for(const v of hist)hm=Math.max(hm,v);RING.hist=hist.map(v=>v/(hm||1));RING.col=[cr/cm,cg/cm,cb/cm];
+    if(!RING.said){RING.said=true;
+      ev(`${host.name} 둘레에 고리가 생겼습니다 (반지름 약 ${Math.round(rin*space.L).toLocaleString()}~${Math.round(rout*space.L).toLocaleString()} km). 로슈 한계(${Math.round(rR*space.L).toLocaleString()} km) 안에서는 조각이 다시 뭉치지 못합니다.`);sfxChime(1);}}
+}
+function hostDensity(g){let m=0,iron=0;if(g.mats){m=g.mats.reduce((a,b)=>a+b,0);iron=g.mats[0];}return m>0?3.3+4.5*iron/m:5.5;}
+function orbitPeri(r,E,hh,M){const a=-M/(2*E);const e=Math.sqrt(Math.max(0,1+2*E*hh*hh/(M*M)));return a*(1-e);}
+function ringDamp(dt){
+  // 조각끼리 부딪히며 위아래·안팎 흔들림이 줄어드는 효과 (각운동량은 그대로)
+  const g=RING.g;if(!g||space.key!=='planet')return;const L=RING.L;
+  for(let k=0;k<nAct;k++){const i=act[k];if(!rz[i])continue;
+    const dx=px[i]-g.cx,dy=py[i]-g.cy,dz=pz[i]-g.cz;const r=Math.hypot(dx,dy,dz)+1e-9;
+    let ux=vx[i]-g.vx,uy=vy[i]-g.vy,uz=vz[i]-g.vz;
+    const P=2*Math.PI*Math.sqrt(r*r*r/g.M);const f=1-Math.exp(-dt/(1.5*P));
+    const vn=ux*L[0]+uy*L[1]+uz*L[2];ux-=L[0]*vn*f;uy-=L[1]*vn*f;uz-=L[2]*vn*f;
+    const vr=(ux*dx+uy*dy+uz*dz)/r;ux-=dx/r*vr*f;uy-=dy/r*vr*f;uz-=dz/r*vr*f;
+    // 고리 면 쪽으로 천천히
+    const hz=rz[i]===2?dx*L[0]+dy*L[1]+dz*L[2]:0;const pull=hz*f*0.5;px[i]-=L[0]*pull;py[i]-=L[1]*pull;pz[i]-=L[2]*pull;
+    vx[i]=g.vx+ux;vy[i]=g.vy+uy;vz[i]=g.vz+uz;}
 }
 // ================= 중성자별: 합쳐짐 · 블랙홀 · 킬로노바 =================
 function nsChecks(){
@@ -797,6 +856,7 @@ function step(dt){
   for(const b of bhs){b.vx+=(b.ax+b.gwx)*dt;b.vy+=(b.ay+b.gwy)*dt;b.vz+=(b.az+b.gwz)*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;}
   // 액체
   fluid(act,nAct,dt);
+  ringDamp(dt);
   // 블랙홀이 삼킴
   for(const b of bhs){const r2=b.rH*b.rH;let m=0,mx=0,my=0,mz=0;
     for(let k=0;k<nAct;k++){const i=act[k];if(flag[i]!==0)continue;const dx=px[i]-b.x,dy=py[i]-b.y,dz=pz[i]-b.z;if(dx*dx+dy*dy+dz*dz<r2){flag[i]=2;deadCount++;m+=pm[i];mx+=pm[i]*vx[i];my+=pm[i]*vy[i];mz+=pm[i]*vz[i];}}
@@ -821,7 +881,7 @@ function bhMerge(){
 }
 function compact(){
   const map=new Int32Array(N).fill(-1);let n=0;
-  const A=[px,py,pz,vx,vy,vz,ox,oy,oz,gx,gy,gz,pm,heat,tb];const B=[mat,flag,org,grp,ej];
+  const A=[px,py,pz,vx,vy,vz,ox,oy,oz,gx,gy,gz,pm,heat,tb];const B=[mat,flag,org,grp,ej,rz];
   for(let i=0;i<N;i++){if(flag[i]===2)continue;map[i]=n;if(n!==i){for(const a of A)a[n]=a[i];for(const b of B)b[n]=b[i];bcol[n*3]=bcol[i*3];bcol[n*3+1]=bcol[i*3+1];bcol[n*3+2]=bcol[i*3+2];}n++;}
   N=n;deadCount=0;
   for(const g of groups){const L=[];for(const i of g.members){const j=map[i];if(j>=0)L.push(j);}g.members=Int32Array.from(L);g.n=L.length;}
@@ -1029,7 +1089,8 @@ function render(){
   const isNS=space.key==='ns';let n=0;
   const gC=new Float64Array(groups.length*3);groups.forEach((g,k)=>{gC[k*3]=g.cx;gC[k*3+1]=g.cy;gC[k*3+2]=g.cz;});
   const gOK=groups.map(g=>g.n>=40);
-  for(let i=0;i<N;i++){if(flag[i]===2)continue;const o=n*11;let gl2=0;
+  let nOrd=0;for(let i=0;i<N;i++)if(flag[i]!==2&&rz[i]!==2)ordBuf[nOrd++]=i;const nFluid=nOrd;for(let i=0;i<N;i++)if(flag[i]!==2&&rz[i]===2)ordBuf[nOrd++]=i;
+  for(let q=0;q<nOrd;q++){const i=ordBuf[q];const o=n*11;let gl2=0;
     pbuf[o]=px[i];pbuf[o+1]=py[i];pbuf[o+2]=pz[i];
     let r=bcol[i*3],g=bcol[i*3+1],b=bcol[i*3+2],em=0;
     if(isNS){
@@ -1044,7 +1105,8 @@ function render(){
     }
     pbuf[o+3]=r;pbuf[o+4]=g;pbuf[o+5]=b;pbuf[o+6]=em;
     const gi=grp[i];
-    if(gi>=0&&gi<groups.length&&gOK[gi]){const dx=px[i]-gC[gi*3],dy=py[i]-gC[gi*3+1],dz=pz[i]-gC[gi*3+2];const l=Math.hypot(dx,dy,dz)||1;pbuf[o+7]=dx/l;pbuf[o+8]=dy/l;pbuf[o+9]=dz/l;}
+    if(rz[i]===2){pbuf[o+7]=pbuf[o+8]=pbuf[o+9]=0;}
+    else if(gi>=0&&gi<groups.length&&gOK[gi]){const dx=px[i]-gC[gi*3],dy=py[i]-gC[gi*3+1],dz=pz[i]-gC[gi*3+2];const l=Math.hypot(dx,dy,dz)||1;pbuf[o+7]=dx/l;pbuf[o+8]=dy/l;pbuf[o+9]=dz/l;}
     else{pbuf[o+7]=pbuf[o+8]=pbuf[o+9]=0;}
     pbuf[o+10]=gl2;n++;}
   gl.bindBuffer(gl.ARRAY_BUFFER,partBuf);gl.bufferData(gl.ARRAY_BUFFER,pbuf.subarray(0,n*11),gl.STREAM_DRAW);
@@ -1053,8 +1115,9 @@ function render(){
   gl.uniformMatrix4fv(u.uVP,false,VP);gl.uniform1f(u.uPx,uPx);gl.uniform3fv(u.uR,basis.r);gl.uniform3fv(u.uU,basis.u);gl.uniform3fv(u.uF,basis.f);gl.uniform3fv(u.uL,L);
   gl.uniform1f(u.uAmb,isNS?0.35:0.07);gl.uniform1f(u.uLit,isNS?0.7:1.05);gl.uniform1f(u.uBlend,0.9);
   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
-  let drewFluid=false;if(SET.look!=='dots'&&fluidOK&&n>0)drewFluid=drawFluid(n,uPx,L,isNS);
-  if(!drewFluid){gl.useProgram(PP.p);gl.uniform1f(u.uMode,0);gl.uniform1f(u.uSize,TUNE.SPRITE*s*2);gl.bindVertexArray(partVAO);gl.drawArrays(gl.POINTS,0,n);}
+  let drewFluid=false;if(SET.look!=='dots'&&fluidOK&&nFluid>0)drewFluid=drawFluid(nFluid,uPx,L,isNS);
+  if(!drewFluid&&nFluid>0){gl.useProgram(PP.p);gl.uniform1f(u.uMode,0);gl.uniform1f(u.uSize,TUNE.SPRITE*s*2);gl.bindVertexArray(partVAO);gl.drawArrays(gl.POINTS,0,nFluid);}
+  if(n>nFluid){gl.useProgram(PP.p);gl.uniform1f(u.uMode,0);gl.uniform1f(u.uSize,TUNE.SPRITE*s*1.0);gl.bindVertexArray(partVAO);gl.drawArrays(gl.POINTS,nFluid,n-nFluid);}
   gl.useProgram(PP.p);
   // 블랙홀 그림자
   const bd=new Float32Array(bhs.length*4);bhs.forEach((b,k)=>{bd[k*4]=b.x;bd[k*4+1]=b.y;bd[k*4+2]=b.z;bd[k*4+3]=b.rSh*2.2;});
@@ -1066,7 +1129,7 @@ function render(){
   if(bhs.length){gl.useProgram(BP.p);gl.uniform1f(BP.u.uMode,1);gl.bindVertexArray(bhVAO);gl.drawArrays(gl.POINTS,0,bhs.length);}
   // 선들: 펄서 빔, 제트, 궤도, 지나온 길, 놓기 미리보기
   lineData=[];
-  beams();jetLines();orbitLines();trailLines();ghostLines();
+  beams();jetLines();orbitLines();trailLines();ghostLines();ringBand();
   if(lineData.length){
     const a=new Float32Array(lineData);gl.useProgram(LP.p);gl.uniformMatrix4fv(LP.u.uVP,false,VP);gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,lineBuf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STREAM_DRAW);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.drawArrays(gl.LINES,0,a.length/7);}
@@ -1106,6 +1169,13 @@ function orbitLines(){
     for(let k=0;k<=96;k++){const nu=k/96*6.2832;const r=o.a*(1-o.e*o.e)/(1+o.e*Math.cos(nu));
       const p=[H.cx+r*(P[0]*Math.cos(nu)+Q[0]*Math.sin(nu)),H.cy+r*(P[1]*Math.cos(nu)+Q[1]*Math.sin(nu)),H.cz+r*(P[2]*Math.cos(nu)+Q[2]*Math.sin(nu))];
       if(prev)line(prev,p,[.5,.85,.6,.55]);prev=p;}}
+}
+function ringBand(){
+  if(!RING.on||!RING.g||!RING.hist)return;const g=RING.g,L=RING.L;const a=norm(cross(L,[0.37,0.11,0.92])),b=cross(L,a);
+  const NB=RING.hist.length,c=RING.col;const col=[Math.min(1,c[0]*1.4+.1),Math.min(1,c[1]*1.4+.1),Math.min(1,c[2]*1.4+.1)];
+  for(let k=0;k<NB*2;k++){const f=k/(NB*2);const w=RING.hist[Math.floor(f*NB)];if(w<0.05)continue;const r=RING.rin+(RING.rout-RING.rin)*f;
+    let prev=null;for(let s2=0;s2<=96;s2++){const an=s2/96*6.2832;const q=[g.cx+r*(a[0]*Math.cos(an)+b[0]*Math.sin(an)),g.cy+r*(a[1]*Math.cos(an)+b[1]*Math.sin(an)),g.cz+r*(a[2]*Math.cos(an)+b[2]*Math.sin(an))];
+      if(prev)line(prev,q,[col[0],col[1],col[2],0.3*w]);prev=q;}}
 }
 function updateTrailsKeys(){const alive=new Set();for(const g of groups)if(g.n>=30)alive.add(g.pid);for(const b of bhs)alive.add(b.pid);for(const k of [...trails.keys()])if(!alive.has(k))trails.delete(k);}
 function trailRecord(){
@@ -1205,6 +1275,7 @@ function infoPanel(){
     h+=row('평균 온도',fmtT(g.Tavg));h+=row('가장 뜨거운 곳',fmtT(g.Tmax));
     if(g.kind==='ns'&&g.hz>0.05)h+=row('자전',`1초에 ${g.hz>=100?g.hz.toFixed(0):g.hz.toFixed(2)}바퀴 (주기 ${(1000/g.hz).toFixed(g.hz>100?2:1)} ms)`);
     h+=row('알갱이',g.n.toLocaleString()+'개');
+    if(RING.g&&RING.g.pid===g.pid){h+=row('로슈 한계','약 '+Math.round(RING.rR*space.L).toLocaleString()+' km');if(RING.on)h+=row('고리',`${Math.round(RING.rin*space.L).toLocaleString()}~${Math.round(RING.rout*space.L).toLocaleString()} km · 조각 ${RING.n}개`);}
     h+=row('상태',g.rigid?'조용히 이동 중':'출렁이는 중');
     if(g.orbit&&g.moonOf){const o=g.orbit;h+=row('도는 천체',o.host.name);h+=row('궤도 반지름','약 '+Math.round(o.a*space.L).toLocaleString()+' km');h+=row('한 바퀴',fmtSec(o.P*space.T));h+=row('찌그러진 정도',o.e.toFixed(2));}
     // 재료 막대
@@ -1243,6 +1314,7 @@ function labels(){
   const big=groups.filter(g=>g.n>=25).sort((a,b)=>b.M-a.M).slice(0,16);
   for(const g of big)put(g.cx,g.cy,g.cz,g.R,g.name);
   for(const b of bhs)put(b.x,b.y,b.z,b.rSh,b.name,'bh');
+  if(RING.on&&RING.g){const g=RING.g,L=RING.L;const a=norm(cross(L,basis.f));const r=RING.rout;put(g.cx+a[0]*r,g.cy+a[1]*r,g.cz+a[2]*r,0,'고리');}
   for(;k<lblPool.length;k++)lblPool[k].style.display='none';
 }
 // ================= 중력파 그림 =================
@@ -1334,6 +1406,7 @@ const SCENES={
     {name:'지구를 스치고 지나가는 화성',speed:2,go(){placeBody(C('earth'),[0,0,0],[0,0,0]);placeBody(C('mars'),[-7,0,1.25],[1.3,0,0]);}},
     {name:'두 바다 행성 정면 충돌',speed:2,go(){placeBody(C('ocean'),[-3.5,0,0],[0.25,0,0]);placeBody(C('ocean'),[3.5,0,0],[-0.25,0,0]);}},
     {name:'로슈 한계 안쪽을 도는 달 (찢어짐)',speed:3,go(){placeBody(C('earth'),[0,0,0],[0,0,0]);const v=Math.sqrt(1.0123/2.3);placeBody(C('moon'),[2.3,0,0],[0,0,v]);}},
+    {name:'로슈 한계 안으로 들어온 큰 위성 (고리가 생김)',speed:3,go(){placeBody(C('earth'),[0,0,0],[0,0,0]);const d=2.6,v=Math.sqrt(1.107/d);placeBody({...C('mars'),name:'큰 위성'},[d,0,0],[0,0,v]);}},
     {name:'지구로 떨어지는 달',speed:2,go(){placeBody(C('earth'),[0,0,0],[0,0,0]);placeBody(C('moon'),[4,0,0],[0,0,0.18]);}},
   ],
   ns:[
@@ -1352,7 +1425,7 @@ function loadScene(k){
 }
 // ================= 화면 조작 =================
 function ev(t){events.push({t:simT,txt:t});if(events.length>40)events.shift();const el=$('log');el.innerHTML=events.slice(-7).map(e=>`<div><i>${fmtSec(e.t*space.T)}</i>${e.txt}</div>`).join('');}
-function clearAll(quiet){N=0;origins=[];groups=[];bhs=[];jets=[];trails.clear();simT=0;stepCount=0;deadCount=0;ejMass=0;kilonovaSaid=false;mergeStates=[];saidColl.clear();
+function clearAll(quiet){N=0;origins=[];groups=[];bhs=[];jets=[];trails.clear();simT=0;stepCount=0;deadCount=0;ejMass=0;kilonovaSaid=false;RING.g=null;RING.on=false;RING.said=false;mergeStates=[];saidColl.clear();
   gw.hist=[];gw.Qs=[];gw.last=-1;gw.env=0;gw.f=0;gw.peak=1e-9;gw.ph0=null;sel=null;cam.follow=0;moonSeq=0;events.length=0;$('log').innerHTML='';infoPanel();if(!quiet)ev('모두 지웠습니다.');}
 function actionCenter(){
   // 큰 천체들(전체 질량의 5% 이상)의 질량 중심
@@ -1479,7 +1552,7 @@ requestAnimationFrame(loop);
 window.__dbg={get N(){return N;},groups:()=>groups,bhs:()=>bhs,step,regroup,loadScene,setSpace,placeBody,C,get simT(){return simT;},gw,TUNE,pickDt,fitView,cam,setQuality,
   stats(){const g=groups.map(g=>({name:g.name,n:g.n,M:+g.M.toFixed(3),R:+g.R.toFixed(3),rigid:g.rigid,cx:+g.cx.toFixed(2),cz:+g.cz.toFixed(2),disp:g.disp&&+g.disp.toFixed(3)}));return{t:simT,N,g,bh:bhs.map(b=>({M:b.M,x:b.x})),ej:ejMass};},
   run(units){let d=0;let k=0;while(d<units&&k<200000){const dt=pickDt(units-d);step(dt);d+=dt;k++;}return k;},
-  render(){camUpdate();render();},freeze,unfreeze,origins:()=>origins,
+  render(){camUpdate();render();},L(){let Lx=0,Ly=0,Lz=0,cx=0,cy=0,cz=0,M=0;for(let i=0;i<N;i++){M+=pm[i];cx+=pm[i]*px[i];cy+=pm[i]*py[i];cz+=pm[i]*pz[i];}cx/=M;cy/=M;cz/=M;for(let i=0;i<N;i++){const dx=px[i]-cx,dy=py[i]-cy,dz=pz[i]-cz;Lx+=pm[i]*(dy*vz[i]-dz*vy[i]);Ly+=pm[i]*(dz*vx[i]-dx*vz[i]);Lz+=pm[i]*(dx*vy[i]-dy*vx[i]);}return [Lx,Ly,Lz].map(v=>+v.toExponential(2));},freeze,unfreeze,origins:()=>origins,
   cnt(){buildActive();buildGrid(act,nAct,h);let c=0,m=0,t=performance.now();for(let k=0;k<nAct;k++){m+=gather(act[k],h2);}const tg=performance.now()-t;return{nAct,m:m/nAct,tg,h,s};},
   prof(){const T={};let t=performance.now();buildActive();T.act=performance.now()-t;t=performance.now();for(let k=0;k<5;k++){fluid(act,nAct,0.001);}T.fluid5=performance.now()-t;t=performance.now();nS=0;for(let k=0;k<nAct;k++){const i=act[k];sx[nS]=px[i];sy[nS]=py[i];sz[nS]=pz[i];sm[nS]=pm[i];nS++;}buildTree();T.tree=performance.now()-t;t=performance.now();for(let k=0;k<nAct;k++){const i=act[k];accelAt(px[i],py[i],pz[i]);}T.grav=performance.now()-t;t=performance.now();for(let k=0;k<5;k++)buildGrid(act,nAct,h);T.grid5=performance.now()-t;t=performance.now();pickDt(1);T.pick=performance.now()-t;t=performance.now();regroup();T.regroup=performance.now()-t;T.nodes=nNodes;return T;}};
 </script>
