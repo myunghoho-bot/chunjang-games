@@ -56,6 +56,15 @@ canvas{display:block}
 #tip{position:fixed;z-index:9;pointer-events:none;background:rgba(5,9,18,.92);border:1px solid var(--line);border-radius:6px;padding:4px 8px;
   font-size:12px;display:none;white-space:nowrap}
 #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:var(--bg);font-size:15px;color:var(--dim);text-align:center;line-height:1.7}
+#x3{position:fixed;inset:0;z-index:30;display:none;background:#000}
+#gl3{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#x3hud{position:absolute;left:12px;top:10px;right:12px;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+#x3hud>*{pointer-events:auto}
+#x3info{background:rgba(8,13,24,.78);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:13px;line-height:1.5;max-width:560px}
+#x3pos{background:rgba(8,13,24,.78);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:12px;color:#c6d2e3;font-variant-numeric:tabular-nums}
+#x3help{position:absolute;left:12px;bottom:12px;background:rgba(8,13,24,.7);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:11.5px;color:#9fb0c8}
+#x3pad{position:absolute;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(2,54px);gap:6px}
+#x3pad button{height:46px;font:inherit;font-size:12px;color:#e6edf7;background:rgba(8,13,24,.72);border:1px solid var(--line);border-radius:8px;touch-action:none}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:19;background:var(--bg);color:var(--dim);font-size:14px;transition:opacity .6s}
 @media (max-height:520px), (max-width:900px){
   .title{display:none}
@@ -95,8 +104,11 @@ canvas{display:block}
   <button class="btn" id="bPlates">판 색</button>
   <button class="btn" id="bGhost">지금 해안선</button>
   <button class="btn" id="bAge">바다 나이</button>
+  <button class="btn on" id="bBound">판 경계</button>
+  <button class="btn on" id="bArrow">방향</button>
   <button class="btn on" id="bGrid">경위선</button>
   <button class="btn" id="bKorea">한반도</button>
+  <button class="btn" id="b3d" style="border-color:rgba(95,179,214,.7);color:#bfe6f7">3D 탐험</button>
 </div>
 <div id="legend"></div>
 <div id="side">
@@ -104,6 +116,7 @@ canvas{display:block}
     <h3>새 행성 만들기</h3>
     <label>판 수 <select id="sPlates"><option>6</option><option selected>9</option><option>12</option></select></label>
     <label>대륙 양 <select id="sCont"><option value="0.22">적게</option><option value="0.32" selected>보통</option><option value="0.45">많이</option></select></label>
+    <label>시작 <select id="sStart"><option value="magma" selected>마그마 바다부터</option><option value="ready">대륙이 있는 행성</option></select></label>
     <label>열점(화산섬) <select id="sHot"><option value="0">없음</option><option value="4" selected>4곳</option><option value="8">8곳</option></select></label>
     <div style="display:flex;gap:6px;margin:6px 0 8px"><button class="btn" id="bNew" style="flex:1">새 행성</button></div>
   </div>
@@ -125,6 +138,11 @@ canvas{display:block}
   <canvas id="tl"></canvas>
 </div>
 <div id="tip"></div>
+<div id="x3"><canvas id="gl3"></canvas>
+  <div id="x3hud"><button class="btn" id="x3close">지도로</button><div id="x3info"></div><div id="x3pos"></div></div>
+  <div id="x3help">W A S D 이동 · 끌어서 둘러보기 · E 위로 · Q 아래로 · Shift 빠르게 · 휠 빠르기 · Esc 지도로</div>
+  <div id="x3pad"><button id="x3u">위로</button><button id="x3f">앞으로</button><button id="x3d">아래로</button><button id="x3b">뒤로</button></div>
+</div>
 <div id="loading">지도를 불러오는 중입니다</div>
 <div id="err"></div>
 
@@ -376,6 +394,7 @@ const FS2 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uF; uniform sampler2D uD1;
 uniform int uMode; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
+uniform int uBound; uniform vec3 uW[17]; uniform float uMagma; uniform float uSea; uniform float uBarren; uniform float uTime;
 uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uCold; uniform float uHot; uniform float uDead; uniform int uRem;
 ${COMMON}
 out vec4 o;
@@ -455,10 +474,18 @@ void main(){
   }
   vec3 col;
   float fw = max(abs(eR - eL), abs(eU - eD)) * 0.5 + 1.0;
-  float landT = smoothstep(-fw * 0.5, fw * 0.5, e);
-  vec3 wc = (uMode == 1 && uShowAge == 1) ? mix(ageCol(f.a), waterCol(-e), smoothstep(-1200., -150., e)) : waterCol(-e);
+  // 바다가 아직 덜 찼으면(무작위 행성 초기) 물 높이가 낮음
+  float seaL = uMode == 1 ? mix(-7000.0, 0.0, uSea) : 0.0;
+  float landT = smoothstep(-fw * 0.5, fw * 0.5, e - seaL);
+  vec3 wc = (uMode == 1 && uShowAge == 1) ? mix(ageCol(f.a), waterCol(seaL - e), smoothstep(-1200., -150., e)) : waterCol(seaL - e);
   wc *= 0.92 + 0.16 * clamp(lam, 0.0, 1.5) * 0.6;
   vec3 lc = landCol(lat, e, moist, uMode == 0 ? f.a : 0.5);
+  if (uMode == 1 && uBarren > 0.001) {
+    // 생명이 땅에 퍼지기 전: 맨 바위(낮은 곳은 검은 현무암, 높은 곳은 회갈색)
+    vec3 rock = mix(vec3(.25,.24,.24), vec3(.50,.44,.38), smoothstep(-1500.0, 1500.0, e));
+    rock = mix(rock, vec3(.62,.58,.54), smoothstep(2500.0, 5000.0, e));
+    lc = mix(lc, rock * (0.9 + 0.2 * vnoise(llVec(ll) * 40.0)), uBarren);
+  }
   float ice = uMode == 0 ? f.g : 0.0;
   float glac = uGlac * smoothstep(54.0, 64.0, abs(lat)) * step(0.0, -lat + 30.0);
   lc = mix(lc, vec3(.91,.94,.97), max(smoothstep(30.0, 260.0, ice), glac));
@@ -512,10 +539,36 @@ void main(){
     vec3 pcol = hsv(uPlateHue[id], 0.65, 0.95);
     col = mix(col, col * 0.55 + pcol * 0.5, 0.33);
   }
-  if (uShowPlates == 1) {
-    int iR = int(F(pc + ivec2(1, 0)).b + 0.5), iU = int(F(pc + ivec2(0, 1)).b + 0.5);
-    int iL = int(F(pc + ivec2(-1, 0)).b + 0.5), iD = int(F(pc + ivec2(0, -1)).b + 0.5);
-    if ((iR != id || iU != id || iL != id || iD != id) && id > 0) col = mix(col, vec3(1.0, 0.93, 0.75), 0.85);
+  float bnd = 0.0;
+  if ((uBound == 1 || uMagma > 0.01) && id > 0) {
+    ivec2 offs[4] = ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1));
+    for (int k = 0; k < 4; k++) {
+      int j = int(F(pc + offs[k]).b + 0.5);
+      if (j == id || j <= 0) continue;
+      vec2 l2; if (!screenLL(gl_FragCoord.xy + vec2(offs[k]) * 2.0, l2)) continue;
+      vec3 p = llVec(ll), q = llVec(l2);
+      vec3 n = normalize(q - p + 1e-9);
+      vec3 rel = cross(uW[j], p) - cross(uW[id], p);     // 이웃 판이 이 판에 대해 움직이는 방향
+      float r = dot(rel, n) / (length(rel) + 1e-7);
+      vec3 bc = r > 0.35 ? vec3(1.0, 0.32, 0.22) : r < -0.35 ? vec3(0.32, 0.6, 1.0) : vec3(0.35, 0.95, 0.5);
+      if (uBound == 1 && uMagma < 0.5) col = mix(col, bc, 0.9);
+      bnd = 1.0;
+      break;
+    }
+  }
+  // 마그마 바다: 처음엔 전부 녹아 있고, 식으면서 검은 껍질 사이로 빨간 틈이 빛남
+  if (uMode == 1 && uMagma > 0.001) {
+    vec3 sp = llVec(ll);
+    float n1 = vnoise(sp * 7.0 + vec3(uTime * 0.03, 0.0, uTime * 0.02));
+    float n2 = vnoise(sp * 21.0 - vec3(0.0, uTime * 0.05, 0.0));
+    float n3 = vnoise(sp * 55.0 + vec3(uTime * 0.04));
+    float cracks = max(1.0 - smoothstep(0.0, 0.05, abs(n1 - 0.5)), (1.0 - smoothstep(0.0, 0.04, abs(n2 - 0.5))) * 0.8);
+    cracks = max(cracks, bnd);
+    vec3 hot = mix(vec3(.85,.18,.03), vec3(1.0,.72,.22), n2 * 0.7 + n3 * 0.3);
+    vec3 crust = vec3(.11,.09,.09) * (0.55 + 0.6 * clamp(lam, 0.0, 1.4)) * (0.8 + 0.4 * n3);
+    float molten = smoothstep(0.5, 1.0, uMagma);
+    vec3 lava = mix(crust + hot * cracks * (0.4 + 0.6 * uMagma), hot * (0.75 + 0.45 * n1), molten);
+    col = mix(col, lava, smoothstep(0.0, 0.3, uMagma));
   }
   // 지금 해안선
   if (uGhost == 1) {
@@ -582,7 +635,7 @@ function mkTex(w, h, linear, internal, format, type, data) {
 
 /* ---------- 화면 상태 ---------- */
 const view = { lon0: 0, y: 0, zoom: 1, proj: 0, tz: 1, tlon: 0, ty: 0 };
-const opt = { names: true, plates: false, ghost: false, age: false, grid: true, korea: false };
+const opt = { names: true, plates: false, ghost: false, age: false, grid: true, korea: false, bound: true, arrow: true };
 let W = 0, H = 0, DPR = 1, fbo = null, fboTex = null, fboW = 0, fboH = 0;
 function panelH() { return $('bottom').offsetHeight; }
 function resize() {
@@ -643,6 +696,7 @@ async function loadEarth() {
   x.drawImage(a, 0, 0); const A = x.getImageData(0, 0, w, h).data;
   x.clearRect(0, 0, w, h); x.drawImage(b, 0, 0); const B = x.getImageData(0, 0, w, h).data;
   const n = w * h, hf = new Uint16Array(n * 4), id8 = new Uint8Array(n * 4);
+  const E0 = new Float32Array(n), MT = new Float32Array(n), IC = new Float32Array(n);
   const capS = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
   for (let i = 0; i < n; i++) {
     const r = A[i*4], g = A[i*4+1], bl = A[i*4+2];
@@ -652,6 +706,7 @@ async function loadEarth() {
     else { const t = (r - 81) / 174; el = t * t * 2000; }
     const mt = Math.pow(g / 255, 2) * 7000, ic = Math.pow(bl / 255, 2) * 3600;
     hf[i*4] = toHalf(el); hf[i*4+1] = toHalf(mt); hf[i*4+2] = toHalf(ic); hf[i*4+3] = toHalf(crust);
+    E0[i] = el; MT[i] = mt; IC[i] = ic;
     id8[i*4] = B[i*4]; id8[i*4+1] = B[i*4+1]; id8[i*4+2] = B[i*4+2]; id8[i*4+3] = 255;
     const pid = B[i*4];
     if (pid > 0 && crust) {
@@ -674,6 +729,9 @@ async function loadEarth() {
   earth.caps = cen.map((c, i) => c ? [c[0], c[1], c[2], Math.cos(Math.min(PI, Math.acos(clamp(minDot[i], -1, 1)) + 0.03))] : [0, 0, 1, 2]);
   earth.tex1 = mkTex(w, h, true, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, hf);
   earth.tex2 = mkTex(w, h, false, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, id8);
+  earth.cpuPid = new Uint8Array(n); earth.cpuCrust = new Uint8Array(n); earth.cpuBorn = new Uint8Array(n); earth.cpuGrp = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { earth.cpuPid[i] = B[i * 4]; earth.cpuCrust[i] = A[i * 4] > 0 ? 1 : 0; earth.cpuBorn[i] = B[i * 4 + 1]; earth.cpuGrp[i] = B[i * 4 + 2]; }
+  earth.cpuE0 = E0; earth.cpuMt = MT; earth.cpuIce = IC;
   earth.w = w; earth.h = h; earth.ready = true;
 }
 
@@ -695,7 +753,7 @@ function periodAt(T) { for (const p of PERIODS) if (T >= p[0] && T < p[1]) retur
 
 /* ---------- 무작위 행성 ---------- */
 const WORKER_SRC = `
-let BIG = false, W, H, N, V, elev, age, pid, cont, bump, hot = [], rnd, contTarget = 0, CW = null, STEP = 0;
+let MAGMA = false, FINAL = 0, BIG = false, W, H, N, V, elev, age, pid, cont, bump, hot = [], rnd, contTarget = 0, CW = null, STEP = 0;
 function mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hash(x,y,z,s){ let h = (x*374761393 + y*668265263 + z*2147483647 + s*1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function vn(x,y,z,s){
@@ -756,7 +814,17 @@ function init(m){
   }
   const sorted = Float32Array.from(f).sort();
   // 위도 보정 없이 칸 비율로 대충 문턱 정하기(극지방 칸이 작으니 조금 덜어냄)
-  const thr = sorted[Math.floor(N * (1 - m.cont * 0.92))];
+  let thr = sorted[Math.floor(N * (1 - m.cont * 0.92))];
+  MAGMA = !!m.magma;
+  CW = new Float32Array(H); for (let y = 0; y < H; y++) CW[y] = Math.cos(Math.PI/2 - (y+0.5)/H*Math.PI);
+  FINAL = 0; for (let i = 0; i < N; i++) if (f[i] > thr) FINAL += CW[(i / W) | 0];
+  if (MAGMA){
+    // 원시 땅덩어리: 작고 많은 섬(대륙 목표의 약 5분의 1)
+    for (let i = 0; i < N; i++){ const x = V[i*3], y = V[i*3+1], z = V[i*3+2];
+      f[i] = fbm(x*6+5, y*6, z*6, S+41, 4) * 0.85 + fbm(x*14, y*14, z*14, S+43, 3) * 0.25; }
+    const s2 = Float32Array.from(f).sort();
+    thr = s2[Math.floor(N * (1 - m.cont * 0.2))];
+  }
   for (let i = 0; i < N; i++){
     const x = V[i*3], y = V[i*3+1], z = V[i*3+2];
     if (f[i] > thr){
@@ -781,8 +849,8 @@ function init(m){
       for (const j of cells) pid[j] = bp;
     } }
   coastShape(200);
-  CW = new Float32Array(H); for (let y = 0; y < H; y++) CW[y] = Math.cos(Math.PI/2 - (y+0.5)/H*Math.PI);
   contTarget = 0; for (let i = 0; i < N; i++) if (cont[i]) contTarget += CW[(i / W) | 0];
+  if (MAGMA){ for (let i = 0; i < N; i++) if (!cont[i]){ age[i] = 0; elev[i] = oceanDepth(0); } }
   hot = [];
   for (let k = 0; k < m.hot; k++){ const u = rnd()*1.6-0.8, t = rnd()*Math.PI*2, r = Math.sqrt(1-u*u); hot.push([r*Math.cos(t), r*Math.sin(t), u]); }
   const st0 = stats(null); st0.big = BIG; return st0;
@@ -942,8 +1010,9 @@ function step(m){
   // 처음보다 대륙이 줄었을 때만, 모자란 만큼 대륙 가장자리에서 조금씩.
   STEP++;
   { let cc = 0; for (let i = 0; i < N; i++) if (cont[i]) cc += CW[(i / W) | 0];
-    if (cc < contTarget){
-      const q = Math.min(0.5, (contTarget - cc) / contTarget * 5) * Math.min(1, dt / 2);
+    const tgt = MAGMA ? Math.max(contTarget, FINAL * Math.min(1, 0.2 + 0.8 * Math.min(1, Math.max(0, ((m.T || 0) - 250) / 900)))) : contTarget;
+    if (cc < tgt){
+      const q = Math.min(0.5, (tgt - cc) / tgt * 5) * Math.min(1, dt / 2);
       const thr = 1 - q;   // 매끈한 잡음이 이보다 크면 자람 → 칸이 하나씩이 아니라 덩어리로
       const add = [];
       for (let y = 1; y < H-1; y++) for (let x = 0; x < W; x++){
@@ -1022,9 +1091,9 @@ function newPlanet() {
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseDone = {}; rnd.magma = $('sStart').value === 'magma'; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
-  rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value });
+  rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value, magma: rnd.magma });
   addLog('새 행성이 생겼습니다. 판 ' + K + '개.');
 }
 function setPlateSpeed(p, first) {
@@ -1054,6 +1123,7 @@ function fmtElapsed(T) {
   return (eok ? eok + '억 ' : '') + (man ? (man >= 1000 ? Math.floor(man / 1000) + ',' + String(man % 1000).padStart(3, '0') : man) + '만' : '') + ' 년';
 }
 function upload(msg) {
+  rnd.pidSnap = msg.p; rnd.eSnap = msg.e;
   const n = TUNE.rndW * TUNE.rndH, hf = new Uint16Array(n * 4), id8 = new Uint8Array(n * 4);
   const h1 = toHalf(1);
   for (let i = 0; i < n; i++) { hf[i*4] = toHalf(msg.e[i]); hf[i*4+1] = toHalf(msg.a[i]); hf[i*4+3] = h1; id8[i*4] = msg.p[i]; id8[i*4+3] = 255; }
@@ -1083,7 +1153,7 @@ function onWorker(ev) {
     if (pi.area > 0 && !pl.alive) pl.alive = true;
   }
   if (!rnd.started) {
-    addLog(st.big ? '큰 대륙이 몇 개 있는 행성입니다.' : '중간 크기 대륙이 여럿 흩어진 행성입니다.');
+    addLog(rnd.magma ? PHASE_EVENTS[0][1] : st.big ? '큰 대륙이 몇 개 있는 행성입니다.' : '중간 크기 대륙이 여럿 흩어진 행성입니다.');
     rnd.started = true;
     for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive) setPlateSpeed(p, true);
     $('loading').style.opacity = 0;
@@ -1104,6 +1174,7 @@ function onWorker(ev) {
       if (c < 6) continue;
       const A = rnd.plates[a], B = rnd.plates[b];
       if (!A.alive || !B.alive) continue;
+      if (rnd.magma && sim.T < 280) continue;   // 마그마·바다가 생기는 동안엔 작은 땅덩어리끼리 합치지 않음
       if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) {
         // 방금 갈라진 두 조각이 다시 부딪힘 → 붙지 않고 다시 밀어냄(겹쳐서 땅이 깎이지 않게)
         const xi = A.sepAxis && A.sep[b] > sim.T ? a : B.sepAxis && B.sep[a] > sim.T ? b : 0;
@@ -1232,13 +1303,30 @@ function rndUpdate(dtSim) {
     else if (!pl.doomSaid) { pl.doomSaid = 1; addLog(`판 ${J(p, '이', '가')} 오래되어 무거워졌습니다. 다른 판 밑으로 가라앉기 시작합니다.`); }
   }
   rnd.reqT = sim.T; rnd.busy = true; rnd.merge = merge; rnd.split = split;
-  rnd.worker.postMessage({ type: 'step', dt: sim.T - rnd.snapT, rots, merge, split, protect });
+  rnd.worker.postMessage({ type: 'step', dt: sim.T - rnd.snapT, rots, merge, split, protect, T: sim.T });
 }
 
+function rndPhase(T) {
+  if (!rnd.magma) return { magma: 0, sea: 1, barren: 0 };
+  return { magma: 1 - smooth(0, 150, T), sea: smooth(110, 280, T), barren: 1 - smooth(1300, 2100, T) };
+}
+const PHASE_EVENTS = [
+  [0, '행성이 막 생겼습니다. 표면 전체가 녹은 마그마 바다입니다.'],
+  [60, '표면이 식어 얇은 검은 껍질이 생깁니다. 껍질 사이 틈으로 용암이 빛납니다.'],
+  [130, '하늘의 수증기가 비가 되어 내리기 시작합니다. 낮은 곳부터 바다가 생깁니다.'],
+  [280, '바다가 다 찼습니다. 작은 원시 땅덩어리들이 바다에 떠 있습니다.'],
+  [600, '작은 땅덩어리들이 부딪히고 붙으며 점점 큰 대륙이 됩니다.'],
+  [1300, '바닷속 생명이 땅으로 올라오기 시작합니다.'],
+  [2100, '식물이 땅을 덮었습니다.'],
+];
+function phaseCheck() {
+  if (!rnd.magma) return;
+  for (const e of PHASE_EVENTS) if (sim.T >= e[0] && !rnd.phaseDone[e[0]]) { rnd.phaseDone[e[0]] = 1; if (e[0] > 0) addLog(e[1]); }
+}
 function climAt(T) {
   const p = rnd.climPh || [0, 0, 0];
   const c = 0.55 * Math.sin(2 * PI * T / 95 + p[0]) + 0.4 * Math.sin(2 * PI * T / 240 + p[1]) + 0.25 * Math.sin(2 * PI * T / 37 + p[2]);
-  const k = 1 - smooth(TUNE.lockStart - 50, TUNE.lockStart, T);       // 조석 고정 뒤엔 별이 기후를 정함
+  const k = (1 - smooth(TUNE.lockStart - 50, TUNE.lockStart, T)) * rndPhase(T).sea;       // 조석 고정 뒤엔 별이 기후를 정함, 바다가 생기기 전엔 없음
   return { cold: clamp((-c - 0.35) / 0.45, 0, 1) * k, hot: clamp((c - 0.35) / 0.45, 0, 1) * k };
 }
 function climCheck() {
@@ -1286,6 +1374,14 @@ function setView(prog) {
   gl.uniform1f(prog.u.uOffY, offY());
   gl.uniform1i(prog.u.uProj, view.proj);
   gl.uniform1f(prog.u.uYMax, yMax());
+}
+const wBuf = new Float32Array(17 * 3);
+function earthW(name, T) {
+  const q1 = earthQ(name, T + 0.25), q0 = earthQ(name, T - 0.25);
+  let d = qmul(q1, qconj(q0)); if (d[0] < 0) d = d.map(c => -c);
+  const s = Math.hypot(d[1], d[2], d[3]); if (s < 1e-12) return [0, 0, 0];
+  const ang = 2 * Math.atan2(s, d[0]) / 0.5;
+  return [d[1] / s * ang, d[2] / s * ang, d[3] / s * ang];
 }
 const rotBuf = new Float32Array(16 * 9), nrotBuf = new Float32Array(16 * 9), capBuf = new Float32Array(16 * 4);
 function draw() {
@@ -1340,6 +1436,14 @@ function draw() {
   gl.uniform1i(P2.u.uShowAge, opt.age ? 1 : 0);
   gl.uniform1i(P2.u.uGhost, isE && opt.ghost ? 1 : 0);
   gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0);
+  gl.uniform1i(P2.u.uBound, opt.bound ? 1 : 0);
+  for (let i = 1; i <= 16; i++) {
+    const w = isE ? (i < 16 ? earthW(PLATES[i], T) : [0, 0, 0]) : (rnd.plates[i] && rnd.plates[i].alive ? rnd.plates[i].w : [0, 0, 0]);
+    wBuf[i * 3] = w[0]; wBuf[i * 3 + 1] = w[1]; wBuf[i * 3 + 2] = w[2];
+  }
+  gl.uniform3fv(P2.u.uW, wBuf);
+  { const ph = isE ? { magma: 0, sea: 1, barren: 0 } : rndPhase(T);
+    gl.uniform1f(P2.u.uMagma, ph.magma); gl.uniform1f(P2.u.uSea, ph.sea); gl.uniform1f(P2.u.uBarren, ph.barren); gl.uniform1f(P2.u.uTime, performance.now() / 1000); }
   gl.uniform1f(P2.u.uExag, TUNE.reliefExag);
   gl.uniform1f(P2.u.uEye, isE ? 0 : eyeAt(T));
   gl.uniform1f(P2.u.uDead, isE ? 0 : deadAt(T));
@@ -1354,6 +1458,7 @@ function draw() {
 }
 function drawOverlay() {
   ctx.clearRect(0, 0, W, H);
+  drawArrows();
   const T = sim.T, sc = scale() / DPR, fs = Math.round(clamp(sc / 10, 9, 13.5) * DPR), small = sc < 95;
   const MINOR = { '마다가스카르': 1, '질랜디아': 1, '아라비아': 1, '동아시아': 1, '동아프리카': 1, '하와이': 1, '그린란드': 1 };
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1407,8 +1512,59 @@ function drawOverlay() {
       if (!pl.alive || !pl.cen || pl.area < 0.02 * TUNE.rndW * TUNE.rndH / PI * 2) continue;
       const c = pl.carea > pl.area * 0.15 ? pl.ccen : pl.cen;
       const [la, lo] = toLL(qrot(pl.q, c));
-      label('판 ' + p, la, lo, false, 'rgba(225,232,245,.85)');
+      const sp = Math.hypot(pl.w[0], pl.w[1], pl.w[2]) * 6371 / 10;   // 판 가운데 기준 최대 빠르기(cm/년)
+      label('판 ' + p + ' · ' + sp.toFixed(1) + ' cm/년', la, lo, false, 'rgba(225,232,245,.9)');
     }
+  }
+}
+
+/* ---------- 판이 가는 방향 화살표 ---------- */
+function ownerAt(lat, lon) {
+  // 지금 이 자리에 와 있는 판 번호(없으면 0)
+  const v = vec(lat, lon);
+  if (sim.mode === 'earth') {
+    for (let i = 1; i < 16; i++) {
+      const u = qrot(qconj(earthQ(PLATES[i], sim.T)), v); const [la, lo] = toLL(u);
+      const x = Math.min(earth.w - 1, Math.floor((lo + 180) / 360 * earth.w)), y = Math.min(earth.h - 1, Math.floor((90 - la) / 180 * earth.h));
+      const k = y * earth.w + x; if (earth.cpuPid[k] === i && earth.cpuCrust[k]) return i;
+    }
+    return 0;
+  }
+  if (!rnd.pidSnap) return 0;
+  for (let p = 1; p <= 16; p++) {
+    const pl = rnd.plates[p]; if (!pl.alive) continue;
+    const u = qrot(qconj(pl.q), v); const [la, lo] = toLL(u);
+    const x = Math.min(TUNE.rndW - 1, Math.floor((lo + 180) / 360 * TUNE.rndW)), y = Math.min(TUNE.rndH - 1, Math.floor((90 - la) / 180 * TUNE.rndH));
+    if (rnd.pidSnap[y * TUNE.rndW + x] === p) return p;
+  }
+  return 0;
+}
+function plateW(p) { return sim.mode === 'earth' ? earthW(PLATES[p], sim.T) : rnd.plates[p].w; }
+function drawArrows() {
+  if (!opt.arrow) return;
+  if (sim.mode === 'random' && (!rnd.started || rndPhase(sim.T).magma > 0.6)) return;
+  const step = 74 * DPR;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const wc = {};
+  for (let sy = step * 0.6; sy < H - panelH() * DPR; sy += step) for (let sx = step * 0.5; sx < W; sx += step) {
+    const ll = unproject(sx, sy); if (!ll) continue;
+    const p = ownerAt(ll[0], ll[1]); if (!p) continue;
+    const w = wc[p] || (wc[p] = plateW(p));
+    const v = vec(ll[0], ll[1]), vel = cross(w, v);              // 라디안/백만 년
+    const cm = Math.hypot(vel[0], vel[1], vel[2]) * 6371 / 10;   // km/백만 년 = mm/년 → cm/년
+    if (cm < 0.15) continue;
+    const la = ll[0] * D2R, lo = ll[1] * D2R;
+    const e = [-Math.sin(lo), Math.cos(lo), 0], n = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)];
+    let dx = vel[0] * e[0] + vel[1] * e[1] + vel[2] * e[2], dy = -(vel[0] * n[0] + vel[1] * n[1] + vel[2] * n[2]);
+    const m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m;
+    const L = Math.min(40, 6 + cm * 4.2) * DPR;
+    const x0 = sx - dx * L / 2, y0 = sy - dy * L / 2, x1 = sx + dx * L / 2, y1 = sy + dy * L / 2;
+    const h = Math.min(7, 3 + L * 0.18) * DPR;
+    const path = () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      ctx.moveTo(x1, y1); ctx.lineTo(x1 - dx * h - dy * h * 0.6, y1 - dy * h + dx * h * 0.6);
+      ctx.moveTo(x1, y1); ctx.lineTo(x1 - dx * h + dy * h * 0.6, y1 - dy * h - dx * h * 0.6); };
+    path(); ctx.strokeStyle = 'rgba(5,10,20,.55)'; ctx.lineWidth = 3.4 * DPR; ctx.stroke();
+    path(); ctx.strokeStyle = 'rgba(255,250,235,.9)'; ctx.lineWidth = 1.5 * DPR; ctx.stroke();
   }
 }
 
@@ -1495,6 +1651,14 @@ function updateLegend() {
       <div class="grad" style="background:linear-gradient(90deg,#d9331f,#f28c2e,#ecdb4c,#5cb85c,#3876c7,#5c3d99)"></div>
       <div style="display:flex;justify-content:space-between"><span>새로 생김</span><span>2억 년</span></div>
       <div style="margin-top:4px;line-height:1.4">바다 바닥은 판이 벌어지는 곳에서 새로 생기고, 오래될수록 식어서 깊어집니다.</div>`;
+  } else if (opt.bound || opt.arrow) {
+    L.style.display = 'block';
+    L.innerHTML = (opt.bound ? `<div style="color:#dce5f1;margin-bottom:3px">판 경계</div>
+      <div class="sw"><i style="background:#ff5238;height:3px"></i>벌어짐 (해령·열곡)</div>
+      <div class="sw"><i style="background:#529aff;height:3px"></i>모임 (섭입·충돌)</div>
+      <div class="sw"><i style="background:#59f280;height:3px"></i>어긋남 (변환 단층)</div>` : '')
+      + (opt.arrow ? `<div class="sw" style="margin-top:4px"><i style="background:none;color:#fff;width:22px;text-align:center;font-style:normal">→</i>판이 가는 방향 (길수록 빠름)</div>` : '')
+      + (opt.ghost && sim.mode === 'earth' ? `<div class="sw"><i style="background:#ffc752;height:3px"></i>지금 해안선 자리</div>` : '');
   } else if (opt.ghost && sim.mode === 'earth') {
     L.style.display = 'block';
     L.innerHTML = `<div class="sw"><i style="background:#ffc752;height:3px"></i>지금 해안선 자리</div>`;
@@ -1521,6 +1685,13 @@ cv.addEventListener('pointermove', e => {
   view.tlon = drag.lon - (e.clientX - drag.x) / s;
   view.ty = drag.yy + (e.clientY - drag.y) / s;
   clampView();
+});
+cv.addEventListener('pointerdown', e => { X3.downAt = [e.clientX, e.clientY]; });
+cv.addEventListener('pointerup', e => {
+  if (!X3.pick || !X3.downAt || Math.hypot(e.clientX - X3.downAt[0], e.clientY - X3.downAt[1]) > 6) return;
+  const ll = unproject(e.clientX * DPR, e.clientY * DPR); if (!ll) return;
+  X3.pick = false; $('b3d').classList.remove('on'); cv.style.cursor = '';
+  x3Open(ll[0], ((ll[1] + 540) % 360) - 180);
 });
 const up = e => { pts.delete(e.pointerId); if (pts.size === 0) { drag = null; cv.classList.remove('drag'); } else if (pts.size === 1) { const [a] = [...pts.values()]; drag = { x: a[0], y: a[1], lon: view.tlon, yy: view.ty }; } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -1578,7 +1749,7 @@ document.querySelectorAll('#projSeg button').forEach(b => b.onclick = () => {
   view.proj = +b.dataset.p; document.querySelectorAll('#projSeg button').forEach(x => x.classList.toggle('on', x === b));
   view.y = view.ty = 0; clampView();
 });
-const toggles = { bNames: 'names', bPlates: 'plates', bGhost: 'ghost', bAge: 'age', bGrid: 'grid', bKorea: 'korea' };
+const toggles = { bNames: 'names', bPlates: 'plates', bGhost: 'ghost', bAge: 'age', bGrid: 'grid', bKorea: 'korea', bBound: 'bound', bArrow: 'arrow' };
 for (const id in toggles) $(id).onclick = () => { opt[toggles[id]] = !opt[toggles[id]]; $(id).classList.toggle('on', opt[toggles[id]]); updateLegend(); };
 function setMode(m) {
   sim.mode = m; lastEv = null;
@@ -1606,6 +1777,708 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('resize', () => { resize(); clampView(); });
+$('b3d').onclick = () => { X3.pick = !X3.pick; $('b3d').classList.toggle('on', X3.pick); cv.style.cursor = X3.pick ? 'crosshair' : '';
+  if (X3.pick) { lastEv = null; $('eventBox').innerHTML = '<div class="ev"><span class="when">3D 탐험</span>지도에서 들어가 볼 곳을 누르세요. 바다·해안·산 어디든 됩니다.</div>'; } };
+x3Controls();
+
+/* ================= 3D 탐험: 지도에서 고른 곳을 3D 땅·바다로 ================= */
+const X3 = { open: false, pick: false, gl: null, cv: null, env: null, cam: null, keys: {}, built: null, lastVeg: null, t0: 0 };
+
+// ---- 지금 시간의 높이 읽기(지도와 같은 자료) ----
+function elevAt(lat, lon) {
+  const v = vec(lat, lon);
+  let best = -1e9;
+  if (sim.mode === 'earth') {
+    const gf = groupFactors(sim.T), ice = iceFactors(sim.T, earth.ids);
+    for (let i = 1; i < 16; i++) {
+      const u = qrot(qconj(earthQ(PLATES[i], sim.T)), v); const [la, lo] = toLL(u);
+      const x = Math.min(earth.w - 1, Math.floor((lo + 180) / 360 * earth.w)), y = Math.min(earth.h - 1, Math.max(0, Math.floor((90 - la) / 180 * earth.h)));
+      const k = y * earth.w + x;
+      if (earth.cpuPid[k] !== i || !earth.cpuCrust[k]) continue;
+      const b = earth.cpuBorn[k];
+      if (b) { const born = b <= 100 ? b / 10 : b - 100; if (sim.T < -born) continue; }
+      const e = earth.cpuE0[k] + earth.cpuMt[k] * gf[earth.cpuGrp[k]] + earth.cpuIce[k] * ice[i - 1] * smooth(50, 64, Math.abs(lat));
+      if (e > best) best = e;
+    }
+    return best > -1e8 ? best : -4300;
+  }
+  if (!rnd.pidSnap || !rnd.eSnap) return -2500;
+  for (let p = 1; p <= 16; p++) {
+    const pl = rnd.plates[p]; if (!pl.alive) continue;
+    const u = qrot(qconj(pl.q), v); const [la, lo] = toLL(u);
+    const x = Math.min(TUNE.rndW - 1, Math.floor((lo + 180) / 360 * TUNE.rndW)), y = Math.min(TUNE.rndH - 1, Math.max(0, Math.floor((90 - la) / 180 * TUNE.rndH)));
+    const k = y * TUNE.rndW + x;
+    if (rnd.pidSnap[k] === p && rnd.eSnap[k] > best) best = rnd.eSnap[k];
+  }
+  return best > -1e8 ? best : -2500;
+}
+function seaLevelNow() { return sim.mode === 'random' ? (1 - rndPhase(sim.T).sea) * -7000 : 0; }
+
+// ---- 이 자리의 환경(생태계) ----
+function envAt(lat, lon) {
+  const T = sim.T, isE = sim.mode === 'earth';
+  const e0 = elevAt(lat, lon), sea = seaLevelNow();
+  let wet = 0, tot = 0;
+  for (const r of [3.5, 9]) for (let j = 0; j < 8; j++) {
+    const a = j * PI / 4; const la = clamp(lat + r * Math.sin(a), -89, 89), lo = lon + r * Math.cos(a) / Math.max(0.2, Math.cos(lat * D2R));
+    wet += elevAt(la, lo) < sea ? 1 : 0; tot++;
+  }
+  const moist = wet / tot, A = Math.abs(lat);
+  const ph = isE ? { magma: 0, sea: 1, barren: 0 } : rndPhase(T);
+  const cl = isE ? { cold: 0, hot: 0 } : climAt(T);
+  const dead = isE ? 0 : deadAt(T), eye = isE ? 0 : eyeAt(T), lock = isE ? 0 : smooth(TUNE.lockStart, TUNE.lockStart + 150, T);
+  // 생명
+  const plants = isE ? 1 : (1 - ph.barren) * (1 - dead);
+  const seaLife = isE ? 1 : smooth(800, 1300, T) * (1 - dead) * ph.sea;
+  const animals = isE ? 1 : smooth(2000, 2400, T) * (1 - dead);
+  // 얼음 위도
+  let iceLat = isE ? (T > -34 ? (lat < 0 ? 63 : (T > -3 ? 66 : 90)) : (T < -270 && lat < 0 ? 58 : 90)) : 74 - 30 * cl.cold + 30 * cl.hot;
+  if (isE && Math.abs(T) < 0.6 && lat > 0) iceLat = 70;
+  let iceHere = A > iceLat;
+  if (isE && earth.cpuIce) { /* 그린란드·남극 얼음 자료는 높이에 이미 들어 있음 */ }
+  // 눈알 행성 구역
+  let zone = 'normal';
+  if (eye > 0.05 || lock > 0.5) {
+    const th = Math.acos(clamp(Math.cos(lat * D2R) * Math.cos(lon * D2R), -1, 1)) / D2R;
+    if (th < 24 * smooth(0.35, 1, eye)) zone = 'lava';
+    else if (th < 62 * eye) zone = 'dry';
+    else if (th > 175 - 67 * eye) zone = 'ice';
+  }
+  if (dead > 0.5) zone = 'frozen';
+  if (ph.magma > 0.4) zone = 'magma';
+  // 바이옴
+  const hot = cl.hot, dry = clamp(1.1 - moist * 1.3, 0, 1);
+  let b;
+  if (zone === 'magma') b = 'magma';
+  else if (zone === 'frozen') b = 'frozen';
+  else if (zone === 'lava') b = 'lava';
+  else if (zone === 'ice' || iceHere) b = 'ice';
+  else if (zone === 'dry') b = 'desert';
+  else if (plants < 0.3) b = 'barren';
+  else if (e0 > 3800 - A * 25) b = 'alpine';
+  else if (A < 13) b = (dry > 0.55 || hot > 0.5) ? 'savanna' : 'rainforest';
+  else if (A < 33) b = (dry > 0.4 || hot > 0.4) ? 'desert' : 'savanna';
+  else if (A < 55) b = dry > 0.65 ? 'steppe' : 'temperate';
+  else if (A < 67) b = 'taiga';
+  else b = 'tundra';
+  const NAME = { magma: '마그마 바다', frozen: '얼어붙은 행성', lava: '녹은 땅(별 바로 아래)', ice: '얼음 지대', desert: '사막', barren: '맨 바위(생명 전)',
+    alpine: '높은 산', rainforest: '열대 우림', savanna: '사바나', steppe: '초원', temperate: '온대 숲', taiga: '침엽수림(타이가)', tundra: '툰드라' };
+  // 시대(진짜 지구)
+  const era = isE ? { grass: T > -30, flower: T > -110, dino: T < -66 && T > -235, birds: T > -150, whale: T > -40, plesio: T < -66 && T > -205 }
+                  : { grass: T > 2300, flower: T > 2200, dino: false, birds: T > 2300, whale: T > 2400, plesio: false };
+  const seaTemp = A < 28 ? 'warm' : A < 58 ? 'cool' : 'cold';
+  let name = NAME[b];
+  if (e0 < sea - 5 && b !== 'magma') {
+    const d = sea - e0, ts = A < 28 ? 'warm' : A < 58 ? 'cool' : 'cold';
+    name = (b === 'ice' || b === 'frozen') ? '얼어붙은 바다' : d < 60 ? (ts === 'warm' ? '산호초 바다' : ts === 'cool' ? '다시마 숲 바다' : '차가운 얕은 바다') : d < 600 ? '대륙붕 바다' : '깊은 바다';
+    name += ` (깊이 ${Math.round(d).toLocaleString()} m)`;
+  }
+  return { lat, lon, e0, sea, moist, biome: b, name, plants, seaLife, animals, era, seaTemp, A, zone, dead, eye, magma: ph.magma, cold: cl.cold, hot: cl.hot };
+}
+
+// ---- 2D 잡음(결정적) ----
+function h2(x, y, s) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vn2(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = h2(xi, yi, s), b = h2(xi + 1, yi, s), c = h2(xi, yi + 1, s), d = h2(xi + 1, yi + 1, s);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+function fbm2(x, y, s, o) { let a = 0, amp = 0.5, f = 1, t = 0; for (let i = 0; i < o; i++) { a += amp * vn2(x * f, y * f, s + i * 31); t += amp; amp *= 0.5; f *= 2.07; } return a / t; }
+
+// ---- 땅 모양 ----
+const P3 = { S: 24000, N: 257 };   // 24 km 네모, 257×257 칸
+function buildTerrain(env) {
+  const { S, N } = P3, half = S / 2;
+  // 큰 모양: 지도 자료를 5×5로 읽어 부드럽게
+  const M = 5, mac = new Float32Array(M * M), degPerM = 1 / 111000;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const dx = (i / (M - 1) - 0.5) * S, dz = (j / (M - 1) - 0.5) * S;
+    mac[j * M + i] = elevAt(clamp(env.lat - dz * degPerM, -89, 89), env.lon + dx * degPerM / Math.max(0.15, Math.cos(env.lat * D2R)));
+  }
+  const macroAt = (x, z) => {
+    const u = clamp((x + half) / S * (M - 1), 0, M - 1.0001), v = clamp((z + half) / S * (M - 1), 0, M - 1.0001);
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const a = mac[j * M + i], b = mac[j * M + i + 1], c = mac[(j + 1) * M + i], d = mac[(j + 1) * M + i + 1];
+    return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+  };
+  const seed = (Math.floor(env.lat * 100) * 31 + Math.floor(env.lon * 100)) | 0;
+  const sea = env.sea;
+  const hAt = (x, z) => {
+    const m = macroAt(x, z) - sea;
+    const rough = 40 + 0.22 * Math.max(0, m) + (m < -200 ? 60 : 0);
+    const r = 1 - Math.abs(fbm2(x / 2600, z / 2600, seed + 5, 5) * 2 - 1);     // 능선
+    const n = fbm2(x / 5200, z / 5200, seed, 6) - 0.5;
+    let h = m + n * rough * 4 + (r * r - 0.35) * rough * 2.2 * smooth(-100, 800, m);
+    // 해안 근처는 해변이 생기게 살짝 평평하게
+    if (Math.abs(h) < 12) h *= 0.6;
+    return h;
+  };
+  const pos = new Float32Array(N * N * 3), H = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i / (N - 1) - 0.5) * S, z = (j / (N - 1) - 0.5) * S, h = hAt(x, z);
+    H[j * N + i] = h; pos.set([x, h, z], (j * N + i) * 3);
+  }
+  const heightAt = (x, z) => {
+    const u = clamp((x + half) / S * (N - 1), 0, N - 1.0001), v = clamp((z + half) / S * (N - 1), 0, N - 1.0001);
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const a = H[j * N + i], b = H[j * N + i + 1], c = H[(j + 1) * N + i], d = H[(j + 1) * N + i + 1];
+    return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+  };
+  const nrm = new Float32Array(N * N * 3), col = new Float32Array(N * N * 3), slopeA = new Float32Array(N * N);
+  const cs = S / (N - 1);
+  const G = groundColors(env);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i;
+    const hl = H[j * N + Math.max(0, i - 1)], hr = H[j * N + Math.min(N - 1, i + 1)], hd = H[Math.max(0, j - 1) * N + i], hu = H[Math.min(N - 1, j + 1) * N + i];
+    let nx = -(hr - hl) / (2 * cs), nz = -(hu - hd) / (2 * cs), ny = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    nrm.set([nx, ny, nz], k * 3);
+    const slope = 1 - ny; slopeA[k] = slope;
+    const h = H[k], x = pos[k * 3], z = pos[k * 3 + 2];
+    const nn = fbm2(x / 300, z / 300, seed + 9, 3);
+    let c;
+    if (h < -1) { c = mix3(G.sandWet, G.deep, smooth(-2, -80, h)); }
+    else if (h < 5) c = G.sand;
+    else { c = mix3(G.ground, G.ground2, nn); c = mix3(c, G.rock, smooth(0.25, 0.5, slope)); if (h > G.snowLine) c = mix3(c, G.snow, smooth(G.snowLine, G.snowLine + 300, h) * (1 - smooth(0.45, 0.7, slope) * 0.6)); }
+    if (G.allIce && h > -1) c = mix3(G.snow, G.rock, smooth(0.4, 0.7, slope) * 0.6);
+    col.set(c.map(v => v * (0.9 + 0.2 * nn)), k * 3);
+  }
+  const idx = new Uint32Array((N - 1) * (N - 1) * 6); let t = 0;
+  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx.set([a, c, b, b, c, d], t); t += 6; }
+  return { pos, nrm, col, idx, H, heightAt, slopeAt: (x, z) => { const u = Math.round(clamp((x + half) / S * (N - 1), 0, N - 1)), v = Math.round(clamp((z + half) / S * (N - 1), 0, N - 1)); return slopeA[v * N + u]; }, seed };
+}
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function groundColors(env) {
+  const b = env.biome;
+  const C = {
+    rainforest: [[.14,.27,.11], [.20,.33,.13]], savanna: [[.55,.50,.27], [.45,.45,.22]], desert: [[.80,.66,.44], [.74,.58,.38]],
+    steppe: [[.55,.53,.32], [.48,.50,.28]], temperate: [[.25,.38,.17], [.32,.42,.20]], taiga: [[.22,.30,.20], [.30,.33,.24]],
+    tundra: [[.46,.46,.36], [.52,.50,.40]], alpine: [[.42,.40,.34], [.50,.48,.42]], ice: [[.86,.90,.95], [.80,.86,.92]],
+    barren: [[.33,.30,.28], [.45,.40,.34]], magma: [[.10,.07,.06], [.16,.09,.06]], lava: [[.22,.08,.04], [.35,.12,.05]], frozen: [[.62,.64,.72], [.50,.50,.60]],
+  }[b];
+  return { ground: C[0], ground2: C[1], rock: b === 'barren' || b === 'magma' ? [.20,.18,.18] : [.43,.40,.37], snow: [.93,.95,.97],
+    sand: b === 'magma' || b === 'lava' ? C[0] : [.84,.78,.60], sandWet: [.62,.58,.46], deep: [.20,.24,.26],
+    snowLine: b === 'ice' || b === 'frozen' ? -1e9 : 5200 - env.A * 55 + env.hot * 1500 - env.cold * 1200, allIce: b === 'ice' || b === 'frozen' };
+}
+
+// ---- 간단한 모양(나무·동물·물고기) ----
+function meshBuilder() {
+  const P = [], N = [], C = [];
+  const tri = (a, b, c, col) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = cross(u, v); const l = Math.hypot(...n) || 1; n = n.map(x => x / l);
+    for (const p of [a, b, c]) { P.push(...p); N.push(...n); C.push(...col); }
+  };
+  const api = {
+    cone(cx, cy, cz, r, h, seg, col, rz) {
+      for (let i = 0; i < seg; i++) {
+        const a0 = i / seg * 2 * PI, a1 = (i + 1) / seg * 2 * PI;
+        const p0 = [cx + Math.cos(a0) * r, cy, cz + Math.sin(a0) * (rz || r)], p1 = [cx + Math.cos(a1) * r, cy, cz + Math.sin(a1) * (rz || r)];
+        tri(p0, [cx, cy + h, cz], p1, col); tri(p1, [cx, cy, cz], p0, col.map(c => c * 0.7));
+      }
+      return api;
+    },
+    cyl(cx, cy, cz, r, h, seg, col, r2) {
+      r2 = r2 === undefined ? r : r2;
+      for (let i = 0; i < seg; i++) {
+        const a0 = i / seg * 2 * PI, a1 = (i + 1) / seg * 2 * PI;
+        const b0 = [cx + Math.cos(a0) * r, cy, cz + Math.sin(a0) * r], b1 = [cx + Math.cos(a1) * r, cy, cz + Math.sin(a1) * r];
+        const t0 = [cx + Math.cos(a0) * r2, cy + h, cz + Math.sin(a0) * r2], t1 = [cx + Math.cos(a1) * r2, cy + h, cz + Math.sin(a1) * r2];
+        tri(b0, t0, b1, col); tri(b1, t0, t1, col);
+      }
+      return api;
+    },
+    blob(cx, cy, cz, rx, ry, rz, col, seg) {
+      seg = seg || 6; const st = seg, sl = seg * 2;
+      const pt = (i, j) => { const th = i / st * PI, ph = j / sl * 2 * PI; return [cx + Math.sin(th) * Math.cos(ph) * rx, cy + Math.cos(th) * ry, cz + Math.sin(th) * Math.sin(ph) * rz]; };
+      for (let i = 0; i < st; i++) for (let j = 0; j < sl; j++) {
+        const a = pt(i, j), b = pt(i + 1, j), c = pt(i, j + 1), d = pt(i + 1, j + 1);
+        const sh = 0.85 + 0.15 * Math.cos(i / st * PI);
+        tri(a, c, b, col.map(x => x * sh)); tri(b, c, d, col.map(x => x * sh));
+      }
+      return api;
+    },
+    box(cx, cy, cz, sx, sy, sz, col) {
+      const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy, y1 = cy + sy, z0 = cz - sz / 2, z1 = cz + sz / 2;
+      const q = (a, b, c, d, k) => { tri(a, b, c, col.map(x => x * k)); tri(a, c, d, col.map(x => x * k)); };
+      q([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], 1); q([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], 0.6);
+      q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0.85); q([x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0], 0.8);
+      q([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], 0.9); q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.75);
+      return api;
+    },
+    blade(cx, cz, w, h, ang, col) {
+      const dx = Math.cos(ang) * w / 2, dz = Math.sin(ang) * w / 2;
+      tri([cx - dx, 0, cz - dz], [cx + dx, 0, cz + dz], [cx + dx * 0.2, h, cz + dz * 0.2], col);
+      tri([cx + dx, 0, cz + dz], [cx - dx, 0, cz - dz], [cx + dx * 0.2, h, cz + dz * 0.2], col);
+      return api;
+    },
+    done() { return { P: new Float32Array(P), N: new Float32Array(N), C: new Float32Array(C), n: P.length / 3 }; },
+  };
+  return api;
+}
+const LEAF = [.22,.42,.16], LEAF2 = [.30,.50,.18], DARKLEAF = [.13,.27,.15], TRUNK = [.36,.25,.16];
+const MESHES = {
+  conifer: () => meshBuilder().cyl(0, 0, 0, .25, 3, 5, TRUNK, .18).cone(0, 2, 0, 2.2, 4, 7, DARKLEAF).cone(0, 4.5, 0, 1.7, 3.5, 7, DARKLEAF).cone(0, 6.8, 0, 1.1, 3, 7, DARKLEAF).done(),
+  broadleaf: () => meshBuilder().cyl(0, 0, 0, .3, 4, 5, TRUNK, .22).blob(0, 6, 0, 3, 2.6, 3, LEAF, 4).blob(1.4, 5.2, .6, 1.9, 1.7, 1.9, LEAF2, 3).blob(-1.2, 5.4, -.8, 2, 1.8, 2, LEAF, 3).done(),
+  jungle: () => meshBuilder().cyl(0, 0, 0, .45, 14, 6, TRUNK, .3).blob(0, 15, 0, 5, 2.4, 5, DARKLEAF, 5).blob(2.5, 13.5, 1, 3, 1.8, 3, LEAF, 4).done(),
+  palm: () => { const m = meshBuilder().cyl(0, 0, 0, .25, 7, 5, [.45,.36,.24], .18); for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * PI; m.cone(Math.cos(a) * 1.4, 6.6, Math.sin(a) * 1.4, .35, 2.6 * 0.4, 4, LEAF2, 1.6); } return m.blob(0, 7, 0, .9, .5, .9, LEAF, 4).done(); },
+  fern: () => { const m = meshBuilder().cyl(0, 0, 0, .35, 3, 6, [.30,.24,.15], .3); for (let i = 0; i < 9; i++) { const a = i / 9 * 2 * PI; m.blade(Math.cos(a) * .3, Math.sin(a) * .3, .9, 3.2, a + 1.57, LEAF2); } return m.done(); },
+  bush: () => meshBuilder().blob(0, .6, 0, 1.2, .9, 1.2, LEAF, 4).blob(.6, .5, .3, .8, .6, .8, LEAF2, 3).done(),
+  cactus: () => meshBuilder().cyl(0, 0, 0, .35, 3.4, 6, [.30,.48,.25]).cyl(.55, 1.4, 0, .22, 1.3, 5, [.30,.48,.25]).cyl(-.55, 1.8, 0, .2, 1.1, 5, [.30,.48,.25]).done(),
+  grass: () => { const m = meshBuilder(); for (let i = 0; i < 6; i++) m.blade((i % 3 - 1) * .15, (i / 3 | 0) * .15 - .07, .12, .5 + (i % 2) * .25, i * 1.1, [.45,.58,.25]); return m.done(); },
+  rock: () => meshBuilder().blob(0, .3, 0, 1.1, .8, .9, [.48,.46,.44], 4).done(),
+  shrubTundra: () => meshBuilder().blob(0, .2, 0, .6, .3, .6, [.42,.40,.26], 3).done(),
+  coral: () => meshBuilder().blob(0, .4, 0, .7, .5, .7, [.95,.45,.45], 4).cyl(.6, 0, .2, .12, 1.3, 4, [.95,.75,.35]).cyl(-.4, 0, -.3, .1, 1.1, 4, [.70,.40,.85]).blob(-.6, .3, .5, .4, .35, .4, [.40,.80,.85], 3).done(),
+  kelp: () => meshBuilder().box(0, 0, 0, .25, 14, .05, [.33,.40,.14]).box(.3, 2, 0, .2, 10, .05, [.40,.46,.16]).done(),
+  fish: () => meshBuilder().blob(0, 0, 0, .55, .22, .14, [.75,.78,.82], 4).cone(-.55, 0, 0, .2, -.35, 4, [.70,.72,.78], .02).done(),
+  whale: () => meshBuilder().blob(0, 0, 0, 7, 1.8, 1.6, [.30,.33,.38], 6).cone(-7, 0, 0, .9, -2.4, 5, [.28,.30,.35], .1).done(),
+  plesio: () => meshBuilder().blob(0, 0, 0, 2.6, .9, 1.4, [.38,.42,.36], 5).cyl(2.2, .2, 0, .32, 3.5, 5, [.38,.42,.36], .22).blob(2.4, 3.8, 0, .5, .3, .3, [.38,.42,.36], 3).done(),
+  deer: () => meshBuilder().box(0, 1.0, 0, 1.6, .7, .55, [.55,.40,.25]).box(.6, 1, -.2, .14, -1, .14, [.45,.32,.2]).box(.6, 1, .2, .14, -1, .14, [.45,.32,.2]).box(-.6, 1, -.2, .14, -1, .14, [.45,.32,.2]).box(-.6, 1, .2, .14, -1, .14, [.45,.32,.2]).box(.95, 1.5, 0, .3, .55, .3, [.55,.40,.25]).box(1.1, 1.95, 0, .5, .3, .3, [.50,.36,.22]).done(),
+  sauropod: () => meshBuilder().blob(0, 4, 0, 5, 2.6, 2.4, [.42,.45,.36], 6).cyl(3.5, 5, 0, .8, 8, 6, [.42,.45,.36], .5).blob(4.2, 13, 0, 1.1, .7, .7, [.42,.45,.36], 4).cone(-4.5, 4.3, 0, 1.1, -9, 5, [.40,.43,.34], .5).box(2.5, 0, -1.4, 1, 3.2, 1, [.36,.38,.30]).box(2.5, 0, 1.4, 1, 3.2, 1, [.36,.38,.30]).box(-2.5, 0, -1.4, 1, 3.2, 1, [.36,.38,.30]).box(-2.5, 0, 1.4, 1, 3.2, 1, [.36,.38,.30]).done(),
+  bird: () => meshBuilder().blob(0, 0, 0, .3, .1, .1, [.25,.25,.28], 3).box(0, 0, 0, .25, .02, 1.6, [.28,.28,.30]).done(),
+  bug: () => { const m = meshBuilder().blob(0, .05, 0, .07, .04, .045, [.20,.16,.10], 3).blob(.07, .05, 0, .03, .025, .03, [.15,.12,.08], 3);
+    for (let i = -1; i <= 1; i++) { m.box(i * .035, 0, .045, .008, .03, .05, [.12,.1,.08]); m.box(i * .035, 0, -.045, .008, .03, .05, [.12,.1,.08]); } return m.done(); },
+  rabbit: () => meshBuilder().blob(0, .16, 0, .17, .13, .11, [.58,.50,.40], 4).blob(.15, .26, 0, .08, .07, .07, [.58,.50,.40], 3).box(.14, .3, -.03, .03, .14, .02, [.55,.47,.38]).box(.14, .3, .03, .03, .14, .02, [.55,.47,.38]).blob(-.17, .17, 0, .04, .04, .04, [.9,.9,.88], 3).done(),
+  lizard: () => meshBuilder().blob(0, .04, 0, .14, .035, .05, [.45,.48,.28], 3).cone(-.12, .04, 0, .035, -.25, 4, [.42,.45,.26], .03).blob(.15, .045, 0, .05, .03, .035, [.45,.48,.28], 3).box(.06, 0, .05, .02, .03, .05, [.4,.42,.25]).box(.06, 0, -.05, .02, .03, .05, [.4,.42,.25]).box(-.06, 0, .05, .02, .03, .05, [.4,.42,.25]).box(-.06, 0, -.05, .02, .03, .05, [.4,.42,.25]).done(),
+  crab: () => { const m = meshBuilder().blob(0, .05, 0, .09, .04, .12, [.82,.35,.22], 3).blob(.1, .07, .1, .04, .03, .03, [.86,.38,.24], 3).blob(.1, .07, -.1, .04, .03, .03, [.86,.38,.24], 3);
+    for (let i = -1; i <= 1; i++) { m.box(i * .04, 0, .13, .015, .04, .08, [.75,.3,.2]); m.box(i * .04, 0, -.13, .015, .04, .08, [.75,.3,.2]); } return m.done(); },
+  raptor: () => meshBuilder().blob(0, 1.0, 0, .7, .3, .25, [.48,.42,.30], 4).blob(.75, 1.35, 0, .3, .17, .15, [.48,.42,.30], 3).cone(-.6, 1.0, 0, .2, -1.1, 4, [.45,.40,.28], .12).box(.1, 0, .12, .1, 1, .1, [.40,.35,.25]).box(.1, 0, -.12, .1, 1, .1, [.40,.35,.25]).done(),
+  jelly: () => meshBuilder().blob(0, 0, 0, .5, .35, .5, [.75,.60,.95], 4).done(),
+};
+// 나무 종류: 바이옴 × 시대
+function plantMix(env) {
+  const e = env.era, old = sim.mode === 'earth' && !e.flower;
+  switch (env.biome) {
+    case 'rainforest': return { density: 0.85, kinds: old ? [['fern', .5], ['conifer', .3], ['palm', .2]] : [['jungle', .55], ['palm', .2], ['broadleaf', .25]], grass: .3 };
+    case 'savanna': return { density: 0.12, kinds: old ? [['fern', .6], ['conifer', .4]] : [['broadleaf', .6], ['bush', .4]], grass: e.grass ? 1 : .15 };
+    case 'desert': return { density: 0.025, kinds: old ? [['fern', 1]] : [['cactus', .6], ['bush', .4]], grass: .05, rocks: .5 };
+    case 'steppe': return { density: 0.04, kinds: [['bush', 1]], grass: e.grass ? 1 : .2 };
+    case 'temperate': return { density: 0.75, kinds: old ? [['conifer', .6], ['fern', .4]] : [['broadleaf', .7], ['conifer', .3]], grass: e.grass ? .6 : .1 };
+    case 'taiga': return { density: 0.8, kinds: [['conifer', 1]], grass: .2 };
+    case 'tundra': return { density: 0.02, kinds: [['shrubTundra', 1]], grass: .4, rocks: .3 };
+    case 'alpine': return { density: 0.03, kinds: [['conifer', 1]], grass: .1, rocks: .6 };
+    default: return { density: 0, kinds: [], grass: 0, rocks: env.biome === 'barren' || env.biome === 'frozen' || env.biome === 'ice' ? .5 : 0 };
+  }
+}
+
+// ---- 셰이더 ----
+const V3 = `#version 300 es
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC;
+layout(location=3) in vec4 iP; layout(location=4) in vec4 iC;   // iP: x,y,z,크기  iC: 색,yaw
+uniform mat4 uVP; uniform int uInst; uniform float uTime; uniform float uSway;
+out vec3 vN; out vec3 vC; out vec3 vW;
+void main(){
+  vec3 p = aP, n = aN; vec3 c = aC;
+  if (uInst == 1) {
+    float yaw = iC.w, cs = cos(yaw), sn = sin(yaw);
+    p = vec3(p.x * cs - p.z * sn, p.y, p.x * sn + p.z * cs) * iP.w;
+    n = vec3(n.x * cs - n.z * sn, n.y, n.x * sn + n.z * cs);
+    p.x += sin(uTime * 1.3 + iP.x * 0.07 + iP.z * 0.05) * uSway * max(aP.y, 0.0) * 0.03 * iP.w;
+    p += iP.xyz; c *= iC.rgb;
+  }
+  vN = n; vC = c; vW = p;
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+const F3 = `#version 300 es
+precision highp float;
+in vec3 vN; in vec3 vC; in vec3 vW;
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uFog; uniform float uFogD; uniform vec3 uCam; uniform float uUnder; uniform float uGlow; uniform float uSea;
+out vec4 o;
+void main(){
+  vec3 n = normalize(vN);
+  float d = max(dot(n, uSun), 0.0);
+  vec3 col = vC * (uAmb + uSunCol * d);
+  col += vC * uGlow;                                     // 용암은 스스로 빛남
+  float dist = length(vW - uCam);
+  float under = step(vW.y, uSea);
+  // 물속 물체는 깊을수록 푸르고 어두움
+  col = mix(col, col * vec3(0.35, 0.65, 0.75), under * smoothstep(0.0, 40.0, uSea - vW.y) * (1.0 - uUnder));
+  float f = 1.0 - exp(-dist / uFogD);
+  o = vec4(mix(col, uFog, clamp(f, 0.0, 1.0)), 1.0);
+}`;
+const VW = `#version 300 es
+layout(location=0) in vec2 aP; uniform mat4 uVP; uniform float uSea; out vec3 vW;
+void main(){ vW = vec3(aP.x, uSea, aP.y); gl_Position = uVP * vec4(vW, 1.0); }`;
+const FW = `#version 300 es
+precision highp float;
+in vec3 vW; uniform vec3 uCam; uniform float uTime; uniform sampler2D uH; uniform float uS; uniform vec3 uSun; uniform vec3 uFog; uniform float uFogD; uniform vec3 uSky; uniform float uUnder; uniform vec3 uWater; uniform float uFrozen;
+out vec4 o;
+float hn(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hn(i), hn(i+vec2(1,0)), f.x), mix(hn(i+vec2(0,1)), hn(i+vec2(1,1)), f.x), f.y); }
+void main(){
+  vec2 uv = vW.xz / uS + 0.5;
+  float ground = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture(uH, uv).r : -3000.0;
+  float depth = vW.y - ground;
+  vec2 q = vW.xz * 0.08;
+  float w1 = vn(q + uTime * 0.6), w2 = vn(q * 2.3 - uTime * 0.9);
+  vec3 n = normalize(vec3((w1 - 0.5) * 0.35 + (w2 - 0.5) * 0.2, 1.0, (vn(q.yx + 3.0 + uTime * 0.5) - 0.5) * 0.35));
+  vec3 v = normalize(uCam - vW);
+  float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 shallow = uWater * 1.6 + vec3(0.05, 0.12, 0.08), deep = uWater;
+  vec3 col = mix(shallow, deep, smoothstep(0.0, 30.0, depth));
+  float a = mix(0.55, 0.92, smoothstep(0.0, 12.0, depth));
+  col = mix(col, uSky, fres * 0.6);
+  vec3 h = normalize(uSun + v); col += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, h), 0.0), 120.0) * 0.8;
+  if (depth < 1.2) { col = mix(col, vec3(0.95), (1.0 - depth / 1.2) * 0.5 * (0.6 + 0.4 * sin(uTime * 2.0 + vW.x * 0.3))); }   // 파도 거품
+  if (uUnder > 0.5) { col = uWater * 1.3; a = 0.75; }
+  if (uFrozen > 0.5) { col = vec3(0.82, 0.88, 0.93) * (0.85 + 0.15 * vn(vW.xz * 0.02)); a = 1.0; }
+  float f = 1.0 - exp(-length(vW - uCam) / uFogD);
+  o = vec4(mix(col, uFog, clamp(f, 0.0, 1.0)), a);
+}`;
+const VS3 = `#version 300 es
+layout(location=0) in vec2 aP; out vec2 vU; void main(){ vU = aP; gl_Position = vec4(aP, 0.999, 1.0); }`;
+const FS3 = `#version 300 es
+precision highp float; in vec2 vU; uniform mat4 uInvVP; uniform vec3 uSun; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSunCol; uniform float uSunSize; uniform float uUnder; uniform vec3 uWater;
+out vec4 o;
+void main(){
+  vec4 p = uInvVP * vec4(vU, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w);
+  float t = clamp(d.y * 1.6, 0.0, 1.0);
+  vec3 c = mix(uSkyHor, uSkyTop, t);
+  float s = max(dot(d, uSun), 0.0);
+  c += uSunCol * (pow(s, 1800.0 / uSunSize) * 2.0 + pow(s, 12.0) * 0.25);
+  if (d.y < 0.0) c = mix(uSkyHor, uSkyHor * 0.6, clamp(-d.y * 4.0, 0.0, 1.0));
+  if (uUnder > 0.5) c = uWater * (0.6 + 0.6 * clamp(d.y + 0.3, 0.0, 1.0));
+  o = vec4(c, 1.0);
+}`;
+
+// ---- 3D 열기 ----
+function x3Prog(g, vs, fs) {
+  const mk = (t, s) => { const sh = g.createShader(t); g.shaderSource(sh, s); g.compileShader(sh); if (!g.getShaderParameter(sh, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(sh)); return sh; };
+  const p = g.createProgram(); g.attachShader(p, mk(g.VERTEX_SHADER, vs)); g.attachShader(p, mk(g.FRAGMENT_SHADER, fs)); g.linkProgram(p);
+  if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p));
+  const u = {}; const n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = g.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = g.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+function x3Init() {
+  if (X3.gl) return;
+  X3.cv = $('gl3'); const g = X3.gl = X3.cv.getContext('webgl2', { antialias: true });
+  X3.prog = x3Prog(g, V3, F3); X3.wprog = x3Prog(g, VW, FW); X3.sprog = x3Prog(g, VS3, FS3);
+  X3.quad = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, X3.quad); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+  X3.meshes = {};
+  for (const k in MESHES) {
+    const m = MESHES[k](); const vao = g.createVertexArray(); g.bindVertexArray(vao);
+    const put = (loc, arr) => { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, arr, g.STATIC_DRAW); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 3, g.FLOAT, false, 0, 0); };
+    put(0, m.P); put(1, m.N); put(2, m.C);
+    const ib = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, ib);
+    g.enableVertexAttribArray(3); g.vertexAttribPointer(3, 4, g.FLOAT, false, 32, 0); g.vertexAttribDivisor(3, 1);
+    g.enableVertexAttribArray(4); g.vertexAttribPointer(4, 4, g.FLOAT, false, 32, 16); g.vertexAttribDivisor(4, 1);
+    g.bindVertexArray(null);
+    X3.meshes[k] = { vao, n: m.n, ib, count: 0, data: null };
+  }
+}
+function x3Open(lat, lon) {
+  x3Init();
+  const g = X3.gl;
+  const env = X3.env = envAt(lat, lon);
+  const T = X3.terrain = buildTerrain(env);
+  // 땅 그물
+  if (X3.tvao) { g.deleteVertexArray(X3.tvao); }
+  const vao = X3.tvao = g.createVertexArray(); g.bindVertexArray(vao);
+  const put = (loc, arr) => { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, arr, g.STATIC_DRAW); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 3, g.FLOAT, false, 0, 0); };
+  put(0, T.pos); put(1, T.nrm); put(2, T.col);
+  g.disableVertexAttribArray(3); g.disableVertexAttribArray(4); g.vertexAttrib4f(3, 0, 0, 0, 1); g.vertexAttrib4f(4, 1, 1, 1, 0);
+  const eb = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, eb); g.bufferData(g.ELEMENT_ARRAY_BUFFER, T.idx, g.STATIC_DRAW);
+  X3.tcount = T.idx.length; g.bindVertexArray(null);
+  // 높이 그림(물 깊이용)
+  if (X3.htex) g.deleteTexture(X3.htex);
+  X3.htex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, X3.htex);
+  g.texImage2D(g.TEXTURE_2D, 0, g.R32F, P3.N, P3.N, 0, g.RED, g.FLOAT, T.H);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+  // 물 판
+  if (!X3.wbuf) { X3.wbuf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, X3.wbuf); const R = 60000; g.bufferData(g.ARRAY_BUFFER, new Float32Array([-R, -R, R, -R, -R, R, R, R]), g.STATIC_DRAW); }
+  // 카메라: 가운데, 땅(또는 물) 위 40 m
+  const h0 = T.heightAt(0, 0);
+  X3.cam = { x: 0, y: Math.max(h0, 0) + 45, z: 0, yaw: 0, pitch: -0.12, speed: 60 };
+  X3.lastVeg = null; X3.critters = null;
+  X3.open = true; X3.t0 = performance.now();
+  sim.playing = false; setPlaying(false);
+  $('x3').style.display = 'block';
+  x3Resize(); x3Info();
+}
+function x3Close() { X3.open = false; $('x3').style.display = 'none'; if (document.pointerLockElement) document.exitPointerLock(); }
+function x3Resize() { const d = Math.min(devicePixelRatio || 1, 1.5); X3.cv.width = Math.floor(innerWidth * d); X3.cv.height = Math.floor(innerHeight * d); }
+function x3Info() {
+  const e = X3.env, T = sim.T;
+  const live = [];
+  const pm = plantMix(e);
+  const KN = { conifer: '침엽수', broadleaf: '활엽수', jungle: '큰 열대 나무', palm: '야자', fern: e.era.flower ? '양치식물' : '양치식물·소철', bush: '덤불', cactus: '선인장', shrubTundra: '이끼·키 작은 풀' };
+  if (e.plants > 0.3) for (const [k] of pm.kinds) live.push(KN[k]);
+  if (e.plants > 0.3 && pm.grass > 0.3 && e.era.grass) live.push('풀');
+  if (e.animals > 0.5 && ['savanna', 'steppe', 'temperate', 'rainforest', 'taiga'].includes(e.biome)) live.push(e.era.dino ? '공룡(목 긴 용각류)' : '초식 동물 무리');
+  if (e.plants > 0.3 && !['ice', 'frozen', 'magma', 'lava', 'barren'].includes(e.biome)) live.push('벌레');
+  if (e.animals > 0.5 && !['ice', 'frozen', 'magma', 'lava', 'barren'].includes(e.biome)) live.push(sim.mode === 'earth' && e.era.dino ? '작은 공룡' : ['desert', 'savanna'].includes(e.biome) ? '도마뱀' : '토끼 같은 작은 동물', '바닷가 게');
+  if (e.animals > 0.5 && e.era.birds) live.push(sim.mode === 'earth' && sim.T < -66 ? '익룡·새' : '새');
+  if (e.seaLife > 0.5) { live.push('물고기 떼'); if (e.seaTemp === 'warm') live.push('산호'); if (e.seaTemp === 'cool') live.push('다시마 숲'); if (e.era.whale) live.push('고래'); if (e.era.plesio) live.push('수장룡'); }
+  else if (sim.mode === 'random' && smooth(500, 900, T) > 0.5) live.push('바닷속 미생물');
+  const when = sim.mode === 'earth' ? fmtYears(T) : fmtElapsed(T) + ' 지남';
+  $('x3info').innerHTML = `<b>${e.name}</b> · 위도 ${Math.abs(e.lat).toFixed(0)}° ${e.lat >= 0 ? '북' : '남'} · ${when}<br>`
+    + `<span style="color:#9fb0c8">사는 것: ${live.length ? live.join(', ') : '아직 없음'}</span>`;
+}
+
+// ---- 식물·동물 놓기(카메라 둘레만, 같은 자리엔 늘 같은 나무) ----
+function x3Vegetate() {
+  const c = X3.cam, cell = 1000;
+  const key = Math.floor(c.x / cell) + ',' + Math.floor(c.z / cell);
+  if (X3.lastVeg === key) return; X3.lastVeg = key;
+  const e = X3.env, T = X3.terrain, pm = plantMix(e), lists = {};
+  for (const k in X3.meshes) lists[k] = [];
+  const S2 = P3.S / 2 - 50;
+  for (const ring of [{ R: 800, gs: 15, inner: 0 }, { R: 3800, gs: 40, inner: 800 }]) {
+  const R = ring.R, gs = ring.gs, cx = Math.floor(c.x / gs) * gs, cz = Math.floor(c.z / gs) * gs;
+  const pick = (r) => { let a = 0; for (const [k, w] of pm.kinds) { a += w; if (r <= a) return k; } return pm.kinds.length ? pm.kinds[pm.kinds.length - 1][0] : null; };
+  const seed = T.seed;
+  for (let z = cz - R; z <= cz + R; z += gs) for (let x = cx - R; x <= cx + R; x += gs) {
+    if (Math.abs(x) > S2 || Math.abs(z) > S2) continue;
+    if (ring.inner && Math.abs(x - c.x) < ring.inner && Math.abs(z - c.z) < ring.inner) continue;
+    const gx = Math.round(x / gs) + gs * 7919, gz = Math.round(z / gs) + gs * 104729;
+    const r1 = h2(gx, gz, seed), r2 = h2(gx, gz, seed + 1), r3 = h2(gx, gz, seed + 2), r4 = h2(gx, gz, seed + 3);
+    const px = x + (r2 - 0.5) * gs * 0.9, pz = z + (r3 - 0.5) * gs * 0.9;
+    const h = T.heightAt(px, pz), sl = T.slopeAt(px, pz), d2 = (px - c.x) ** 2 + (pz - c.z) ** 2;
+    if (h > 3) {
+      // 숲은 덩어리로(잡음), 비탈은 적게
+      const patch = fbm2(px / 900, pz / 900, seed + 77, 3);
+      const dens = pm.density * e.plants * smooth(0.55, 0.25, sl) * (0.35 + 1.3 * patch) * (h > (e.biome === 'alpine' ? 4500 : 3800) ? 0.1 : 1);
+      if (r1 < dens) { const k = pick(r4); if (k) { const s = 0.75 + r2 * 0.6; lists[k].push(px, h - 0.2, pz, s, 0.85 + r3 * 0.3, 0.85 + r4 * 0.3, 0.85 + r1 * 0.3, r4 * 6.28); } }
+      else if (pm.rocks && r1 < dens + pm.rocks * 0.06) lists.rock.push(px, h - 0.3, pz, 0.6 + r2 * 2.2, 1, 1, 1, r3 * 6.28);
+      // 풀(가까운 곳만)
+      if (pm.grass * e.plants > 0 && !ring.inner && d2 < 700 * 700) {
+        for (let q = 0; q < 3; q++) { const a = h2(gx * 3 + q, gz, seed + 9), b = h2(gx, gz * 3 + q, seed + 11);
+          if (a < pm.grass * e.plants * 0.9) { const qx = x + (a - 0.5) * gs, qz = z + (b - 0.5) * gs; const qh = T.heightAt(qx, qz);
+            if (qh > 3) lists.grass.push(qx, qh - 0.05, qz, 1.6 + b * 1.4, e.biome === 'savanna' || e.biome === 'steppe' ? 1.25 : 0.9, e.biome === 'savanna' ? 1.0 : 1.0, 0.8, a * 6.28); } }
+      }
+    } else if (h < -2 && e.seaLife > 0.5 && !ring.inner) {
+      const depth = -h;
+      if (e.seaTemp === 'warm' && depth < 35 && r1 < 0.55) lists.coral.push(px, h, pz, 0.8 + r2 * 1.6, 0.7 + r3 * 0.6, 0.7 + r4 * 0.6, 0.7 + r1 * 0.6, r4 * 6.28);
+      if (e.seaTemp === 'cool' && depth > 4 && depth < 30 && r1 < 0.45) lists.kelp.push(px, h, pz, Math.min(1.6, depth / 14) * (0.7 + r2 * 0.4), 1, 1, 1, r3 * 6.28);
+    }
+  }
+  }
+  const g = X3.gl;
+  for (const k of ['conifer', 'broadleaf', 'jungle', 'palm', 'fern', 'bush', 'cactus', 'grass', 'rock', 'shrubTundra', 'coral', 'kelp']) {
+    const m = X3.meshes[k], a = new Float32Array(lists[k]);
+    g.bindBuffer(g.ARRAY_BUFFER, m.ib); g.bufferData(g.ARRAY_BUFFER, a, g.DYNAMIC_DRAW); m.count = a.length / 8;
+  }
+}
+// 움직이는 것: 물고기 떼, 동물 무리, 새
+function x3Critters(t) {
+  const e = X3.env, T = X3.terrain, c = X3.cam;
+  if (!X3.critters) {
+    const cr = X3.critters = { schools: [], herds: [], birds: [], big: [], jelly: [] };
+    const sd = T.seed;
+    for (let i = 0; i < 200 && cr.schools.length < 9; i++) {
+      const x = (h2(i, 1, sd) - 0.5) * 3000, z = (h2(i, 2, sd) - 0.5) * 3000, h = T.heightAt(x, z);
+      if (h < -6 && e.seaLife > 0.5) cr.schools.push({ x, z, y: Math.max(h + 3, -Math.min(-h * 0.5, 25)), r: 6 + h2(i, 3, sd) * 10, n: 18 + (h2(i, 4, sd) * 20 | 0), sp: 0.3 + h2(i, 5, sd) * 0.4, col: (e.seaTemp === 'warm' ? [[1.3,1.1,.25],[.35,.75,1.4],[1.4,.6,.25],[1.2,1.2,1.25],[.9,.4,1.1]] : [[1,1.05,1.15],[.7,.85,1.1],[.85,.9,.85]])[(h2(i, 6, sd) * (e.seaTemp === 'warm' ? 5 : 3)) | 0] });
+    }
+    if (e.seaLife > 0.5 && (e.era.whale || e.era.plesio)) for (let i = 0; i < 3; i++) {
+      const x = (h2(i, 11, sd) - 0.5) * 4000, z = (h2(i, 12, sd) - 0.5) * 4000; if (T.heightAt(x, z) < -30) cr.big.push({ x, z, ph: i * 2, kind: e.era.whale ? 'whale' : 'plesio' });
+    }
+    if (sim.mode === 'random' && e.seaLife > 0.3 && !cr.schools.length) {}
+    const grazers = ['savanna', 'steppe', 'temperate', 'rainforest', 'taiga', 'tundra'].includes(e.biome);
+    if (e.animals > 0.5 && grazers) for (let i = 0; i < 60 && cr.herds.length < 6; i++) {
+      const x = (h2(i, 21, sd) - 0.5) * 4000, z = (h2(i, 22, sd) - 0.5) * 4000, h = T.heightAt(x, z);
+      if (h > 5 && T.slopeAt(x, z) < 0.2) cr.herds.push({ x, z, dir: h2(i, 23, sd) * 6.28, n: e.era.dino ? 4 + (i % 3) : 6 + (i % 7), kind: e.era.dino ? 'sauropod' : 'deer' });
+    }
+    if (e.animals > 0.5 && e.era.birds) for (let i = 0; i < 3; i++) cr.birds.push({ x: (h2(i, 31, sd) - 0.5) * 1500, z: (h2(i, 32, sd) - 0.5) * 1500, n: 7, r: 60 + i * 30 });
+  }
+  const cr = X3.critters, g = X3.gl;
+  // 카메라 가까이 돌아다니는 벌레·작은 동물·게
+  if (!cr.small) {
+    cr.small = [];
+    const landLife = e.plants > 0.3 && !['ice', 'frozen', 'magma', 'lava', 'barren'].includes(e.biome);
+    if (landLife) {
+      for (let i = 0; i < 70; i++) cr.small.push({ kind: 'bug', R: 30, sp: 0.25 + h2(i, 51, T.seed) * 0.3 });
+      const smallKind = sim.mode === 'earth' && e.era.dino ? 'raptor' : ['desert', 'savanna'].includes(e.biome) ? 'lizard' : 'rabbit';
+      if (e.animals > 0.5) for (let i = 0; i < (smallKind === 'raptor' ? 5 : 14); i++) cr.small.push({ kind: smallKind, R: smallKind === 'raptor' ? 160 : 90, sp: smallKind === 'raptor' ? 4 : smallKind === 'rabbit' ? 2.2 : 1.4 });
+      if (e.animals > 0.5 || e.seaLife > 0.5) for (let i = 0; i < 24; i++) cr.small.push({ kind: 'crab', R: 120, sp: 0.35, beach: true });
+    }
+  }
+  const smallOut = { bug: [], rabbit: [], lizard: [], crab: [], raptor: [] };
+  const dtc = Math.min(0.05, t - (cr.lastT || t)); cr.lastT = t;
+  for (let i = 0; i < cr.small.length; i++) {
+    const a = cr.small[i];
+    const far = a.x === undefined || Math.hypot(a.x - c.x, a.z - c.z) > a.R * 1.3;
+    if (far) {   // 카메라 둘레 새 자리(알맞은 땅)에 다시 놓기
+      for (let tries = 0; tries < 6; tries++) {
+        const an = Math.random() * 6.28, r = a.R * (0.2 + Math.random() * 0.8), x = c.x + Math.cos(an) * r, z = c.z + Math.sin(an) * r, h = T.heightAt(x, z);
+        const ok = a.beach ? (h > 0.3 && h < 4) : h > 4 && T.slopeAt(x, z) < 0.35;
+        if (ok) { a.x = x; a.z = z; a.dir = Math.random() * 6.28; a.ph = Math.random() * 10; a.wait = 0; break; }
+      }
+      if (a.x === undefined) continue;
+    }
+    // 걷다 멈췄다 방향 바꾸기
+    a.wait -= dtc;
+    if (a.wait < -2 - (i % 5)) { a.wait = Math.random() < 0.3 ? 0.6 + Math.random() * 1.5 : 0; a.dir += (Math.random() - 0.5) * 1.6; }
+    const moving = a.wait <= 0;
+    if (moving) {
+      const dirX = a.kind === 'crab' ? Math.cos(a.dir + PI / 2) : Math.cos(a.dir), dirZ = a.kind === 'crab' ? Math.sin(a.dir + PI / 2) : Math.sin(a.dir);
+      const nx = a.x + dirX * a.sp * dtc, nz = a.z + dirZ * a.sp * dtc, nh = T.heightAt(nx, nz);
+      const ok = a.beach ? (nh > 0.1 && nh < 5) : nh > 3 && T.slopeAt(nx, nz) < 0.4;
+      if (ok) { a.x = nx; a.z = nz; } else a.dir += 2.2;
+    }
+    const h = T.heightAt(a.x, a.z);
+    const hop = a.kind === 'rabbit' && moving ? Math.abs(Math.sin(t * 7 + i)) * 0.25 : a.kind === 'raptor' && moving ? Math.abs(Math.sin(t * 9 + i)) * 0.08 : 0;
+    const sc = a.kind === 'bug' ? 1.6 : a.kind === 'raptor' ? 1 : 1.3;
+    smallOut[a.kind].push(a.x, h + hop, a.z, sc, 1, 1, 1, -a.dir);
+  }
+  const fish = [], deer = [], saur = [], birds = [], whale = [], plesio = [];
+  const underNow = c.y < -1;
+  for (let i = 0; i < cr.schools.length; i++) {
+    const s = cr.schools[i];
+    if (underNow && Math.hypot(s.x - c.x, s.z - c.z) > 110) {
+      const a = h2(i, Math.floor(t), T.seed) * 6.28, r = 12 + h2(i, Math.floor(t) + 7, T.seed) * 38;
+      const nx = c.x + Math.cos(a) * r, nz = c.z + Math.sin(a) * r, fl = T.heightAt(nx, nz);
+      if (fl < -4) { s.x = nx; s.z = nz; s.y = clamp(c.y + (h2(i, 3, T.seed) - 0.5) * 10, fl + 2, -1.5); s.r = 4 + h2(i, 9, T.seed) * 6; }
+    }
+  }
+  for (const s of cr.schools) for (let k = 0; k < s.n; k++) {
+    const a = t * s.sp + k * 0.35, rr = s.r * (0.6 + 0.4 * Math.sin(k * 1.7));
+    const x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr, y = s.y + Math.sin(k * 2.3 + t) * 1.5;
+    if (T.heightAt(x, z) > y - 0.5) continue;
+    fish.push(x, y, z, 1.1 + (k % 3) * 0.3, s.col[0], s.col[1], s.col[2], -a - PI);
+  }
+  for (const b of cr.big) { const a = t * 0.05 + b.ph, x = b.x + Math.cos(a) * 120, z = b.z + Math.sin(a) * 120; (b.kind === 'whale' ? whale : plesio).push(x, -8 - Math.sin(t * 0.3) * 3, z, b.kind === 'whale' ? 1.2 : 1.3, 1, 1, 1, -a - PI); }
+  for (const hd of cr.herds) {
+    hd.dir += Math.sin(t * 0.05 + hd.x) * 0.0006;
+    const sp = hd.kind === 'sauropod' ? 0.5 : 1.2;
+    const nx = hd.x + Math.cos(hd.dir) * sp * 0.016, nz = hd.z + Math.sin(hd.dir) * sp * 0.016;
+    if (T.heightAt(nx, nz) > 4 && T.slopeAt(nx, nz) < 0.25) { hd.x = nx; hd.z = nz; } else hd.dir += 1.3;
+    for (let k = 0; k < hd.n; k++) {
+      const ox = Math.cos(k * 2.4) * (8 + k * 3), oz = Math.sin(k * 2.4) * (8 + k * 3), x = hd.x + ox, z = hd.z + oz, h = T.heightAt(x, z);
+      if (h < 3) continue;
+      (hd.kind === 'sauropod' ? saur : deer).push(x, h + Math.abs(Math.sin(t * 4 + k)) * 0.05, z, hd.kind === 'sauropod' ? 1 + (k % 2) * 0.3 : 0.9 + (k % 3) * 0.1, 1, 1, 1, -hd.dir);
+    }
+  }
+  for (const b of cr.birds) for (let k = 0; k < b.n; k++) {
+    const a = t * 0.25 + k * 0.5, x = b.x + Math.cos(a) * b.r, z = b.z + Math.sin(a) * b.r;
+    const gh = Math.max(0, T.heightAt(x, z));
+    birds.push(x, gh + 70 + k * 2 + Math.sin(t * 3 + k) * 2, z, 1.4 + 0.3 * Math.sin(t * 12 + k), 1, 1, 1, -a - PI / 2);
+  }
+  const set = (k, arr) => { const m = X3.meshes[k]; g.bindBuffer(g.ARRAY_BUFFER, m.ib); g.bufferData(g.ARRAY_BUFFER, new Float32Array(arr), g.DYNAMIC_DRAW); m.count = arr.length / 8; };
+  for (const k in smallOut) set(k, smallOut[k]);
+  set('fish', fish); set('deer', deer); set('sauropod', saur); set('bird', birds); set('whale', whale); set('plesio', plesio);
+}
+
+// ---- 행렬 ----
+function m4persp(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; }
+function m4mul(a, b) { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; }
+function m4view(c) {
+  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+  const f = [sy * cp, sp, -cy * cp];               // 앞
+  const r = norm3(cross(f, [0, 1, 0])), u = cross(r, f);
+  const e = [c.x, c.y, c.z];
+  return [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -(r[0] * e[0] + r[1] * e[1] + r[2] * e[2]), -(u[0] * e[0] + u[1] * e[1] + u[2] * e[2]), f[0] * e[0] + f[1] * e[1] + f[2] * e[2], 1];
+}
+function m4inv(m) {
+  const inv = new Array(16), a = m;
+  inv[0] = a[5]*a[10]*a[15]-a[5]*a[11]*a[14]-a[9]*a[6]*a[15]+a[9]*a[7]*a[14]+a[13]*a[6]*a[11]-a[13]*a[7]*a[10];
+  inv[4] = -a[4]*a[10]*a[15]+a[4]*a[11]*a[14]+a[8]*a[6]*a[15]-a[8]*a[7]*a[14]-a[12]*a[6]*a[11]+a[12]*a[7]*a[10];
+  inv[8] = a[4]*a[9]*a[15]-a[4]*a[11]*a[13]-a[8]*a[5]*a[15]+a[8]*a[7]*a[13]+a[12]*a[5]*a[11]-a[12]*a[7]*a[9];
+  inv[12] = -a[4]*a[9]*a[14]+a[4]*a[10]*a[13]+a[8]*a[5]*a[14]-a[8]*a[6]*a[13]-a[12]*a[5]*a[10]+a[12]*a[6]*a[9];
+  inv[1] = -a[1]*a[10]*a[15]+a[1]*a[11]*a[14]+a[9]*a[2]*a[15]-a[9]*a[3]*a[14]-a[13]*a[2]*a[11]+a[13]*a[3]*a[10];
+  inv[5] = a[0]*a[10]*a[15]-a[0]*a[11]*a[14]-a[8]*a[2]*a[15]+a[8]*a[3]*a[14]+a[12]*a[2]*a[11]-a[12]*a[3]*a[10];
+  inv[9] = -a[0]*a[9]*a[15]+a[0]*a[11]*a[13]+a[8]*a[1]*a[15]-a[8]*a[3]*a[13]-a[12]*a[1]*a[11]+a[12]*a[3]*a[9];
+  inv[13] = a[0]*a[9]*a[14]-a[0]*a[10]*a[13]-a[8]*a[1]*a[14]+a[8]*a[2]*a[13]+a[12]*a[1]*a[10]-a[12]*a[2]*a[9];
+  inv[2] = a[1]*a[6]*a[15]-a[1]*a[7]*a[14]-a[5]*a[2]*a[15]+a[5]*a[3]*a[14]+a[13]*a[2]*a[7]-a[13]*a[3]*a[6];
+  inv[6] = -a[0]*a[6]*a[15]+a[0]*a[7]*a[14]+a[4]*a[2]*a[15]-a[4]*a[3]*a[14]-a[12]*a[2]*a[7]+a[12]*a[3]*a[6];
+  inv[10] = a[0]*a[5]*a[15]-a[0]*a[7]*a[13]-a[4]*a[1]*a[15]+a[4]*a[3]*a[13]+a[12]*a[1]*a[7]-a[12]*a[3]*a[5];
+  inv[14] = -a[0]*a[5]*a[14]+a[0]*a[6]*a[13]+a[4]*a[1]*a[14]-a[4]*a[2]*a[13]-a[12]*a[1]*a[6]+a[12]*a[2]*a[5];
+  inv[3] = -a[1]*a[6]*a[11]+a[1]*a[7]*a[10]+a[5]*a[2]*a[11]-a[5]*a[3]*a[10]-a[9]*a[2]*a[7]+a[9]*a[3]*a[6];
+  inv[7] = a[0]*a[6]*a[11]-a[0]*a[7]*a[10]-a[4]*a[2]*a[11]+a[4]*a[3]*a[10]+a[8]*a[2]*a[7]-a[8]*a[3]*a[6];
+  inv[11] = -a[0]*a[5]*a[11]+a[0]*a[7]*a[9]+a[4]*a[1]*a[11]-a[4]*a[3]*a[9]-a[8]*a[1]*a[7]+a[8]*a[3]*a[5];
+  inv[15] = a[0]*a[5]*a[10]-a[0]*a[6]*a[9]-a[4]*a[1]*a[10]+a[4]*a[2]*a[9]+a[8]*a[1]*a[6]-a[8]*a[2]*a[5];
+  let det = a[0]*inv[0]+a[1]*inv[4]+a[2]*inv[8]+a[3]*inv[12]; det = 1 / det;
+  return inv.map(v => v * det);
+}
+
+// ---- 한 프레임 ----
+function x3Frame(dt) {
+  const g = X3.gl, c = X3.cam, e = X3.env, T = X3.terrain;
+  // 움직이기
+  const k = X3.keys, sp = c.speed * (k.ShiftLeft || k.ShiftRight ? 8 : 1) * dt;
+  const fx = Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+  let mx = 0, mz = 0, my = 0;
+  if (k.KeyW || k.ArrowUp || X3.tFwd) { mx += fx; mz += fz; }
+  if (k.KeyS || k.ArrowDown || X3.tBack) { mx -= fx; mz -= fz; }
+  if (k.KeyA || k.ArrowLeft) { mx += fz; mz -= fx; }
+  if (k.KeyD || k.ArrowRight) { mx -= fz; mz += fx; }
+  if (k.KeyE || k.Space || X3.tUp) my += 1;
+  if (k.KeyQ || k.ControlLeft || X3.tDown) my -= 1;
+  c.x = clamp(c.x + mx * sp, -P3.S / 2 + 200, P3.S / 2 - 200); c.z = clamp(c.z + mz * sp, -P3.S / 2 + 200, P3.S / 2 - 200); c.y += my * sp;
+  const gh = T.heightAt(c.x, c.z); c.y = Math.max(c.y, gh + 1.8); c.y = Math.min(c.y, 6000);
+  x3Vegetate();
+  const t = (performance.now() - X3.t0) / 1000;
+  x3Critters(t);
+  // 하늘·빛
+  const sea = 0, under = c.y < sea - 0.2 && !(e.biome === 'ice' || e.biome === 'frozen' || e.magma > 0.4) ? 1 : 0;
+  const lavaWorld = e.biome === 'magma' || e.biome === 'lava';
+  let sun = norm3([0.45, 0.62 + 0.3 * Math.cos(e.lat * D2R), 0.35]), sunCol = [1.0, 0.95, 0.85], amb = [0.34, 0.38, 0.45], skyTop = [0.28, 0.48, 0.80], skyHor = [0.70, 0.80, 0.90], sunSize = 1;
+  if (e.magma > 0.4) { skyTop = [0.18, 0.08, 0.06]; skyHor = [0.55, 0.22, 0.10]; amb = [0.35, 0.18, 0.12]; sunCol = [0.8, 0.5, 0.3]; }
+  if (e.eye > 0.3) { sunSize = 1 + e.eye * 40; sunCol = [1.0, 0.6, 0.35]; skyHor = [0.85, 0.55, 0.35]; skyTop = [0.45, 0.30, 0.35]; }
+  if (e.dead > 0.5) { sunSize = 0.2; sunCol = [0.35, 0.38, 0.5]; amb = [0.12, 0.13, 0.18]; skyTop = [0.02, 0.02, 0.05]; skyHor = [0.08, 0.08, 0.14]; }
+  const dk = under ? Math.exp(c.y / 60) : 1;
+  const water = under ? [0.06 * dk + 0.01, 0.30 * dk + 0.03, 0.40 * dk + 0.05] : e.seaTemp === 'warm' ? [0.03, 0.25, 0.36] : [0.03, 0.17, 0.27];
+  const fog = under ? water : skyHor, fogD = under ? 75 : (e.magma > 0.4 ? 3500 : 9000);
+  const W = X3.cv.width, H = X3.cv.height;
+  g.viewport(0, 0, W, H);
+  const proj = m4persp(1.15, W / H, 0.5, 60000), vp = m4mul(proj, m4view(c));
+  // 하늘
+  g.disable(g.DEPTH_TEST); g.useProgram(X3.sprog.p);
+  g.bindVertexArray(null); g.bindBuffer(g.ARRAY_BUFFER, X3.quad); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+  for (let i = 1; i < 5; i++) g.disableVertexAttribArray(i);
+  const su = X3.sprog.u;
+  g.uniformMatrix4fv(su.uInvVP, false, m4inv(vp)); g.uniform3fv(su.uSun, sun); g.uniform3fv(su.uSkyTop, skyTop); g.uniform3fv(su.uSkyHor, skyHor); g.uniform3fv(su.uSunCol, sunCol); g.uniform1f(su.uSunSize, sunSize); g.uniform1f(su.uUnder, under); g.uniform3fv(su.uWater, water);
+  g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+  g.enable(g.DEPTH_TEST); g.clear(g.DEPTH_BUFFER_BIT);
+  // 땅과 물체
+  const P = X3.prog, u = P.u; g.useProgram(P.p);
+  g.uniformMatrix4fv(u.uVP, false, vp); g.uniform3fv(u.uSun, sun); g.uniform3fv(u.uSunCol, sunCol); g.uniform3fv(u.uAmb, amb); g.uniform3fv(u.uFog, fog); g.uniform1f(u.uFogD, fogD);
+  g.uniform3fv(u.uCam, [c.x, c.y, c.z]); g.uniform1f(u.uUnder, under); g.uniform1f(u.uTime, t); g.uniform1f(u.uSea, sea);
+  g.uniform1i(u.uInst, 0); g.uniform1f(u.uGlow, lavaWorld ? 0.0 : 0); g.uniform1f(u.uSway, 0);
+  g.bindVertexArray(X3.tvao); g.drawElements(g.TRIANGLES, X3.tcount, g.UNSIGNED_INT, 0);
+  g.uniform1i(u.uInst, 1);
+  for (const k in X3.meshes) {
+    const m = X3.meshes[k]; if (!m.count) continue;
+    g.uniform1f(u.uSway, k === 'kelp' ? 6 : k === 'grass' ? 3 : ['conifer', 'broadleaf', 'jungle', 'palm', 'fern'].includes(k) ? 0.25 : 0);
+    g.bindVertexArray(m.vao); g.drawArraysInstanced(g.TRIANGLES, 0, m.n, m.count);
+  }
+  g.bindVertexArray(null);
+  // 물
+  if (!lavaWorld) {
+    g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+    const wp = X3.wprog, wu = wp.u; g.useProgram(wp.p);
+    g.bindBuffer(g.ARRAY_BUFFER, X3.wbuf); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    g.uniformMatrix4fv(wu.uVP, false, vp); g.uniform1f(wu.uSea, sea); g.uniform3fv(wu.uCam, [c.x, c.y, c.z]); g.uniform1f(wu.uTime, t);
+    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, X3.htex); g.uniform1i(wu.uH, 0); g.uniform1f(wu.uS, P3.S);
+    g.uniform3fv(wu.uSun, sun); g.uniform3fv(wu.uFog, fog); g.uniform1f(wu.uFogD, fogD); g.uniform3fv(wu.uSky, skyHor); g.uniform1f(wu.uUnder, under); g.uniform3fv(wu.uWater, water);
+    g.uniform1f(wu.uFrozen, e.biome === 'ice' || e.biome === 'frozen' || (e.cold > 0.6 && e.A > 45) ? 1 : 0);
+    g.disable(g.CULL_FACE);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.disable(g.BLEND);
+  }
+  $('x3pos').textContent = `${under ? '물속 ' + Math.round(sea - c.y) + ' m' : '높이 ' + Math.round(c.y) + ' m'} · 땅 ${Math.round(gh)} m`;
+}
+// ---- 3D 조작 ----
+function x3Controls() {
+  const cv = $('gl3');
+  let drag = null;
+  cv.addEventListener('pointerdown', ev => { cv.setPointerCapture(ev.pointerId); drag = { x: ev.clientX, y: ev.clientY }; });
+  cv.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    X3.cam.yaw += (ev.clientX - drag.x) * 0.0045; X3.cam.pitch = clamp(X3.cam.pitch - (ev.clientY - drag.y) * 0.0045, -1.45, 1.45);
+    drag = { x: ev.clientX, y: ev.clientY };
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', ev => { ev.preventDefault(); X3.cam.speed = clamp(X3.cam.speed * Math.exp(-ev.deltaY * 0.001), 5, 600); }, { passive: false });
+  addEventListener('keydown', ev => { if (!X3.open) return; X3.keys[ev.code] = true; if (ev.code === 'Escape') x3Close(); if (ev.code === 'Space') ev.preventDefault(); });
+  addEventListener('keyup', ev => { X3.keys[ev.code] = false; });
+  const hold = (id, k) => { const b = $(id); const on = e => { e.preventDefault(); X3[k] = true; }, off = () => { X3[k] = false; };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); };
+  hold('x3f', 'tFwd'); hold('x3b', 'tBack'); hold('x3u', 'tUp'); hold('x3d', 'tDown');
+  $('x3close').onclick = x3Close;
+  addEventListener('resize', () => { if (X3.open) x3Resize(); });
+}
 
 /* ---------- 메인 루프 ---------- */
 let lastNow = performance.now();
@@ -1633,7 +2506,7 @@ function loop(now) {
         sim.T += sim.spd * dt * slow;
       }
       sim.Tt = sim.T;
-      rndUpdate(sim.T - before); starCheck(); climCheck();
+      rndUpdate(sim.T - before); starCheck(); climCheck(); phaseCheck();
     }
     // 보기 부드럽게
     const kv = 1 - Math.exp(-dt * 12);
@@ -1641,11 +2514,12 @@ function loop(now) {
     let dl = view.tlon - view.lon0; view.lon0 += dl * kv;
     view.y += (view.ty - view.y) * kv;
     clampView();
-    draw(); drawTL(); updateInfo();
+    if (X3.open) x3Frame(dt);
+    else { draw(); drawTL(); if (!X3.pick) updateInfo(); }
   } catch (err) { console.error(err); }
   requestAnimationFrame(loop);
 }
-window.__map = { sim, view, opt, draw, resize, rnd, setMode, earthQ, tick: d => { sim.T += d; rndUpdate(d); starCheck(); climCheck(); } };
+window.__map = { sim, view, opt, draw, resize, rnd, setMode, earthQ, X3, x3Open, envAt, tick: d => { sim.T += d; rndUpdate(d); starCheck(); climCheck(); phaseCheck(); } };
 if (gl) {
   resize();
   loadEarth().then(() => {
