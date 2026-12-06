@@ -57,6 +57,7 @@ summary{cursor:pointer;color:#8fb6c6;font-size:12px}
       <button data-t="view" class="on">보기·이동</button>
       <button data-t="up">수면 올리기</button>
       <button data-t="down">수면 내리기</button>
+      <button data-t="meteor">운석 떨어뜨리기</button>
       <button data-t="build">건물 놓기</button>
       <button data-t="erase">건물 지우기</button>
     </div>
@@ -74,12 +75,14 @@ summary{cursor:pointer;color:#8fb6c6;font-size:12px}
       <option value="tohoku">2011 동일본 (센다이 평야)</option>
       <option value="sumatra">2004 인도양 (반다아체)</option>
       <option value="donghae">1983 동해 중부 (삼척 임원항)</option>
+      <option value="chicxulub">6,600만 년 전 칙술루브 소행성 (멕시코만)</option>
       <option value="custom">직접 설정</option>
     </select>
     <div class="note" id="presetNote"></div>
   </div>
 
   <div class="sec"><b>지진과 지형</b>
+    <label class="row">운석 지름<select id="impactD" style="margin-top:3px"><option value="100">100 m</option><option value="300">300 m</option><option value="1000">1 km</option><option value="3000">3 km</option><option value="10000">10 km (칙술루브)</option></select></label>
     <label class="row">지진 규모 (Mw)<span class="v" id="vM"></span><input type="range" id="sM" min="6.5" max="9.5" step="0.1"></label>
     <label class="row">단층까지 거리<span class="v" id="vDist"></span><input type="range" id="sDist" min="30" max="1000" step="10"></label>
     <label class="row">먼바다 수심<span class="v" id="vBasin"></span><input type="range" id="sBasin" min="1000" max="7000" step="100"></label>
@@ -123,19 +126,21 @@ const TUNE = {
   maxDebris: 600, coastExag: 4,
 };
 const PRESETS = {
-  tohoku:  {M:9.0, dist:170, basin:5500, slopeW:70, shelfW:45, shelfD:150, landN:900, hill:5000, wall:6,
+  tohoku:  {source:'quake', ancient:false, M:9.0, dist:170, basin:5500, slopeW:70, shelfW:45, shelfD:150, landN:900, hill:5000, wall:6,
     note:'실제 기록: 센다이 평야에서는 바닷물이 약 5 km 안쪽까지 들어왔고 처오름은 대부분 10 m 안팎이었습니다. 좁은 만이 많은 해안에서는 40 m까지 올라갔습니다.'},
-  sumatra: {M:9.1, dist:120, basin:4500, slopeW:50, shelfW:25, shelfD:120, landN:350, hill:4000, wall:0,
+  sumatra: {source:'quake', ancient:false, M:9.1, dist:120, basin:4500, slopeW:50, shelfW:25, shelfD:120, landN:350, hill:4000, wall:0,
     note:'실제 기록: 반다아체에서는 바닷물이 3~4 km 안쪽까지 들어왔고, 서쪽 해안에서는 처오름이 30 m를 넘은 곳도 있었습니다.'},
-  donghae: {M:7.7, dist:850, basin:3000, slopeW:30, shelfW:8, shelfD:150, landN:60, hill:600, wall:0,
+  donghae: {source:'quake', ancient:false, M:7.7, dist:850, basin:3000, slopeW:30, shelfW:8, shelfD:150, landN:60, hill:600, wall:0,
     note:'실제 기록: 일본 아키타 앞바다 지진의 쓰나미가 동해를 건너 우리 동해안에 도착했고, 임원항의 처오름은 약 4 m였습니다. 이 계산에는 항구 안에서 물이 출렁이며 커지는 효과(공진)가 빠져 있어 더 낮게 나옵니다.'},
-  custom:  {M:8.5, dist:200, basin:4000, slopeW:50, shelfW:30, shelfD:150, landN:300, hill:3000, wall:0,
+  chicxulub: {M:9.0, dist:700, basin:3000, slopeW:80, shelfW:60, shelfD:120, landN:600, hill:30000, wall:0, source:'impact', impactD:10000, ancient:true,
+    note:'6,600만 년 전 지름 약 10 km 소행성이 초속 20 km로 유카탄반도 앞바다에 떨어졌습니다. 공룡 대멸종을 일으킨 충돌입니다. 연구 계산으로는 처음 물결이 1 km 넘게 솟았고, 멕시코만 해안 곳곳에 그때 쓸려 온 퇴적층이 남아 있습니다. 이 장면은 사람과 건물이 없던 백악기 해안이고, 단층까지 거리 슬라이더가 충돌 지점까지의 거리입니다.'},
+  custom:  {source:'quake', ancient:false, M:8.5, dist:200, basin:4000, slopeW:50, shelfW:30, shelfD:150, landN:300, hill:3000, wall:0,
     note:'값을 바꾸면 바다가 잔잔한 처음 상태로 다시 만들어집니다.'},
 };
 const SAVE_KEY = 'tsunami2d_v1';
 
 /* ===================== 상태 ===================== */
-let S = Object.assign({preset:'tohoku', spread:true, speed:60, sound:true, evac:3, edits:[], placeKind:'wood'}, PRESETS.tohoku);
+let S = Object.assign({impactD:10000, preset:'tohoku', spread:true, speed:60, sound:true, evac:3, edits:[], placeKind:'wood'}, PRESETS.tohoku);
 try { const sv = JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if (sv && PRESETS[sv.preset]) Object.assign(S, sv); } catch(e){}
 
 let N=0, xe, xc, dx, z, zNat, h, hu, h1, hu1, rh, rhu, etaA, uA, hLf, hRf, zLf, zRf, uLf, uRf, F1, FM, FP, B, bc, nMan, etaMax, zInit;
@@ -159,7 +164,7 @@ function bedAt(x){
   }
   const e = -d;
   let zz = e / S.landN;
-  if (e > S.hill) zz += Math.min(60, (e - S.hill)/6);
+  if (e > S.hill) zz += Math.min(S.ancient?400:60, (e - S.hill)/6);
   return zz;
 }
 function clamp(v,a,b){ return v<a?a:v>b?b:v; }
@@ -167,17 +172,18 @@ function rng(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; r
 
 function build(){
   faultWkm = faultW(S.M); faultLkm = 2.5*faultWkm;
-  const leftDist = S.dist*1000 + faultWkm*500 + 60000 + TUNE.sponge;
-  xs = leftDist; xEnd = xs + S.hill + 1400;
+  const leftDist = S.dist*1000 + (S.source==='impact' ? 1.2*impactScale(S.impactD).Dc : faultWkm*500) + 60000 + TUNE.sponge;
+  xs = leftDist; xEnd = xs + S.hill + (S.ancient?2600:1400);
+  const G = S.source==='impact' ? {mn:25, gs:0.02, ms:1000, gl:0.01, ml:100} : {mn:TUNE.dxMin, gs:TUNE.dxGrowSea, ms:TUNE.dxMaxSea, gl:TUNE.dxGrowLand, ml:TUNE.dxMaxLand};
   const sea=[xs]; let x=xs;
   while (true) {
-    const s = clamp(TUNE.dxMin + TUNE.dxGrowSea*(xs-x), TUNE.dxMin, TUNE.dxMaxSea);
+    const s = clamp(G.mn + G.gs*(xs-x), G.mn, G.ms);
     if (x - s*1.5 <= 0) { sea.push(0); break; }
     x -= s; sea.push(x);
   }
   sea.reverse();
   const e = sea; x = xs;
-  while (x < xEnd) { const s = clamp(TUNE.dxMin + TUNE.dxGrowLand*(x-xs), TUNE.dxMin, TUNE.dxMaxLand); x += s; e.push(x); }
+  while (x < xEnd) { const s = clamp(G.mn + G.gl*(x-xs), G.mn, G.ml); x += s; e.push(x); }
   xEnd = x;
   N = e.length-1;
   xe = Float64Array.from(e);
@@ -198,7 +204,7 @@ function build(){
   generateTown();
   // 배
   boats=[];
-  const bxs=[260, 520, 900, 1500];
+  const bxs= S.ancient ? [] : [260, 520, 900, 1500];
   for (const b of bxs) { const bx=xs-b; if (bx>0) boats.push({x:bx, v:0, len: b===1500?60:14, draft: b===1500?4:1.2, big:b===1500}); }
   debris=[];
   // 검조기
@@ -213,6 +219,7 @@ function build(){
   simT=0; quakeT=null; quakeInfo=null; series=[]; nextSample=0; quakeMarks=[];
   inunMax=0; runupMax=0; arrival=null; houseTimer=0; ampTop=6;
   view.x0 = xs - 350; view.x1 = Math.min(xEnd, xs + Math.min(S.hill + 120, 650));
+  if (S.ancient){ view.x0 = xs - 3000; view.x1 = Math.min(xEnd, xs + 9000); }
   computeZRange();
   layoutDirty=true;
 }
@@ -276,6 +283,7 @@ function generateTown(){
   const forestEnd=t0+Math.min(220,len*0.12), portEnd=forestEnd+Math.min(450,len*0.15);
   let id=0;
   for (let row=0; row<2; row++){
+    if (S.ancient){ for (let x=t0+r()*8; x<t1; x+=6+r()*14) trees.push({x,row,H:8+r()*14,seed:r(),broken:false}); continue; }
     for (let x=t0+r()*8; x<forestEnd; x+=8+r()*10) trees.push({x,row,H:9+r()*6,seed:r(),broken:false});
     let x=forestEnd+12+r()*15+row*7, inBlock=0, blockN=4+Math.floor(r()*4);
     let schoolDone=row===1||len<1500, towerDone=row===1;
@@ -301,7 +309,7 @@ function generateTown(){
   }
   for (const b of bld) setupBuilding(b);
   for (const t of trees) t.ci=cellAt(t.x);
-  spawnPeople(r,t0,t1);
+  if (!S.ancient) spawnPeople(r,t0,t1); else people=[];
   applyEdits();
 }
 const ghostCache={};
@@ -937,7 +945,8 @@ function step(dt){
       let u=q/a; const n=nMan[i];
       const cf=g*n*n/Math.cbrt(a);
       u = u/(1+dt*cf*Math.abs(u)/a);
-      if (u>TUNE.uMax) u=TUNE.uMax; else if (u<-TUNE.uMax) u=-TUNE.uMax;
+      const um=TUNE.uMax+2*Math.sqrt(g*a);
+      if (u>um) u=um; else if (u<-um) u=-um;
       q=u*a;
     }
     if (xc[i]<spEnd){
@@ -1007,6 +1016,37 @@ function doQuake(){
   quakeInfo={M, W, L, D, U};
   ampTop = clamp(26/Math.max(mx,0.05), 1, 120);
   shake = 1.0; sfxRumble(M);
+}
+function impactScale(d){
+  const v=2e4, rho=3000;
+  const Dc=1.88*Math.cbrt(rho/1000)*Math.pow(d,0.78)*Math.pow(v*v/TUNE.g,0.22);
+  const E=0.5*rho*Math.PI/6*d*d*d*v*v;
+  return {Dc, R:Dc/2, Dd:Dc/3, E, Mt:E/4.184e15, M:(Math.log10(1e-4*E)-4.8)/1.5};
+}
+let flash=0, impactX=null;
+function doImpact(x0,d){
+  const I=impactScale(d), R=I.R;
+  if (S.spread){ for (let j=0;j<=N;j++) B[j]=2*Math.PI*Math.max(Math.abs(xe[j]-x0),2000); for (let i=0;i<N;i++) bc[i]=(B[i]+B[i+1])/2; }
+  let mx=0;
+  for (const side of [-1,1]){
+    let V=0, Wt=0;
+    for (let i=0;i<N;i++){
+      const rr=(xc[i]-x0)*side; if (rr<0||rr>=R) continue;
+      const dep=Math.min(h[i], I.Dd*(1-(rr/R)*(rr/R)));
+      h[i]-=dep; V+=dep*bc[i]*dx[i];
+      const cd=Math.min(1500,I.Dd*0.05)*(1-(rr/R)*(rr/R));
+      z[i]-=cd; zNat[i]-=cd; zInit[i]-=cd;
+    }
+    for (let i=0;i<N;i++){ const rr=(xc[i]-x0)*side; if (rr<R||rr>=2.2*R) continue; Wt+=Math.sin(Math.PI*(rr-R)/(1.2*R))*bc[i]*dx[i]; }
+    if (Wt<=0) continue;
+    const A=V/Wt;
+    for (let i=0;i<N;i++){ const rr=(xc[i]-x0)*side; if (rr<R||rr>=2.2*R) continue; const add=A*Math.sin(Math.PI*(rr-R)/(1.2*R)); h[i]+=add; mx=Math.max(mx,add); }
+  }
+  if (quakeT===null){ quakeT=simT; const c=gauges[2].ci; eta0Coast=h[c]+z[c]; }
+  quakeMarks.push(simT);
+  quakeInfo={kind:'impact', M:I.M, d, R, Dc:I.Dc, Mt:I.Mt};
+  ampTop = clamp(26/Math.max(mx,0.05), 0.01, 120);
+  shake=1.0; flash=1.0; impactX=x0; sfxRumble(Math.min(9.5,I.M));
 }
 function bump(x, sign){
   const near = Math.abs(x-xs) < 8000;
@@ -1116,9 +1156,16 @@ function drawTop(){
   ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(r.x, r.y, px(xe[0]+TUNE.sponge)-r.x, r.h);
   ctx.fillStyle='#6b7a84'; ctx.font='11px sans-serif'; ctx.fillText('파도 흡수 구역', r.x+4, r.y+r.h-6);
   // 단층
-  const fa=px(x0f-faultWkm*500), fb=px(x0f+faultWkm*500);
-  ctx.strokeStyle='rgba(230,120,80,0.8)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(fa, r.y+r.h-3); ctx.lineTo(fb, r.y+r.h-3); ctx.stroke(); ctx.lineWidth=1;
-  ctx.fillStyle='#e0784a'; ctx.fillText('단층 '+Math.round(faultWkm)+' km', fa+2, r.y+r.h-8);
+  if (S.source!=='impact'){
+    const fa=px(x0f-faultWkm*500), fb=px(x0f+faultWkm*500);
+    ctx.strokeStyle='rgba(230,120,80,0.8)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(fa, r.y+r.h-3); ctx.lineTo(fb, r.y+r.h-3); ctx.stroke(); ctx.lineWidth=1;
+    ctx.fillStyle='#e0784a'; ctx.fillText('단층 '+Math.round(faultWkm)+' km', fa+2, r.y+r.h-8);
+  }
+  if (impactX!==null || S.source==='impact'){
+    const ix = impactX!==null ? impactX : x0f, Ri = (quakeInfo&&quakeInfo.kind==='impact') ? quakeInfo.R : impactScale(S.impactD).R;
+    ctx.strokeStyle='rgba(255,190,110,0.85)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(px(ix-Ri), r.y+r.h-3); ctx.lineTo(px(ix+Ri), r.y+r.h-3); ctx.stroke(); ctx.lineWidth=1;
+    ctx.fillStyle='#f0b070'; ctx.fillText((impactX!==null?'충돌 지점':'충돌 예정 지점')+' · 물 구덩이 '+fmtKm(2*Ri), px(ix-Ri)+2, r.y+r.h-8);
+  }
   // 검조기
   for (const g of gauges){ const gx=px(g.x); ctx.fillStyle=g.col; ctx.beginPath(); ctx.moveTo(gx,y0-26); ctx.lineTo(gx-4,y0-33); ctx.lineTo(gx+4,y0-33); ctx.fill(); }
   // 확대 구역 표시
@@ -1128,7 +1175,7 @@ function drawTop(){
   for (const b of boats) if (b.big){ const bx=px(b.x), i=cellAt(b.x); const yy=y0-clamp((h[i]+z[i])*ampTop,-40,40); ctx.fillStyle='#c9d2d8'; ctx.fillRect(bx-3,yy-4,7,4); }
   // 글씨
   ctx.fillStyle='#cfdbe2'; ctx.font='bold 12px sans-serif';
-  ctx.fillText('전체 단면  ·  '+fmtKm(xEnd-xe[0])+'  ·  수면 높이 '+Math.round(ampTop*maxD/depthPx)+'배 확대', r.x, r.y-8);
+  ctx.fillText('전체 단면  ·  '+fmtKm(xEnd-xe[0])+'  ·  수면 높이 '+((ampTop*maxD/depthPx)<1.5 ? '실제 비율에 가깝게' : Math.round(ampTop*maxD/depthPx)+'배 확대'), r.x, r.y-8);
   ctx.textAlign='right'; ctx.font='11px sans-serif'; ctx.fillStyle='#7d8d98';
   ctx.fillText('수심 '+S.basin+' m', r.x+r.w-4, r.y+r.h-6); ctx.textAlign='left';
   // 마우스 정보
@@ -1319,6 +1366,11 @@ function draw(){
   ctx.fillStyle='#0d1216'; ctx.fillRect(0,0,CW,CH);
   if (shake>0){ const s=shake*4; ctx.translate((Math.random()-0.5)*s,(Math.random()-0.5)*s); }
   drawTop(); drawCoast(); drawGraph();
+  if (flash>0){
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    if (impactX!==null){ const r=R.top, xx=r.x+(impactX-xe[0])/(xEnd-xe[0])*colTop.length; const gr=ctx.createLinearGradient(xx,r.y,xx,r.y+50); gr.addColorStop(0,'rgba(255,240,200,0)'); gr.addColorStop(1,'rgba(255,230,170,'+flash+')'); ctx.strokeStyle=gr; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(xx-40,r.y); ctx.lineTo(xx,r.y+44); ctx.stroke(); ctx.lineWidth=1; ctx.fillStyle='rgba(255,235,190,'+(flash*0.9)+')'; ctx.beginPath(); ctx.arc(xx,r.y+44,6+30*(1-flash),0,6.3); ctx.fill(); }
+    ctx.fillStyle='rgba(255,246,225,'+(flash*flash*0.35)+')'; ctx.fillRect(0,0,CW,CH);
+  }
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle='#9fb0ba'; ctx.font='12px sans-serif'; ctx.textAlign='right';
   ctx.fillText(quakeT===null ? '대기 중 — [지진 발생]을 누르세요' : '지진 후 '+fmtT(simT-quakeT)+(paused?'  (정지)':'')+'  ·  실제 배속 ×'+Math.round(simRate), CW-14, 18);
@@ -1327,24 +1379,39 @@ function draw(){
 
 /* ===================== 정보판 ===================== */
 const infoEl=document.getElementById('info');
+function growZRange(){
+  if (quakeT===null) return;
+  let top=-1e9; for (let i=cellAt(view.x0), b=cellAt(view.x1); i<=b; i++) if (etaMax[i]>top) top=etaMax[i];
+  if (top+8>zHi) zHi=Math.min(top+8, zLo+3000);
+}
 function updateInfo(){
+  growZRange();
   const q=quakeInfo;
   let dmg1=0,dmg2=0,dmg3=0; for (const b of bld){ if(b.state===1)dmg1++; else if(b.state===2)dmg2++; else if(b.state===3)dmg3++; }
   const pc=peopleCounts(); pc.total=people.length;
   let carGone=0; for (const c of cars) if (Math.abs(c.x-c.x0)>15) carGone++;
-  const rows=[
+  const rows = (q && q.kind==='impact') ? [
+    ['운석 지름', fmtKm(q.d)+' · 초속 20 km'],
+    ['충돌 에너지', (q.Mt>=1? Math.round(q.Mt).toLocaleString()+' 메가톤':(q.Mt*1000).toFixed(0)+' 킬로톤')+' (TNT)'],
+    ['히로시마 원폭의', Math.round(q.Mt*1000/15).toLocaleString()+'배'],
+    ['물 구덩이 지름', fmtKm(q.Dc)],
+    ['지진 규모로 치면', 'Mw '+q.M.toFixed(1)],
+  ] : [
     ['단층 크기', q? Math.round(q.L)+' × '+Math.round(q.W)+' km' : Math.round(faultLkm)+' × '+Math.round(faultWkm)+' km'],
     ['평균 미끄러짐', q? q.D.toFixed(1)+' m' : '-'],
     ['바닥 최대 융기', q? q.U.toFixed(1)+' m' : '-'],
+  ];
+  rows.push(
     ['해안 첫 변화', arrival!==null? fmtT(arrival)+' 뒤' : (q?'아직':'-')],
     ['최대 처오름', q? runupMax.toFixed(1)+' m' : '-'],
     ['최대 침수 거리', q? fmtKm(inunMax) : '-'],
     ['건물 '+bld.length+'채', q? '침수 '+dmg1+' · 반파 '+dmg2+' · 유실·붕괴 '+dmg3 : '피해 없음'],
     ['자동차 '+cars.length+'대', q? '떠내려감 '+carGone : '-'],
     ['사람 '+pc.total+'명', q? '대피 완료 '+pc.safe+' · 이동 '+pc.move : '-'],
-    ['', q? '아직 그대로 '+pc.stay+' · 구조 필요 '+pc.need : ''],
-  ];
+    ['', q? '아직 그대로 '+pc.stay+' · 구조 필요 '+pc.need : '']
+  );
   if (wallCells.length) rows.push(['방조제 '+S.wall+' m', wallDamaged?'일부 깎임':'정상']);
+  for (let j=rows.length-1;j>=0;j--) if (/^(건물 0채|자동차 0대|사람 0명)$/.test(rows[j][0]) || (rows[j][0]===''&&people.length===0)) rows.splice(j,1);
   infoEl.innerHTML = rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
 }
 
@@ -1359,6 +1426,7 @@ const sliders=[
   ['sWall','wall','vWall',v=>v>0?v+' m':'없음'],
 ];
 function syncUI(){
+  $('impactD').value=S.impactD; $('bQuake').textContent = S.source==='impact' ? '운석 충돌' : '지진 발생';
   $('preset').value=S.preset; $('presetNote').textContent=PRESETS[S.preset].note;
   for (const [sid,key,vid,f] of sliders){ $(sid).value=S[key]; $(vid).textContent=f(S[key]); }
   $('cSpread').checked=S.spread; $('cSound').checked=S.sound;
@@ -1370,9 +1438,10 @@ for (const [sid,key,vid,f] of sliders){
   $(sid).addEventListener('change',()=>{ if (S.preset!=='custom'){ S.preset='custom'; } $('preset').value=S.preset; $('presetNote').textContent=PRESETS.custom.note; build(); save(); });
 }
 $('preset').addEventListener('change',e=>{ const p=e.target.value; S.preset=p; Object.assign(S, PRESETS[p]); delete S.note; syncUI(); build(); save(); });
+$('impactD').addEventListener('change',e=>{ S.impactD=+e.target.value; save(); if (S.source==='impact') build(); });
 $('cSpread').addEventListener('change',e=>{ S.spread=e.target.checked; build(); save(); });
 $('cSound').addEventListener('change',e=>{ S.sound=e.target.checked; save(); });
-$('bQuake').addEventListener('click',()=>{ initAudio(); doQuake(); paused=false; $('bPause').textContent='일시정지'; });
+$('bQuake').addEventListener('click',()=>{ initAudio(); if (S.source==='impact') doImpact(xs-S.dist*1000, S.impactD); else doQuake(); paused=false; $('bPause').textContent='일시정지'; });
 $('bPause').addEventListener('click',()=>{ paused=!paused; $('bPause').textContent=paused?'계속':'일시정지'; });
 $('bReset').addEventListener('click',()=>{ build(); });
 [1,10,30,60,120,300].forEach(s=>{ const b=document.createElement('button'); b.textContent='×'+s; b.dataset.s=s; b.onclick=()=>{ S.speed=s; syncUI(); save(); }; $('speedSeg').appendChild(b); });
@@ -1407,6 +1476,11 @@ cv.addEventListener('pointerdown',e=>{
     return;
   }
   if (tool==='build'||tool==='erase') return;
+  if (tool==='meteor'){
+    const x = p==='top' ? xe[0] + (mx-R.top.x)/colTop.length*(xEnd-xe[0]) : view.x0 + (mx-R.coast.x)/colC.length*(view.x1-view.x0);
+    if (h[cellAt(x)]>5){ doImpact(x, S.impactD); paused=false; $('bPause').textContent='일시정지'; }
+    return;
+  }
   if (tool!=='view'){
     let x;
     if (p==='top') x = xe[0] + (mx-R.top.x)/colTop.length*(xEnd-xe[0]);
@@ -1439,6 +1513,7 @@ function loop(now){
       simRate = simRate*0.9 + (realDt>0? done/realDt : 0)*0.1;
     } else simRate=0;
     if (shake>0) shake=Math.max(0,shake-realDt*0.35);
+    if (flash>0) flash=Math.max(0,flash-realDt*0.5);
     if (AC && surfGain){
       let e=0, n=0; for (let i=cellAt(view.x0), b=cellAt(view.x1); i<=b; i++){ if (h[i]>0.1){ e+=Math.abs(hu[i]/h[i]); n++; } }
       const v = S.sound&&!paused ? clamp((n? e/n:0)/4,0,1)*0.35 : 0;
