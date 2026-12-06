@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>쓰나미 시뮬레이터 2D</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d1216;color:#d7e1e7;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow:hidden}
+#app{display:flex;height:100%}
+#cv{flex:1;min-width:0;height:100%;display:block;cursor:crosshair}
+#side{width:300px;height:100%;overflow-y:auto;background:#141b21;border-left:1px solid #24303a;padding:12px 14px 30px;font-size:13px}
+h1{font-size:17px;margin:2px 0 2px;letter-spacing:-0.3px;color:#eef4f7}
+.sub{color:#7d8d98;font-size:11.5px;margin-bottom:10px}
+.sec{border-top:1px solid #24303a;padding-top:9px;margin-top:10px}
+.sec>b{display:block;font-size:12px;color:#8fb6c6;margin-bottom:6px;font-weight:600}
+label.row{display:block;margin:7px 0 0}
+label.row span.v{float:right;color:#e9f1f5;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:3px 0 0;accent-color:#4fb3c8}
+select{width:100%;background:#0f1519;color:#d7e1e7;border:1px solid #2c3a45;border-radius:4px;padding:5px;font:inherit}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+button{background:#1d2830;color:#d7e1e7;border:1px solid #2f3e4a;border-radius:4px;padding:6px 9px;font:inherit;cursor:pointer}
+button:hover{background:#25333d}
+button.main{background:#a5432a;border-color:#c45a3c;color:#fff;font-weight:600}
+button.main:hover{background:#b94d31}
+button.on{background:#2d5866;border-color:#4fb3c8;color:#fff}
+.seg{display:flex;gap:3px;flex-wrap:wrap}
+.seg button{padding:4px 7px;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td{padding:3px 0;border-bottom:1px solid #1e2830}
+td:last-child{text-align:right;color:#eef4f7;font-variant-numeric:tabular-nums}
+.note{color:#9aabb6;font-size:12px;line-height:1.55;margin-top:6px}
+details{margin-top:4px}
+summary{cursor:pointer;color:#8fb6c6;font-size:12px}
+.chk{display:flex;align-items:center;gap:6px;margin-top:7px}
+@media (max-width:1000px){#side{width:230px;font-size:12px;padding:8px 10px 30px}h1{font-size:15px}}
+</style>
+<script src="../mobile.js"></script>
+</head>
+<body>
+<div id="app">
+<canvas id="cv"></canvas>
+<aside id="side">
+  <h1>쓰나미 시뮬레이터</h1>
+  <div class="sub">바다 단면 · 얕은 물 방정식 계산</div>
+
+  <div class="sec"><b>실행</b>
+    <div class="btns">
+      <button class="main" id="bQuake">지진 발생</button>
+      <button id="bPause">일시정지</button>
+      <button id="bReset">처음 상태로</button>
+    </div>
+    <div style="margin-top:9px;color:#8fa0aa;font-size:12px">시간 배속</div>
+    <div class="seg" id="speedSeg"></div>
+    <div style="margin-top:9px;color:#8fa0aa;font-size:12px">마우스 도구</div>
+    <div class="seg" id="toolSeg">
+      <button data-t="view" class="on">보기·이동</button>
+      <button data-t="up">수면 올리기</button>
+      <button data-t="down">수면 내리기</button>
+    </div>
+    <div class="chk"><input type="checkbox" id="cSound" checked><label for="cSound">소리</label></div>
+  </div>
+
+  <div class="sec"><b>장면</b>
+    <select id="preset">
+      <option value="tohoku">2011 동일본 (센다이 평야)</option>
+      <option value="sumatra">2004 인도양 (반다아체)</option>
+      <option value="donghae">1983 동해 중부 (삼척 임원항)</option>
+      <option value="custom">직접 설정</option>
+    </select>
+    <div class="note" id="presetNote"></div>
+  </div>
+
+  <div class="sec"><b>지진과 지형</b>
+    <label class="row">지진 규모 (Mw)<span class="v" id="vM"></span><input type="range" id="sM" min="6.5" max="9.5" step="0.1"></label>
+    <label class="row">단층까지 거리<span class="v" id="vDist"></span><input type="range" id="sDist" min="30" max="1000" step="10"></label>
+    <label class="row">먼바다 수심<span class="v" id="vBasin"></span><input type="range" id="sBasin" min="1000" max="7000" step="100"></label>
+    <label class="row">대륙붕 폭<span class="v" id="vShelf"></span><input type="range" id="sShelf" min="2" max="120" step="1"></label>
+    <label class="row">육지 경사<span class="v" id="vLand"></span><input type="range" id="sLand" min="20" max="1500" step="10"></label>
+    <label class="row">방조제 높이<span class="v" id="vWall"></span><input type="range" id="sWall" min="0" max="15" step="0.5"></label>
+    <div class="chk"><input type="checkbox" id="cSpread" checked><label for="cSpread">옆으로 퍼짐 계산 (거리에 따라 낮아짐)</label></div>
+  </div>
+
+  <div class="sec"><b>측정값</b>
+    <table id="info"></table>
+  </div>
+
+  <div class="sec"><b>계산 방식</b>
+    <details><summary>펼쳐 보기</summary>
+    <div class="note">
+    물의 질량과 운동량이 보존되도록 <b>얕은 물 방정식</b>을 칸마다 풀어 냅니다. 쓰나미는 파장(수십~수백 km)이 바다 깊이보다 훨씬 길어서 이 식이 잘 맞습니다.<br><br>
+    · 파도 속도 = √(중력 × 수심). 수심 4,000 m면 약 200 m/s(비행기 속도), 수심 10 m면 약 10 m/s.<br>
+    · 앞쪽이 느려지면 뒤가 따라붙어 파도가 짧고 높아집니다(그린의 법칙: 높이 ∝ 수심<sup>-1/4</sup>).<br>
+    · 지진 때 바닥이 솟은 만큼 수면도 한꺼번에 솟는다고 놓습니다. 단층 크기와 미끄러짐은 지진 모멘트 M₀ = μ·면적·미끄러짐 에서 구합니다.<br>
+    · 육지에서는 마찰(매닝 계수)이 커지고, 집이 많은 곳은 더 큽니다. 물 깊이와 흐름 세기(h·u²)로 집의 피해를 판정합니다.<br>
+    · '옆으로 퍼짐'을 켜면 단면 밖으로 퍼지는 에너지를 폭 변화로 계산합니다.<br>
+    · 화면은 위아래를 크게 늘려 그렸습니다(배율은 그림 위에 적혀 있습니다).
+    </div></details>
+  </div>
+</aside>
+</div>
+<script>
+'use strict';
+/* ===================== 조절값 ===================== */
+const TUNE = {
+  g: 9.81, CFL: 0.45, dtMax: 2.0,
+  dxMin: 4, dxMaxSea: 400, dxGrowSea: 0.02, dxMaxLand: 30, dxGrowLand: 0.004,
+  dryEps: 1e-3, uMax: 25,
+  nSea: 0.025, nLand: 0.03, nTown: 0.075,
+  sponge: 60000, spongeRate: 0.004,
+  mu: 4e10, upliftK: 0.6,
+  wallPos: 30, wallW: 10,
+  spreadK: 1.0,
+  houseCheck: 0.5,
+  maxDebris: 400,
+};
+const PRESETS = {
+  tohoku:  {M:9.0, dist:170, basin:5500, slopeW:70, shelfW:45, shelfD:150, landN:900, hill:5000, wall:6,
+    note:'실제 기록: 센다이 평야에서는 바닷물이 약 5 km 안쪽까지 들어왔고 처오름은 대부분 10 m 안팎이었습니다. 좁은 만이 많은 해안에서는 40 m까지 올라갔습니다.'},
+  sumatra: {M:9.1, dist:120, basin:4500, slopeW:50, shelfW:25, shelfD:120, landN:350, hill:4000, wall:0,
+    note:'실제 기록: 반다아체에서는 바닷물이 3~4 km 안쪽까지 들어왔고, 서쪽 해안에서는 처오름이 30 m를 넘은 곳도 있었습니다.'},
+  donghae: {M:7.7, dist:850, basin:3000, slopeW:30, shelfW:8, shelfD:150, landN:60, hill:600, wall:0,
+    note:'실제 기록: 일본 아키타 앞바다 지진의 쓰나미가 동해를 건너 우리 동해안에 도착했고, 임원항의 처오름은 약 4 m였습니다. 이 계산에는 항구 안에서 물이 출렁이며 커지는 효과(공진)가 빠져 있어 더 낮게 나옵니다.'},
+  custom:  {M:8.5, dist:200, basin:4000, slopeW:50, shelfW:30, shelfD:150, landN:300, hill:3000, wall:0,
+    note:'값을 바꾸면 바다가 잔잔한 처음 상태로 다시 만들어집니다.'},
+};
+const SAVE_KEY = 'tsunami2d_v1';
+
+/* ===================== 상태 ===================== */
+let S = Object.assign({preset:'tohoku', spread:true, speed:60, sound:true}, PRESETS.tohoku);
+try { const sv = JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if (sv && PRESETS[sv.preset]) Object.assign(S, sv); } catch(e){}
+
+let N=0, xe, xc, dx, z, zNat, h, hu, h1, hu1, rh, rhu, etaA, uA, hLf, hRf, zLf, zRf, uLf, uRf, F1, FM, FP, B, bc, nMan, etaMax, zInit;
+let xs=0, xEnd=0, x0f=0, faultWkm=0, faultLkm=0;
+let simT=0, quakeT=null, quakeInfo=null, paused=false, tool='view';
+let houses=[], boats=[], debris=[], wallCells=[], gauges=[], series=[], nextSample=0, quakeMarks=[];
+let inunMax=0, runupMax=0, arrival=null, eta0Coast=0, houseTimer=0, ampTop=6, wallDamaged=false;
+let view={x0:0,x1:1}, zLo=-20, zHi=40;
+let simRate=0;
+
+/* ===================== 지형 ===================== */
+function faultW(M){ return Math.min(250, Math.pow(10, 0.5*M - 2.2)); }
+function bedAt(x){
+  const d = xs - x;
+  if (d > 0) {
+    const sw = S.shelfW*1000, sl = S.slopeW*1000;
+    if (d < 1000) return -10*d/1000;
+    if (d < 1000+sw) return -10 - (S.shelfD-10)*(d-1000)/sw;
+    if (d < 1000+sw+sl) { const s=(d-1000-sw)/sl; return -S.shelfD - (S.basin-S.shelfD)*(0.5-0.5*Math.cos(Math.PI*s)); }
+    return -S.basin;
+  }
+  const e = -d;
+  let zz = e / S.landN;
+  if (e > S.hill) zz += Math.min(60, (e - S.hill)/6);
+  return zz;
+}
+function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+function rng(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+
+function build(){
+  faultWkm = faultW(S.M); faultLkm = 2.5*faultWkm;
+  const leftDist = S.dist*1000 + faultWkm*500 + 60000 + TUNE.sponge;
+  xs = leftDist; xEnd = xs + S.hill + 1400;
+  const sea=[xs]; let x=xs;
+  while (true) {
+    const s = clamp(TUNE.dxMin + TUNE.dxGrowSea*(xs-x), TUNE.dxMin, TUNE.dxMaxSea);
+    if (x - s*1.5 <= 0) { sea.push(0); break; }
+    x -= s; sea.push(x);
+  }
+  sea.reverse();
+  const e = sea; x = xs;
+  while (x < xEnd) { const s = clamp(TUNE.dxMin + TUNE.dxGrowLand*(x-xs), TUNE.dxMin, TUNE.dxMaxLand); x += s; e.push(x); }
+  xEnd = x;
+  N = e.length-1;
+  xe = Float64Array.from(e);
+  const A=()=>new Float64Array(N);
+  xc=A(); dx=A(); z=A(); zNat=A(); h=A(); hu=A(); h1=A(); hu1=A(); rh=A(); rhu=A(); etaA=A(); uA=A();
+  hLf=A(); hRf=A(); zLf=A(); zRf=A(); uLf=A(); uRf=A(); nMan=A(); etaMax=A(); zInit=A(); bc=A();
+  F1=new Float64Array(N+1); FM=new Float64Array(N+1); FP=new Float64Array(N+1); B=new Float64Array(N+1);
+  for (let i=0;i<N;i++){ xc[i]=(xe[i]+xe[i+1])/2; dx[i]=xe[i+1]-xe[i]; z[i]=bedAt(xc[i]); }
+  zNat.set(z);
+  wallCells=[]; wallDamaged=false;
+  if (S.wall > 0) for (let i=0;i<N;i++){ const r=xc[i]-xs; if (r>=TUNE.wallPos && r<=TUNE.wallPos+TUNE.wallW){ z[i]=Math.max(z[i],S.wall); wallCells.push(i);} }
+  zInit.set(z);
+  for (let i=0;i<N;i++){ h[i]=Math.max(0,-z[i]); hu[i]=0; etaMax[i]=-1e9; }
+  x0f = xs - S.dist*1000;
+  const Lf = faultLkm*1000;
+  for (let j=0;j<=N;j++) B[j] = S.spread ? Lf + TUNE.spreadK*Math.abs(xe[j]-x0f) : 1;
+  for (let i=0;i<N;i++) bc[i]=(B[i]+B[i+1])/2;
+  // 집
+  houses=[]; const r=rng(1234);
+  let hx = xs + 110;
+  while (hx < xs + S.hill - 60) {
+    const k=r(); let tp;
+    if (k<0.78) tp={kind:'wood', w:10, hgt:7};
+    else if (k<0.93) tp={kind:'rc', w:18, hgt:12+Math.floor(r()*3)*3};
+    else tp={kind:'shed', w:22, hgt:8};
+    houses.push({x:hx, ...tp, state:0, ci:cellAt(hx), tone:r()});
+    hx += 45 + r()*40;
+  }
+  // 배
+  boats=[];
+  const bxs=[260, 520, 900, 1500];
+  for (const b of bxs) { const bx=xs-b; if (bx>0) boats.push({x:bx, v:0, len: b===1500?60:14, draft: b===1500?4:1.2, big:b===1500}); }
+  debris=[];
+  // 검조기
+  const dDeep = Math.min(S.dist*1000*0.5, (S.shelfW+S.slopeW+60)*1000);
+  gauges = [
+    {name:'먼바다 부이', x: xs - Math.max(dDeep, (S.shelfW+S.slopeW+20)*1000), col:'#7fb7ff'},
+    {name:'대륙붕', x: xs - 1000 - S.shelfW*500, col:'#f0c060'},
+    {name:'해안 (수심 4 m)', x: xs - 400, col:'#ff7a5c'},
+  ];
+  for (const g of gauges) g.ci = cellAt(g.x);
+  updateRough();
+  simT=0; quakeT=null; quakeInfo=null; series=[]; nextSample=0; quakeMarks=[];
+  inunMax=0; runupMax=0; arrival=null; houseTimer=0; ampTop=6;
+  view.x0 = xs - 1600; view.x1 = Math.min(xEnd, xs + S.hill + 120);
+  computeZRange();
+  layoutDirty=true;
+}
+function computeZRange(){
+  let lo=0, hi=0;
+  for (let i=0;i<N;i++) if (xc[i]>=view.x0 && xc[i]<=view.x1){ lo=Math.min(lo,z[i]); hi=Math.max(hi,z[i]); }
+  zLo = Math.max(lo, -60) - 3; zHi = Math.min(hi, 70) + 16;
+  if (zHi - zLo < 30) zHi = zLo + 30;
+}
+function cellAt(x){
+  let a=0, b=N-1;
+  if (x<=xe[0]) return 0; if (x>=xe[N]) return N-1;
+  while (a<b){ const m=(a+b+1)>>1; if (xe[m]<=x) a=m; else b=m-1; }
+  return a;
+}
+function updateRough(){
+  for (let i=0;i<N;i++) nMan[i] = zInit[i] > 0 ? TUNE.nLand : TUNE.nSea;
+  for (const hs of houses){
+    if (hs.state>=3) continue;
+    const a=cellAt(hs.x-25), b=cellAt(hs.x+25);
+    for (let i=a;i<=b;i++) nMan[i] = TUNE.nTown;
+  }
+}
+
+/* ===================== 계산 (유한 체적 · 정수압 재구성 · HLL) ===================== */
+let _f1=0,_f2=0;
+function hll(hL,uL,hR,uR){
+  if (hL<=0 && hR<=0){ _f1=0; _f2=0; return; }
+  const g=TUNE.g, cL=Math.sqrt(g*hL), cR=Math.sqrt(g*hR);
+  let sL,sR;
+  if (hL<=0){ sL=uR-2*cR; sR=uR+cR; }
+  else if (hR<=0){ sL=uL-cL; sR=uL+2*cL; }
+  else { sL=Math.min(uL-cL,uR-cR); sR=Math.max(uL+cL,uR+cR); }
+  const qL=hL*uL, qR=hR*uR;
+  const fL1=qL, fL2=qL*uL+0.5*g*hL*hL, fR1=qR, fR2=qR*uR+0.5*g*hR*hR;
+  if (sL>=0){ _f1=fL1; _f2=fL2; return; }
+  if (sR<=0){ _f1=fR1; _f2=fR2; return; }
+  const id=1/(sR-sL);
+  _f1=(sR*fL1 - sL*fR1 + sL*sR*(hR-hL))*id;
+  _f2=(sR*fL2 - sL*fR2 + sL*sR*(qR-qL))*id;
+}
+function minmod(a,b){ return a*b<=0 ? 0 : (Math.abs(a)<Math.abs(b)?a:b); }
+function rhs(H,HU,oH,oHU){
+  const g=TUNE.g, eps=TUNE.dryEps;
+  for (let i=0;i<N;i++){ const hh=H[i]; etaA[i]=hh+z[i]; uA[i]= hh>eps ? HU[i]/hh : 0; }
+  for (let i=0;i<N;i++){
+    const hh=H[i], e=etaA[i], u=uA[i], half=dx[i]*0.5;
+    let hl=hh,hr=hh,el=e,er=e,ul=u,ur=u;
+    if (i>0 && i<N-1 && hh>eps && H[i-1]>eps && H[i+1]>eps){
+      const dl=xc[i]-xc[i-1], dr=xc[i+1]-xc[i];
+      const sH=minmod((hh-H[i-1])/dl,(H[i+1]-hh)/dr);
+      const a=hh-sH*half, b=hh+sH*half;
+      if (a>=0 && b>=0){
+        const sE=minmod((e-etaA[i-1])/dl,(etaA[i+1]-e)/dr);
+        const sU=minmod((u-uA[i-1])/dl,(uA[i+1]-u)/dr);
+        hl=a; hr=b; el=e-sE*half; er=e+sE*half; ul=u-sU*half; ur=u+sU*half;
+      }
+    }
+    hLf[i]=hl; hRf[i]=hr; zLf[i]=el-hl; zRf[i]=er-hr; uLf[i]=ul; uRf[i]=ur;
+  }
+  for (let j=0;j<=N;j++){
+    let hL,uL,zL,hR,uR,zR;
+    if (j===0){ hR=hLf[0]; uR=uLf[0]; zR=zLf[0]; hL=hR; uL=uR; zL=zR; }
+    else if (j===N){ hL=hRf[N-1]; uL=uRf[N-1]; zL=zRf[N-1]; hR=hL; uR=-uL; zR=zL; }
+    else { hL=hRf[j-1]; uL=uRf[j-1]; zL=zRf[j-1]; hR=hLf[j]; uR=uLf[j]; zR=zLf[j]; }
+    const zs = zL>zR?zL:zR;
+    const hLs=Math.max(0,hL+zL-zs), hRs=Math.max(0,hR+zR-zs);
+    hll(hLs,uL,hRs,uR);
+    F1[j]=_f1; FM[j]=_f2+0.5*g*(hL*hL-hLs*hLs); FP[j]=_f2+0.5*g*(hR*hR-hRs*hRs);
+  }
+  for (let i=0;i<N;i++){
+    const Bl=B[i], Br=B[i+1], inv=1/(bc[i]*dx[i]), hl=hLf[i], hr=hRf[i];
+    oH[i] = -(Br*F1[i+1]-Bl*F1[i])*inv;
+    oHU[i]= -(Br*FM[i+1]-Bl*FP[i])*inv + 0.25*g*(hl*hl+hr*hr)*(Br-Bl)*inv - 0.5*g*(hl+hr)*(zRf[i]-zLf[i])/dx[i];
+  }
+}
+function calcDt(){
+  let m=1e-9; const g=TUNE.g, eps=TUNE.dryEps;
+  for (let i=0;i<N;i++){ const hh=h[i]; if (hh>eps){ const s=(Math.abs(hu[i]/hh)+Math.sqrt(g*hh))/dx[i]; if (s>m) m=s; } }
+  return Math.min(TUNE.dtMax, TUNE.CFL/m);
+}
+function step(dt){
+  const eps=TUNE.dryEps, g=TUNE.g;
+  rhs(h,hu,rh,rhu);
+  for (let i=0;i<N;i++){ let a=h[i]+dt*rh[i]; let q=hu[i]+dt*rhu[i]; if (a<eps){ if(a<0)a=0; q=0; } h1[i]=a; hu1[i]=q; }
+  rhs(h1,hu1,rh,rhu);
+  const spEnd = xe[0] + TUNE.sponge;
+  for (let i=0;i<N;i++){
+    let a=0.5*(h[i]+h1[i]+dt*rh[i]); let q=0.5*(hu[i]+hu1[i]+dt*rhu[i]);
+    if (a<eps){ if (a<0) a=0; q=0; }
+    else {
+      let u=q/a; const n=nMan[i];
+      const cf=g*n*n/Math.cbrt(a);
+      u = u/(1+dt*cf*Math.abs(u)/a);
+      if (u>TUNE.uMax) u=TUNE.uMax; else if (u<-TUNE.uMax) u=-TUNE.uMax;
+      q=u*a;
+    }
+    if (xc[i]<spEnd){
+      const s=(spEnd-xc[i])/TUNE.sponge, sg=TUNE.spongeRate*s*s*dt;
+      const h0=Math.max(0,-z[i]); a -= (a-h0)*Math.min(1,sg); q *= (1-Math.min(1,sg));
+    }
+    h[i]=a; hu[i]=q;
+    if (a>0.05){ const e=a+z[i]; if (e>etaMax[i]) etaMax[i]=e; }
+  }
+  simT += dt;
+  afterStep(dt);
+}
+function afterStep(dt){
+  // 침수 거리·처오름
+  if (quakeT!==null){
+    for (let i=N-1;i>=0;i--){
+      if (zInit[i] <= 0) break;
+      if (h[i] > 0.05){ const d=xc[i]-xs; if (d>inunMax){ inunMax=d; runupMax=Math.max(runupMax, zNat[i]); } break; }
+    }
+    if (arrival===null){ const c=gauges[2].ci; const e=h[c]+z[c]; if (Math.abs(e-eta0Coast)>0.3) arrival=simT-quakeT; }
+  }
+  // 방조제 깎임
+  for (const i of wallCells){
+    if (z[i] > zNat[i] && h[i] > 1.0){ const u=Math.abs(hu[i]/h[i]); if (u>5){ const dz=Math.min(z[i]-zNat[i], dt*0.004*(u-5)*h[i]); z[i]-=dz; h[i]+=0; wallDamaged=true; } }
+  }
+  // 배
+  for (const b of boats) moveFloat(b, dt, b.big?8:4);
+  for (const d of debris) moveFloat(d, dt, 2);
+  houseTimer += dt;
+  if (houseTimer >= TUNE.houseCheck){ houseTimer=0; checkHouses(); }
+  if (simT >= nextSample){ nextSample = simT + 5; sample(); }
+}
+function moveFloat(b, dt, tau){
+  const i=cellAt(b.x), hh=h[i];
+  if (hh > b.draft){ const u=hu[i]/hh; b.v += (u-b.v)*(1-Math.exp(-dt/tau)); b.ground=false; }
+  else { b.v *= Math.exp(-dt/0.8); b.ground=true; }
+  b.x = clamp(b.x + b.v*dt, xe[0]+10, xEnd-10);
+}
+function checkHouses(){
+  let changed=false;
+  for (const hs of houses){
+    if (hs.state>=3) continue;
+    const i=hs.ci, hh=h[i], u = hh>TUNE.dryEps ? Math.abs(hu[i]/hh) : 0, F=hh*u*u;
+    let ns=hs.state;
+    if (hs.kind==='rc'){ if (F>150 || hh>hs.hgt+4) ns=3; else if (hh>5) ns=Math.max(ns,2); else if (hh>0.3) ns=Math.max(ns,1); }
+    else { const k = hs.kind==='shed'?1.3:1; if ((hh>2.5*k && F>5*k) || hh>4.5*k) ns=3; else if (hh>1.5*k) ns=Math.max(ns,2); else if (hh>0.3) ns=Math.max(ns,1); }
+    if (ns!==hs.state){
+      if (ns===3){ changed=true; for (let k=0;k<6 && debris.length<TUNE.maxDebris;k++) debris.push({x:hs.x+(Math.random()-0.5)*hs.w, v:u*Math.sign(hu[i]||1)*Math.random(), draft:0.25, w:2+Math.random()*4, rot:Math.random()*3, wood:hs.kind!=='rc'}); sfxCrash(); }
+      hs.state=ns;
+    }
+  }
+  if (changed) updateRough();
+}
+function sample(){
+  const row=[simT];
+  for (const g of gauges){ const i=g.ci; row.push(h[i]>0.01 ? h[i]+z[i] : NaN); }
+  series.push(row);
+}
+
+/* ===================== 지진 ===================== */
+function doQuake(){
+  const M=S.M, W=faultWkm, L=faultLkm;
+  const M0=Math.pow(10,1.5*M+9.1);
+  const D=M0/(TUNE.mu*L*W*1e6);
+  const U=TUNE.upliftK*D;
+  const a = x0f - W*500, Wm=W*1000;
+  let mx=0;
+  for (let i=0;i<N;i++){
+    const s=(xc[i]-a)/Wm;
+    const p1=(s-0.3)/0.16, p2=(s-0.78)/0.14;
+    const d=U*(Math.exp(-p1*p1) - 0.35*Math.exp(-p2*p2));
+    if (Math.abs(d)<1e-6) continue;
+    z[i]+=d; zNat[i]+=d; zInit[i]+=d;
+    mx=Math.max(mx,Math.abs(d));
+  }
+  for (const hs of houses){}
+  if (quakeT===null){ quakeT=simT; const c=gauges[2].ci; eta0Coast=h[c]+z[c]; }
+  quakeMarks.push(simT);
+  quakeInfo={M, W, L, D, U};
+  ampTop = clamp(26/Math.max(mx,0.05), 1, 120);
+  shake = 1.0; sfxRumble(M);
+}
+function bump(x, sign){
+  const near = Math.abs(x-xs) < 8000;
+  const sig = near ? 120 : 15000, A = near ? 2.5 : 4;
+  for (let i=0;i<N;i++){
+    if (h[i]<=0.05) continue;
+    const d=(xc[i]-x)/sig; if (Math.abs(d)>4) continue;
+    h[i] = Math.max(0, h[i] + sign*A*Math.exp(-d*d));
+  }
+  if (!near) ampTop = Math.min(ampTop, 26/A);
+}
+
+/* ===================== 소리 ===================== */
+let AC=null, noiseBuf=null, surfGain=null;
+function initAudio(){
+  if (AC) return;
+  try {
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    noiseBuf=AC.createBuffer(1, AC.sampleRate*2, AC.sampleRate);
+    const d=noiseBuf.getChannelData(0); let last=0;
+    for (let i=0;i<d.length;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.5; }
+    const src=AC.createBufferSource(); src.buffer=noiseBuf; src.loop=true;
+    const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=380; bp.Q.value=0.5;
+    surfGain=AC.createGain(); surfGain.gain.value=0;
+    src.connect(bp).connect(surfGain).connect(AC.destination); src.start();
+  } catch(e){ AC=null; }
+}
+function sfxRumble(M){
+  if (!AC || !S.sound) return;
+  const t=AC.currentTime, len=2.5+(M-6.5)*1.5;
+  const src=AC.createBufferSource(); src.buffer=noiseBuf; src.loop=true;
+  const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=90;
+  const g=AC.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.9,t+0.4); g.gain.exponentialRampToValueAtTime(0.001,t+len);
+  src.connect(lp).connect(g).connect(AC.destination); src.start(t); src.stop(t+len+0.1);
+}
+let lastCrash=0;
+function sfxCrash(){
+  if (!AC || !S.sound) return;
+  const now=performance.now(); if (now-lastCrash<120) return; lastCrash=now;
+  const t=AC.currentTime;
+  const src=AC.createBufferSource(); src.buffer=noiseBuf;
+  const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=900+Math.random()*600; bp.Q.value=1.2;
+  const g=AC.createGain(); g.gain.setValueAtTime(0.25,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.35);
+  src.connect(bp).connect(g).connect(AC.destination); src.start(t, Math.random()); src.stop(t+0.4);
+}
+
+/* ===================== 그리기 ===================== */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let CW=0, CH=0, DPR=1, layoutDirty=true, R={};
+let colTop=null, colC=null, colW=null, shake=0;
+function resize(){
+  DPR=Math.min(2, window.devicePixelRatio||1);
+  CW=cv.clientWidth; CH=cv.clientHeight;
+  cv.width=Math.max(1,CW*DPR); cv.height=Math.max(1,CH*DPR);
+  layoutDirty=true;
+}
+function layout(){
+  const p=12;
+  const th=Math.round(CH*0.27), ch=Math.round(CH*0.43);
+  R.top={x:p,y:30,w:CW-2*p,h:th};
+  R.coast={x:p,y:R.top.y+th+30,w:CW-2*p,h:ch};
+  R.graph={x:p+34,y:R.coast.y+ch+30,w:CW-2*p-44,h:Math.max(40,CH-(R.coast.y+ch+30)-24)};
+  const wt=Math.max(1,Math.floor(R.top.w));
+  colTop=new Int32Array(wt);
+  for (let c=0;c<wt;c++) colTop[c]=cellAt(xe[0] + (c+0.5)/wt*(xEnd-xe[0]));
+  const wc=Math.max(1,Math.floor(R.coast.w));
+  colC=new Int32Array(wc); colW=new Float32Array(wc);
+  for (let c=0;c<wc;c++){
+    const x=view.x0 + (c+0.5)/wc*(view.x1-view.x0);
+    let i=cellAt(x); if (xc[i]>x && i>0) i--; if (i>=N-1) i=N-2;
+    colC[c]=i; colW[c]=clamp((x-xc[i])/(xc[i+1]-xc[i]),0,1);
+  }
+  layoutDirty=false;
+}
+function fmtKm(m){ return Math.abs(m)>=1000 ? (m/1000).toFixed(m>=10000?0:1)+' km' : Math.round(m)+' m'; }
+function fmtT(s){ s=Math.max(0,Math.floor(s)); const hh=Math.floor(s/3600), mm=Math.floor(s/60)%60, ss=s%60; return (hh?hh+':':'')+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0'); }
+
+function drawTop(){
+  const r=R.top, wt=colTop.length;
+  const y0=r.y+44, depthPx=r.h-48, maxD=S.basin*1.02;
+  const yB = zz => zz<=0 ? y0 + (-zz)/maxD*depthPx : y0 - Math.min(16, zz*0.4);
+  ctx.fillStyle='#0f171d'; ctx.fillRect(r.x,r.y,r.w,r.h);
+  const gw=ctx.createLinearGradient(0,y0,0,y0+depthPx); gw.addColorStop(0,'#2f7fa6'); gw.addColorStop(1,'#08263d');
+  // 물
+  ctx.fillStyle=gw;
+  ctx.beginPath(); ctx.moveTo(r.x, y0+depthPx);
+  for (let c=0;c<wt;c++){ const i=colTop[c]; const e = h[i]>0.01 ? (h[i]+z[i]) : z[i]; const yy = h[i]>0.01 ? y0 - clamp(e*ampTop, -40, 40) : yB(z[i]); ctx.lineTo(r.x+c, yy); }
+  ctx.lineTo(r.x+wt, y0+depthPx); ctx.closePath(); ctx.fill();
+  // 바닥
+  ctx.fillStyle='#4a3c2c';
+  ctx.beginPath(); ctx.moveTo(r.x, r.y+r.h);
+  for (let c=0;c<wt;c++){ ctx.lineTo(r.x+c, yB(z[colTop[c]])); }
+  ctx.lineTo(r.x+wt, r.y+r.h); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#7a6448'; ctx.lineWidth=1; ctx.beginPath();
+  for (let c=0;c<wt;c++){ const yy=yB(z[colTop[c]]); if(c)ctx.lineTo(r.x+c,yy); else ctx.moveTo(r.x,yy); } ctx.stroke();
+  // 최대 수위 자취
+  if (quakeT!==null){
+    ctx.strokeStyle='rgba(255,120,90,0.55)'; ctx.setLineDash([3,3]); ctx.beginPath(); let st=false;
+    for (let c=0;c<wt;c++){ const i=colTop[c]; if (etaMax[i]<-1e8 || zInit[i]>0){ st=false; continue; } const yy=y0-clamp(etaMax[i]*ampTop,-40,40); if(st) ctx.lineTo(r.x+c,yy); else {ctx.moveTo(r.x+c,yy); st=true;} }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  // 해면 0선
+  ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.moveTo(r.x,y0); ctx.lineTo(r.x+r.w,y0); ctx.stroke();
+  const px = x => r.x + (x-xe[0])/(xEnd-xe[0])*wt;
+  // 흡수 구역
+  ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(r.x, r.y, px(xe[0]+TUNE.sponge)-r.x, r.h);
+  ctx.fillStyle='#6b7a84'; ctx.font='11px sans-serif'; ctx.fillText('파도 흡수 구역', r.x+4, r.y+r.h-6);
+  // 단층
+  const fa=px(x0f-faultWkm*500), fb=px(x0f+faultWkm*500);
+  ctx.strokeStyle='rgba(230,120,80,0.8)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(fa, r.y+r.h-3); ctx.lineTo(fb, r.y+r.h-3); ctx.stroke(); ctx.lineWidth=1;
+  ctx.fillStyle='#e0784a'; ctx.fillText('단층 '+Math.round(faultWkm)+' km', fa+2, r.y+r.h-8);
+  // 검조기
+  for (const g of gauges){ const gx=px(g.x); ctx.fillStyle=g.col; ctx.beginPath(); ctx.moveTo(gx,y0-26); ctx.lineTo(gx-4,y0-33); ctx.lineTo(gx+4,y0-33); ctx.fill(); }
+  // 확대 구역 표시
+  const vx0=px(view.x0), vx1=px(view.x1);
+  ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.strokeRect(Math.min(vx0,r.x+r.w-6), r.y+2, Math.max(4,vx1-vx0), r.h-4);
+  // 큰 배
+  for (const b of boats) if (b.big){ const bx=px(b.x), i=cellAt(b.x); const yy=y0-clamp((h[i]+z[i])*ampTop,-40,40); ctx.fillStyle='#c9d2d8'; ctx.fillRect(bx-3,yy-4,7,4); }
+  // 글씨
+  ctx.fillStyle='#cfdbe2'; ctx.font='bold 12px sans-serif';
+  ctx.fillText('전체 단면  ·  '+fmtKm(xEnd-xe[0])+'  ·  수면 높이 '+Math.round(ampTop*maxD/depthPx)+'배 확대', r.x, r.y-8);
+  ctx.textAlign='right'; ctx.font='11px sans-serif'; ctx.fillStyle='#7d8d98';
+  ctx.fillText('수심 '+S.basin+' m', r.x+r.w-4, r.y+r.h-6); ctx.textAlign='left';
+  // 마우스 정보
+  if (hover && hover.panel==='top'){
+    const x = xe[0] + (hover.x-r.x)/wt*(xEnd-xe[0]); const i=cellAt(x);
+    const dep=Math.max(0,-z[i]), c=Math.sqrt(TUNE.g*Math.max(h[i],0));
+    ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.moveTo(hover.x,r.y); ctx.lineTo(hover.x,r.y+r.h); ctx.stroke();
+    const lines=['해안에서 '+fmtKm(xs-x)+(x>xs?' (육지)':''), '수심 '+dep.toFixed(dep<100?1:0)+' m', '파도 속도 √(gh) = '+c.toFixed(1)+' m/s ('+Math.round(c*3.6)+' km/h)', '수면 '+(h[i]>0.01?(h[i]+z[i]).toFixed(2)+' m':'마름')];
+    const bx = hover.x+170>r.x+r.w ? hover.x-176 : hover.x+8;
+    ctx.fillStyle='rgba(10,15,20,0.88)'; ctx.fillRect(bx, r.y+8, 168, 66);
+    ctx.fillStyle='#e6eef2'; ctx.font='11.5px sans-serif'; lines.forEach((s,k)=>ctx.fillText(s,bx+6,r.y+24+k*15));
+  }
+}
+
+function drawCoast(){
+  const r=R.coast, wc=colC.length, sy=r.h/(zHi-zLo), sx=wc/(view.x1-view.x0);
+  const Y = zz => r.y + (zHi-zz)*sy;
+  const X = x => r.x + (x-view.x0)*sx;
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x,r.y,r.w,r.h); ctx.clip();
+  const sk=ctx.createLinearGradient(0,r.y,0,Y(0)); sk.addColorStop(0,'#8fb0c4'); sk.addColorStop(1,'#d3e0e6');
+  ctx.fillStyle=sk; ctx.fillRect(r.x,r.y,r.w,r.h);
+  // 산 배경
+  ctx.fillStyle='rgba(110,135,140,0.35)'; ctx.beginPath(); ctx.moveTo(r.x, Y(0));
+  for (let c=0;c<=wc;c+=8){ const x=view.x0+c/sx; ctx.lineTo(r.x+c, Y(8+6*Math.sin(x/900)+4*Math.sin(x/377)+ Math.max(0,(x-xs)/S.landN*1.4))); }
+  ctx.lineTo(r.x+wc, Y(0)); ctx.closePath(); ctx.fill();
+  // 땅 (값 계산)
+  const zc=new Float32Array(wc), ec=new Float32Array(wc), hc=new Float32Array(wc), uc=new Float32Array(wc);
+  for (let c=0;c<wc;c++){
+    const i=colC[c], w=colW[c], j=i+1;
+    zc[c]=z[i]*(1-w)+z[j]*w; hc[c]=h[i]*(1-w)+h[j]*w; ec[c]=zc[c]+hc[c];
+    const ui=h[i]>0.01?hu[i]/h[i]:0, uj=h[j]>0.01?hu[j]/h[j]:0; uc[c]=ui*(1-w)+uj*w;
+  }
+  // 바닥 + 땅
+  ctx.beginPath(); ctx.moveTo(r.x, r.y+r.h);
+  for (let c=0;c<wc;c++) ctx.lineTo(r.x+c, Y(zc[c]));
+  ctx.lineTo(r.x+wc, r.y+r.h); ctx.closePath();
+  const gl=ctx.createLinearGradient(0,Y(zHi),0,r.y+r.h); gl.addColorStop(0,'#6f7d4a'); gl.addColorStop(0.35,'#7a6a48'); gl.addColorStop(1,'#3d3124');
+  ctx.fillStyle=gl; ctx.fill();
+  ctx.strokeStyle='#4d5a33'; ctx.lineWidth=2; ctx.beginPath();
+  for (let c=0;c<wc;c++){ if (zc[c]>0){ ctx.moveTo(r.x+c,Y(zc[c])); ctx.lineTo(r.x+c+1,Y(zc[c])); } } ctx.stroke(); ctx.lineWidth=1;
+  // 방조제
+  if (wallCells.length){
+    const a=xe[wallCells[0]], b=xe[wallCells[wallCells.length-1]+1];
+    let top=-1e9; for (const i of wallCells) top=Math.max(top,z[i]);
+    const xa=X(a), w=Math.max(4,X(b)-xa);
+    ctx.fillStyle='#9aa1a4'; ctx.fillRect(xa, Y(top), w, Y(zNat[wallCells[0]])-Y(top)+2);
+    ctx.fillStyle='#c4c9cb'; ctx.fillRect(xa, Y(top), w, 2);
+  }
+  // 집
+  for (const hs of houses){
+    const hx=X(hs.x); if (hx<r.x-20||hx>r.x+r.w+20) continue;
+    const gz=z[hs.ci], w=Math.max(6, hs.w*sx*2.2), base=Y(gz);
+    if (hs.state>=3){ ctx.fillStyle='#5a5048'; ctx.fillRect(hx-w/2, base-2, w, 2); continue; }
+    const top=Y(gz+hs.hgt);
+    let wall = hs.kind==='rc' ? '#b8b4aa' : hs.kind==='shed' ? '#8d8f86' : (hs.tone<0.5?'#c9b48f':'#b69d7c');
+    ctx.fillStyle=wall; ctx.fillRect(hx-w/2, top, w, base-top);
+    if (hs.kind==='wood'){ ctx.fillStyle= hs.tone<0.3?'#6e4234':hs.tone<0.6?'#4a5560':'#7b5a3a'; ctx.beginPath(); ctx.moveTo(hx-w/2-1, top+1); ctx.lineTo(hx, top-Math.max(3,(base-top)*0.35)); ctx.lineTo(hx+w/2+1, top+1); ctx.fill(); }
+    if (hs.kind==='rc'){ ctx.fillStyle='rgba(60,75,90,0.55)'; const fl=Math.max(1,Math.round(hs.hgt/3)); for (let k=0;k<fl;k++){ const yy=top+(k+0.3)*(base-top)/fl; ctx.fillRect(hx-w/2+1, yy, w-2, Math.max(1,(base-top)/fl*0.35)); } }
+    if (hs.state===2){ ctx.strokeStyle='#3b2a22'; ctx.beginPath(); ctx.moveTo(hx-w/2,top+2); ctx.lineTo(hx+w/3,base-2); ctx.stroke(); }
+  }
+  // 물
+  for (let c=0;c<wc;c++){
+    if (hc[c] < 0.02) continue;
+    const yt=Y(ec[c]), yb=Y(zc[c]);
+    const land = zc[c] > -0.5;
+    const sp = Math.min(1, Math.abs(uc[c])/8);
+    if (land) ctx.fillStyle=`rgba(${110+30*sp|0},${100+10*sp|0},${78|0},0.86)`;
+    else { const dpt=Math.min(1,hc[c]/30); ctx.fillStyle=`rgba(${40+60*sp*(1-dpt)|0},${110-50*dpt|0},${150-50*dpt|0},0.85)`; }
+    ctx.fillRect(r.x+c, yt, 1.2, yb-yt);
+  }
+  // 수면 선 + 거품
+  ctx.strokeStyle='rgba(230,242,248,0.85)'; ctx.beginPath(); let on=false;
+  for (let c=0;c<wc;c++){ if (hc[c]<0.02){on=false;continue;} const yy=Y(ec[c]); if(on)ctx.lineTo(r.x+c,yy); else {ctx.moveTo(r.x+c,yy); on=true;} } ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,0.9)';
+  for (let c=1;c<wc-1;c++){
+    if (hc[c]<0.08) continue;
+    const Fr=Math.abs(uc[c])/Math.sqrt(TUNE.g*hc[c]);
+    const slope=Math.abs(ec[c+1]-ec[c-1])/(2/sx);
+    if ((Fr>0.8 && Math.abs(uc[c])>1.5) || slope>0.06){
+      const yy=Y(ec[c]); const n=1+((c*7919+((simT*3)|0))%3);
+      for (let k=0;k<n;k++) ctx.fillRect(r.x+c-1+((k*37+c)%3), yy-1+((k*13+c)%5), 2, 2);
+    }
+  }
+  // 떠다니는 것
+  for (const d of debris){
+    const i=cellAt(d.x), yy = h[i]>d.draft ? Y(h[i]+z[i]) : Y(z[i]);
+    ctx.save(); ctx.translate(X(d.x), yy-1); ctx.rotate(d.rot + (d.ground?0:Math.sin(simT*0.7+d.rot)*0.3));
+    ctx.fillStyle=d.wood?'#6b4a2e':'#80817c'; ctx.fillRect(-d.w/2,-1,d.w,2.5); ctx.restore();
+  }
+  for (const b of boats){
+    if (b.big) continue;
+    const i=cellAt(b.x), bx=X(b.x), wl = h[i]>b.draft ? Y(h[i]+z[i]) : Y(z[i])-2;
+    const L=Math.max(16, b.len*sx*2.2);
+    const tilt = b.ground ? 0.25 : clamp(((h[Math.min(N-1,i+1)]+z[Math.min(N-1,i+1)])-(h[Math.max(0,i-1)]+z[Math.max(0,i-1)]))/((xc[Math.min(N-1,i+1)]-xc[Math.max(0,i-1)])||1)*sy/sx*0.8,-0.6,0.6);
+    ctx.save(); ctx.translate(bx, wl); ctx.rotate(-Math.atan(tilt)*0.6);
+    ctx.fillStyle='#e9ecee'; ctx.beginPath(); ctx.moveTo(-L/2,-5); ctx.lineTo(L/2,-5); ctx.lineTo(L/2-4,2); ctx.lineTo(-L/2+3,2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#b23b2c'; ctx.fillRect(-L/2+3,0,L-7,2);
+    ctx.fillStyle='#dfe3e5'; ctx.fillRect(-L/6,-11,L/3,6); ctx.fillStyle='#2f3d47'; ctx.fillRect(-L/6+2,-9,L/3-4,2);
+    ctx.restore();
+  }
+  // 최대 침수 표시
+  if (inunMax>0){
+    const xx=X(xs+inunMax);
+    ctx.strokeStyle='rgba(200,40,30,0.8)'; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(xx,r.y); ctx.lineTo(xx,r.y+r.h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#8a1d14'; ctx.font='bold 11px sans-serif';
+    const tx = xx+4+140>r.x+r.w ? xx-144 : xx+4;
+    ctx.fillText('최대 침수 '+fmtKm(inunMax)+' · 처오름 '+runupMax.toFixed(1)+' m', tx, r.y+14);
+  }
+  // 눈금
+  ctx.strokeStyle='rgba(30,40,50,0.25)'; ctx.fillStyle='rgba(20,30,40,0.75)'; ctx.font='10.5px sans-serif';
+  const step = niceStep((view.x1-view.x0)/7);
+  for (let x=Math.ceil((view.x0-xs)/step)*step; x<=view.x1-xs; x+=step){ const xx=X(xs+x); ctx.beginPath(); ctx.moveTo(xx,r.y+r.h); ctx.lineTo(xx,r.y+r.h-6); ctx.stroke(); ctx.fillText(x===0?'해안선':(x>0?'+':'')+fmtKm(x), xx+2, r.y+r.h-8); }
+  const zs = niceStep((zHi-zLo)/6);
+  for (let zz=Math.ceil(zLo/zs)*zs; zz<=zHi; zz+=zs){ const yy=Y(zz); ctx.beginPath(); ctx.moveTo(r.x,yy); ctx.lineTo(r.x+6,yy); ctx.stroke(); if (yy>r.y+10) ctx.fillText(zz+' m', r.x+8, yy+3); }
+  ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.setLineDash([2,4]); ctx.beginPath(); ctx.moveTo(r.x,Y(0)); ctx.lineTo(r.x+r.w,Y(0)); ctx.stroke(); ctx.setLineDash([]);
+  // 마우스 정보
+  if (hover && hover.panel==='coast'){
+    const x=view.x0+(hover.x-r.x)/sx, i=cellAt(x), hh=h[i], u=hh>0.01?hu[i]/hh:0;
+    ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.moveTo(hover.x,r.y); ctx.lineTo(hover.x,r.y+r.h); ctx.stroke();
+    const lines=['해안선에서 '+(x>=xs?'+':'-')+fmtKm(Math.abs(x-xs)), '땅 높이 '+z[i].toFixed(1)+' m', '물 깊이 '+hh.toFixed(2)+' m', '물살 '+Math.abs(u).toFixed(1)+' m/s '+(u>0.05?'(육지 쪽)':u<-0.05?'(바다 쪽)':'')];
+    const bx = hover.x+160>r.x+r.w ? hover.x-166 : hover.x+8;
+    ctx.fillStyle='rgba(10,15,20,0.85)'; ctx.fillRect(bx, r.y+22, 158, 66);
+    ctx.fillStyle='#e6eef2'; ctx.font='11.5px sans-serif'; lines.forEach((s,k)=>ctx.fillText(s,bx+6,r.y+38+k*15));
+  }
+  ctx.restore();
+  ctx.fillStyle='#cfdbe2'; ctx.font='bold 12px sans-serif';
+  ctx.fillText('해안 확대  ·  세로 '+Math.round(sy/sx)+'배 확대  ·  휠: 확대/축소, 끌기: 이동', r.x, r.y-8);
+}
+function niceStep(v){ const p=Math.pow(10,Math.floor(Math.log10(v))); const m=v/p; return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p; }
+
+function drawGraph(){
+  const r=R.graph;
+  ctx.fillStyle='#0f171d'; ctx.fillRect(r.x,r.y,r.w,r.h);
+  const t0 = quakeT!==null ? quakeT : 0;
+  const tMax=Math.max(3600, (simT-t0)*1.05);
+  let ym=0.5; for (const row of series) for (let k=1;k<row.length;k++) if (!isNaN(row[k])) ym=Math.max(ym,Math.abs(row[k]));
+  ym*=1.1;
+  const X=t=>r.x+(t-t0)/tMax*r.w, Y=v=>r.y+r.h/2 - v/ym*(r.h/2-4);
+  ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.moveTo(r.x,Y(0)); ctx.lineTo(r.x+r.w,Y(0)); ctx.stroke();
+  ctx.fillStyle='#7d8d98'; ctx.font='10.5px sans-serif';
+  const ts=niceStep(tMax/8/60)*60;
+  for (let t=0;t<=tMax;t+=ts){ const xx=X(t0+t); ctx.fillRect(xx,r.y+r.h-4,1,4); ctx.fillText(Math.round(t/60)+'분', xx+2, r.y+r.h-5); }
+  ctx.textAlign='right'; ctx.fillText('+'+ym.toFixed(1)+' m', r.x-4, r.y+10); ctx.fillText('-'+ym.toFixed(1)+' m', r.x-4, r.y+r.h-2); ctx.fillText('0', r.x-4, Y(0)+3); ctx.textAlign='left';
+  for (const q of quakeMarks){ if (q<t0) continue; ctx.fillStyle='rgba(224,120,74,0.7)'; ctx.fillRect(X(q),r.y,1.5,r.h); }
+  gauges.forEach((g,k)=>{
+    ctx.strokeStyle=g.col; ctx.lineWidth=1.4; ctx.beginPath(); let on=false;
+    for (const row of series){ if (row[0]<t0) continue; const v=row[k+1]; if (isNaN(v)){on=false;continue;} const xx=X(row[0]), yy=Y(v); if(on)ctx.lineTo(xx,yy); else{ctx.moveTo(xx,yy);on=true;} }
+    ctx.stroke(); ctx.lineWidth=1;
+  });
+  ctx.fillStyle='#cfdbe2'; ctx.font='bold 12px sans-serif'; ctx.fillText('검조기 수면 높이 (지진 후 시간)', r.x-34, r.y-8);
+  let lx=r.x+210; ctx.font='11px sans-serif';
+  for (const g of gauges){ ctx.fillStyle=g.col; ctx.fillRect(lx,r.y-15,10,3); ctx.fillStyle='#b8c6ce'; ctx.fillText(g.name, lx+14, r.y-10); lx+=ctx.measureText(g.name).width+30; }
+}
+
+function draw(){
+  if (layoutDirty) layout();
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#0d1216'; ctx.fillRect(0,0,CW,CH);
+  if (shake>0){ const s=shake*4; ctx.translate((Math.random()-0.5)*s,(Math.random()-0.5)*s); }
+  drawTop(); drawCoast(); drawGraph();
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#9fb0ba'; ctx.font='12px sans-serif'; ctx.textAlign='right';
+  ctx.fillText(quakeT===null ? '대기 중 — [지진 발생]을 누르세요' : '지진 후 '+fmtT(simT-quakeT)+(paused?'  (정지)':'')+'  ·  실제 배속 ×'+Math.round(simRate), CW-14, 18);
+  ctx.textAlign='left';
+}
+
+/* ===================== 정보판 ===================== */
+const infoEl=document.getElementById('info');
+function updateInfo(){
+  const q=quakeInfo;
+  let dmg1=0,dmg2=0,dmg3=0; for (const hs of houses){ if(hs.state===1)dmg1++; else if(hs.state===2)dmg2++; else if(hs.state===3)dmg3++; }
+  const rows=[
+    ['단층 크기', q? Math.round(q.L)+' × '+Math.round(q.W)+' km' : Math.round(faultLkm)+' × '+Math.round(faultWkm)+' km'],
+    ['평균 미끄러짐', q? q.D.toFixed(1)+' m' : '-'],
+    ['바닥 최대 융기', q? q.U.toFixed(1)+' m' : '-'],
+    ['해안 첫 변화', arrival!==null? fmtT(arrival)+' 뒤' : (q?'아직':'-')],
+    ['최대 처오름', q? runupMax.toFixed(1)+' m' : '-'],
+    ['최대 침수 거리', q? fmtKm(inunMax) : '-'],
+    ['건물 '+houses.length+'채', q? '침수 '+dmg1+' · 반파 '+dmg2+' · 유실 '+dmg3 : '피해 없음'],
+  ];
+  if (wallCells.length) rows.push(['방조제 '+S.wall+' m', wallDamaged?'일부 깎임':'정상']);
+  infoEl.innerHTML = rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
+}
+
+/* ===================== 조작 ===================== */
+const $=id=>document.getElementById(id);
+const sliders=[
+  ['sM','M','vM',v=>'Mw '+(+v).toFixed(1)],
+  ['sDist','dist','vDist',v=>v+' km'],
+  ['sBasin','basin','vBasin',v=>v+' m'],
+  ['sShelf','shelfW','vShelf',v=>v+' km'],
+  ['sLand','landN','vLand',v=>'1 : '+v],
+  ['sWall','wall','vWall',v=>v>0?v+' m':'없음'],
+];
+function syncUI(){
+  $('preset').value=S.preset; $('presetNote').textContent=PRESETS[S.preset].note;
+  for (const [sid,key,vid,f] of sliders){ $(sid).value=S[key]; $(vid).textContent=f(S[key]); }
+  $('cSpread').checked=S.spread; $('cSound').checked=S.sound;
+  [...$('speedSeg').children].forEach(b=>b.classList.toggle('on', +b.dataset.s===S.speed));
+}
+function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} }
+for (const [sid,key,vid,f] of sliders){
+  $(sid).addEventListener('input',e=>{ S[key]=+e.target.value; $(vid).textContent=f(S[key]); });
+  $(sid).addEventListener('change',()=>{ if (S.preset!=='custom'){ S.preset='custom'; } $('preset').value=S.preset; $('presetNote').textContent=PRESETS.custom.note; build(); save(); });
+}
+$('preset').addEventListener('change',e=>{ const p=e.target.value; S.preset=p; Object.assign(S, PRESETS[p]); delete S.note; syncUI(); build(); save(); });
+$('cSpread').addEventListener('change',e=>{ S.spread=e.target.checked; build(); save(); });
+$('cSound').addEventListener('change',e=>{ S.sound=e.target.checked; save(); });
+$('bQuake').addEventListener('click',()=>{ initAudio(); doQuake(); paused=false; $('bPause').textContent='일시정지'; });
+$('bPause').addEventListener('click',()=>{ paused=!paused; $('bPause').textContent=paused?'계속':'일시정지'; });
+$('bReset').addEventListener('click',()=>{ build(); });
+[1,10,30,60,120,300].forEach(s=>{ const b=document.createElement('button'); b.textContent='×'+s; b.dataset.s=s; b.onclick=()=>{ S.speed=s; syncUI(); save(); }; $('speedSeg').appendChild(b); });
+[...$('toolSeg').children].forEach(b=>b.onclick=()=>{ tool=b.dataset.t; [...$('toolSeg').children].forEach(x=>x.classList.toggle('on',x===b)); });
+
+let hover=null, drag=null;
+function panelAt(mx,my){ for (const k of ['top','coast']){ const r=R[k]; if (r && mx>=r.x&&mx<=r.x+r.w&&my>=r.y&&my<=r.y+r.h) return k; } return null; }
+function setView(a,b){
+  const w=clamp(b-a, 300, Math.max(400,(xEnd-xs)+40000));
+  a=clamp(a, xs-40000, xEnd-w); view.x0=a; view.x1=a+w; computeZRange(); layoutDirty=true;
+}
+cv.addEventListener('pointermove',e=>{
+  const rc=cv.getBoundingClientRect(), mx=e.clientX-rc.left, my=e.clientY-rc.top;
+  const p=panelAt(mx,my); hover = p?{panel:p,x:mx,y:my}:null;
+  if (drag){ const sx=colC.length/(drag.v1-drag.v0); const dxm=(mx-drag.mx)/sx; view.x0=drag.v0-dxm; view.x1=drag.v1-dxm; setView(view.x0,view.x1); }
+});
+cv.addEventListener('pointerleave',()=>{ hover=null; });
+cv.addEventListener('pointerdown',e=>{
+  initAudio();
+  const rc=cv.getBoundingClientRect(), mx=e.clientX-rc.left, my=e.clientY-rc.top, p=panelAt(mx,my);
+  if (!p) return;
+  if (tool!=='view'){
+    let x;
+    if (p==='top') x = xe[0] + (mx-R.top.x)/colTop.length*(xEnd-xe[0]);
+    else x = view.x0 + (mx-R.coast.x)/colC.length*(view.x1-view.x0);
+    bump(x, tool==='up'?1:-1); return;
+  }
+  if (p==='coast'){ drag={mx, v0:view.x0, v1:view.x1}; cv.setPointerCapture(e.pointerId); }
+  else if (p==='top'){ const x = xe[0] + (mx-R.top.x)/colTop.length*(xEnd-xe[0]); const w=view.x1-view.x0; setView(x-w/2, x+w/2); }
+});
+cv.addEventListener('pointerup',()=>{ drag=null; });
+cv.addEventListener('wheel',e=>{
+  const rc=cv.getBoundingClientRect(), mx=e.clientX-rc.left, my=e.clientY-rc.top;
+  if (panelAt(mx,my)!=='coast') return;
+  e.preventDefault();
+  const f=Math.exp(e.deltaY*0.0012), sx=colC.length/(view.x1-view.x0);
+  const xm=view.x0+(mx-R.coast.x)/sx;
+  setView(xm-(xm-view.x0)*f, xm+(view.x1-xm)*f);
+},{passive:false});
+window.addEventListener('keydown',e=>{ if (e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return; if (e.code==='Space'){ e.preventDefault(); $('bPause').click(); } if (e.key==='q'||e.key==='Q') $('bQuake').click(); });
+window.addEventListener('resize',resize);
+
+/* ===================== 메인 루프 ===================== */
+let lastT=performance.now(), infoT=0;
+function loop(now){
+  try{
+    const realDt=Math.min(0.1,(now-lastT)/1000); lastT=now;
+    if (!paused){
+      let want=realDt*S.speed, done=0; const t0=performance.now();
+      while (done<want){ const dt=Math.min(calcDt(), want-done+1e-9); step(dt); done+=dt; if (performance.now()-t0>14) break; }
+      simRate = simRate*0.9 + (realDt>0? done/realDt : 0)*0.1;
+    } else simRate=0;
+    if (shake>0) shake=Math.max(0,shake-realDt*0.35);
+    if (AC && surfGain){
+      let e=0, n=0; for (let i=cellAt(view.x0), b=cellAt(view.x1); i<=b; i++){ if (h[i]>0.1){ e+=Math.abs(hu[i]/h[i]); n++; } }
+      const v = S.sound&&!paused ? clamp((n? e/n:0)/4,0,1)*0.35 : 0;
+      surfGain.gain.setTargetAtTime(v, AC.currentTime, 0.3);
+    }
+    draw();
+    infoT+=realDt; if (infoT>0.25){ infoT=0; updateInfo(); }
+  }catch(err){ console.error(err); }
+  requestAnimationFrame(loop);
+}
+resize(); syncUI(); build(); updateInfo();
+requestAnimationFrame(loop);
+</script>
+<script src="../track.js" defer></script>
+</body>
+</html>
