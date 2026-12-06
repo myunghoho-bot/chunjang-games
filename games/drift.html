@@ -131,7 +131,7 @@ canvas{display:block}
       <button class="btn" id="bBack" title="거꾸로">거꾸로</button>
       <button class="btn on" id="bPlay" style="min-width:58px">멈춤</button>
       <div class="seg" id="spdSeg">
-        <button data-s="0">느리게</button><button data-s="1" class="on">보통</button><button data-s="2">빠르게</button><button data-s="3">아주 빠르게</button>
+        <button data-s="0">느리게</button><button data-s="1" class="on">보통</button><button data-s="2">빠르게</button><button data-s="3">아주 빠르게</button><button data-s="4" class="rndOnly">1억 년/초</button><button data-s="5" class="rndOnly">10억 년/초</button>
       </div>
     </div>
   </div>
@@ -152,7 +152,7 @@ function main() {
 const TUNE = {
   earthStart: -300,      // 진짜 지구 시작(백만 년, 음수 = 과거)
   earthEnd: 250,         // 진짜 지구 끝(백만 년 뒤)
-  speeds: [1.5, 4, 10, 25],   // 재생 빠르기(1초에 몇 백만 년)
+  speeds: [1.5, 4, 10, 25, 100, 1000],   // 재생 빠르기(1초에 몇 백만 년). 뒤 두 개는 무작위 행성만
   timeEase: 9,           // 시간 바를 끌 때 따라가는 부드러움(클수록 빨리 따라감)
   speedEase: 3,          // 빠르기 바뀔 때 부드러움
   zoomMax: 10,           // 최대 확대
@@ -394,7 +394,7 @@ const FS2 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uF; uniform sampler2D uD1;
 uniform int uMode; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
-uniform int uBound; uniform vec3 uW[17]; uniform float uMagma; uniform float uSea; uniform float uBarren; uniform float uTime;
+uniform int uBound; uniform vec3 uPlantCol; uniform vec3 uW[17]; uniform float uMagma; uniform float uSea; uniform float uBarren; uniform float uTime;
 uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uCold; uniform float uHot; uniform float uDead; uniform int uRem;
 ${COMMON}
 out vec4 o;
@@ -480,6 +480,12 @@ void main(){
   vec3 wc = (uMode == 1 && uShowAge == 1) ? mix(ageCol(f.a), waterCol(seaL - e), smoothstep(-1200., -150., e)) : waterCol(seaL - e);
   wc *= 0.92 + 0.16 * clamp(lam, 0.0, 1.5) * 0.6;
   vec3 lc = landCol(lat, e, moist, uMode == 0 ? f.a : 0.5);
+  if (uMode == 1) {
+    // 무작위 행성 식물은 지구의 초록이 아님
+    float green = clamp((lc.g - max(lc.r, lc.b)) * 7.0, 0.0, 1.0);
+    float lum = dot(lc, vec3(0.3, 0.59, 0.11));
+    lc = mix(lc, uPlantCol * lum * 2.3, green * 0.85);
+  }
   if (uMode == 1 && uBarren > 0.001) {
     // 생명이 땅에 퍼지기 전: 맨 바위(낮은 곳은 검은 현무암, 높은 곳은 회갈색)
     vec3 rock = mix(vec3(.25,.24,.24), vec3(.50,.44,.38), smoothstep(-1500.0, 1500.0, e));
@@ -1091,10 +1097,10 @@ function newPlanet() {
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseDone = {}; rnd.magma = $('sStart').value === 'magma'; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.life = pickLife(); rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseDone = {}; rnd.magma = $('sStart').value === 'magma'; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
   rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value, magma: rnd.magma });
-  addLog('새 행성이 생겼습니다. 판 ' + K + '개.');
+  addLog('새 행성이 생겼습니다. 판 ' + K + '개. 모항성 수명은 약 ' + fmtElapsed(rnd.life).replace(' 년', '') + ' 년입니다.');
 }
 function setPlateSpeed(p, first) {
   const pl = rnd.plates[p];
@@ -1206,6 +1212,7 @@ function onWorker(ev) {
   if (rnd.superOn && st.biggest < 0.5) { rnd.superOn = false; addLog('초대륙이 쪼개져 대륙들이 흩어집니다.'); }
   rnd.busy = false;
 }
+function rStep() { return Math.max(TUNE.rndStep, sim.spd * 0.07); }
 function rndUpdate(dtSim) {
   if (!rnd.started) return;
   const tau = TUNE.rndSpeedTau, k = 1 - Math.exp(-dtSim / tau);
@@ -1223,7 +1230,7 @@ function rndUpdate(dtSim) {
     const dq = qexp(pl.w, dtSim);
     pl.q = qnorm(qmul(dq, pl.q)); pl.qTot = qnorm(qmul(dq, pl.qTot));
   }
-  if (rnd.busy || sim.T - rnd.snapT < TUNE.rndStep) return;
+  if (rnd.busy || sim.T - rnd.snapT < rStep()) return;
   // 합칠 판(빠르기가 거의 같아짐)
   const merge = [];
   for (let p = 1; p <= 16; p++) {
@@ -1326,7 +1333,7 @@ function phaseCheck() {
 function climAt(T) {
   const p = rnd.climPh || [0, 0, 0];
   const c = 0.55 * Math.sin(2 * PI * T / 95 + p[0]) + 0.4 * Math.sin(2 * PI * T / 240 + p[1]) + 0.25 * Math.sin(2 * PI * T / 37 + p[2]);
-  const k = (1 - smooth(TUNE.lockStart - 50, TUNE.lockStart, T)) * rndPhase(T).sea;       // 조석 고정 뒤엔 별이 기후를 정함, 바다가 생기기 전엔 없음
+  const k = (1 - smooth(ST().lock - 50, ST().lock, T)) * rndPhase(T).sea;       // 조석 고정 뒤엔 별이 기후를 정함, 바다가 생기기 전엔 없음
   return { cold: clamp((-c - 0.35) / 0.45, 0, 1) * k, hot: clamp((c - 0.35) / 0.45, 0, 1) * k };
 }
 function climCheck() {
@@ -1339,16 +1346,22 @@ function climCheck() {
     else addLog(st === -1 ? '빙하기가 끝나고 얼음이 물러납니다.' : '온난기가 끝나고 적도에 다시 비가 내립니다.');
   }
 }
-function deadAt(T) { return smooth(TUNE.deathAt, TUNE.deathAt + 15, T); }
-function eyeAt(T) { return smooth(TUNE.eyeStart, TUNE.eyeEnd, T) * (1 - deadAt(T)); }
+// 모항성 수명(행성마다 무작위): 50억~9,900억 년, 10개 중 8개는 300억~6,000억 년
+function pickLife() {
+  const r = R01(), lg = r < 0.1 ? 9.699 + R01() * (10.477 - 9.699) : r < 0.9 ? 10.477 + R01() * (11.778 - 10.477) : 11.778 + R01() * (11.996 - 11.778);
+  return Math.round(Math.pow(10, lg) / 1e6);      // 백만 년
+}
+function ST() { const L = rnd.life || 3160; return { death: L, eyeE: L - 60, eyeS: L - 160, lock: L - 310 }; }
+function deadAt(T) { return smooth(ST().death, ST().death + 15, T); }
+function eyeAt(T) { return smooth(ST().eyeS, ST().eyeE, T) * (1 - deadAt(T)); }
 function starEvents() {
-  const ns = rnd.remnant === 'ns', d = TUNE.deathAt;
+  const ns = rnd.remnant === 'ns', d = ST().death;
   return [
     [2850, '행성이 한쪽 면만 모항성을 보게 됩니다(조석 고정). 낮 쪽과 밤 쪽이 정해집니다.'],
-    [TUNE.eyeStart, '모항성이 갑자기 부풀기 시작합니다. 적색 거성이 됩니다.'],
-    [TUNE.eyeStart + 40, '낮 쪽 바다가 마르기 시작합니다. 밤 쪽은 얼음으로 덮입니다.'],
-    [TUNE.eyeStart + 75, '별 바로 아래 땅이 녹아 붉게 빛납니다.'],
-    [TUNE.eyeEnd, '1억 년 만에 눈알 행성이 되었습니다. 낮과 밤 경계의 띠에만 물과 생명이 남습니다.'],
+    [ST().eyeS, '모항성이 갑자기 부풀기 시작합니다. 적색 거성이 됩니다.'],
+    [ST().eyeS + 40, '낮 쪽 바다가 마르기 시작합니다. 밤 쪽은 얼음으로 덮입니다.'],
+    [ST().eyeS + 75, '별 바로 아래 땅이 녹아 붉게 빛납니다.'],
+    [ST().eyeE, '1억 년 만에 눈알 행성이 되었습니다. 낮과 밤 경계의 띠에만 물과 생명이 남습니다.'],
     [d, ns ? '모항성이 초신성으로 폭발합니다. 남은 것은 지름 20 km의 중성자별(펄서)입니다.'
            : '모항성이 바깥 껍질을 날려 보내고, 지구만 한 백색 왜성이 남습니다.'],
     [d + 15, ns ? '폭발에 바다가 날아가고, 빛이 거의 없어 행성 전체가 어둡게 얼어붙습니다.'
@@ -1358,14 +1371,14 @@ function starEvents() {
 function starCheck() {
   for (const e of starEvents()) if (sim.T >= e[0] && !rnd.starDone[e[0]]) {
     rnd.starDone[e[0]] = 1; addLog(e[1]);
-    if (e[0] === TUNE.deathAt && sim.T < TUNE.deathAt + 20) rnd.flashT = performance.now();
+    if (e[0] === ST().death && sim.T < ST().death + 20) rnd.flashT = performance.now();
   }
 }
 function starText(T) {
   const dd = deadAt(T);
   if (dd > 0.5) return rnd.remnant === 'ns' ? '모항성: 중성자별(펄서)' : '모항성: 백색 왜성';
-  const e = smooth(TUNE.eyeStart, TUNE.eyeEnd, T);
-  return '모항성 크기 ' + (1 + 0.08 * T / 1000 + 180 * e * e).toFixed(e > 0.05 ? 0 : 2) + '배' + (e > 0.3 ? ' (적색 거성)' : '');
+  const e = smooth(ST().eyeS, ST().eyeE, T);
+  return '모항성 크기 ' + (1 + Math.min(1.5, 0.08 * T / 1000) + 180 * e * e).toFixed(e > 0.05 ? 0 : 2) + '배' + (e > 0.3 ? ' (적색 거성)' : '') + ' · 수명 ' + fmtElapsed(rnd.life || 0).replace(' 년', '') + ' 년';
 }
 /* ---------- 그리기 ---------- */
 function setView(prog) {
@@ -1437,6 +1450,7 @@ function draw() {
   gl.uniform1i(P2.u.uGhost, isE && opt.ghost ? 1 : 0);
   gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0);
   gl.uniform1i(P2.u.uBound, opt.bound ? 1 : 0);
+  gl.uniform3fv(P2.u.uPlantCol, isE ? [0.2, 0.4, 0.2] : alienPlant());
   for (let i = 1; i <= 16; i++) {
     const w = isE ? (i < 16 ? earthW(PLATES[i], T) : [0, 0, 0]) : (rnd.plates[i] && rnd.plates[i].alive ? rnd.plates[i].w : [0, 0, 0]);
     wBuf[i * 3] = w[0]; wBuf[i * 3 + 1] = w[1]; wBuf[i * 3 + 2] = w[2];
@@ -1449,7 +1463,7 @@ function draw() {
   gl.uniform1f(P2.u.uDead, isE ? 0 : deadAt(T));
   { const c = isE ? { cold: 0, hot: 0 } : climAt(T); gl.uniform1f(P2.u.uCold, c.cold); gl.uniform1f(P2.u.uHot, c.hot); }
   gl.uniform1i(P2.u.uRem, !isE && rnd.remnant === 'ns' ? 1 : 0);
-  gl.uniform1f(P2.u.uLock, isE ? 0 : smooth(TUNE.lockStart, TUNE.lockStart + 150, T));
+  gl.uniform1f(P2.u.uLock, isE ? 0 : smooth(ST().lock, ST().lock + 150, T));
   gl.uniform1f(P2.u.uWarm, isE ? (T < -34 ? 1 : 0) * smooth(-300, -270, T) + (T >= -34 && T < -3 ? 0.4 : 0) : 0.5);
   const hues = new Float32Array(17); for (let i = 0; i < 17; i++) hues[i] = isE ? (i * 0.618034 + 0.05) % 1 : rnd.plates[i] ? rnd.plates[i].hue : 0;
   gl.uniform1fv(P2.u.uPlateHue, hues);
@@ -1637,7 +1651,7 @@ function updateInfo() {
     $('timeTxt').textContent = fmtElapsed(T) + ' 지남';
     const st = rnd.stat;
     const alive = rnd.plates.filter(p => p.alive).length;
-    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${starText(T)}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > TUNE.lockStart ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
+    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${starText(T)}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > ST().lock ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
     const l = rnd.log[0];
     const key = l ? l[0] + l[1] : '';
     if (key !== lastEv) { lastEv = key; $('eventBox').innerHTML = l ? `<div class="ev"><span class="when">${fmtElapsed(l[0])}</span>${l[1]}</div>` : ''; }
@@ -1758,6 +1772,8 @@ function setMode(m) {
   $('bGhost').style.display = isE ? '' : 'none'; $('bKorea').style.display = isE ? '' : 'none';
   $('bAge').style.display = isE ? 'none' : ''; $('bBack').style.display = isE ? '' : 'none';
   $('side').style.display = isE ? 'none' : 'block';
+  document.querySelectorAll('.rndOnly').forEach(b => b.style.display = isE ? 'none' : '');
+  if (isE && sim.spdIdx > 3) { sim.spdIdx = 3; document.querySelectorAll('#spdSeg button').forEach(x => x.classList.toggle('on', +x.dataset.s === 3)); }
   if (isE) { sim.T = sim.Tt = earthT; sim.dir = 1; $('bBack').classList.remove('on'); }
   else {
     earthT = sim.T;
@@ -1826,7 +1842,7 @@ function envAt(lat, lon) {
   const moist = wet / tot, A = Math.abs(lat);
   const ph = isE ? { magma: 0, sea: 1, barren: 0 } : rndPhase(T);
   const cl = isE ? { cold: 0, hot: 0 } : climAt(T);
-  const dead = isE ? 0 : deadAt(T), eye = isE ? 0 : eyeAt(T), lock = isE ? 0 : smooth(TUNE.lockStart, TUNE.lockStart + 150, T);
+  const dead = isE ? 0 : deadAt(T), eye = isE ? 0 : eyeAt(T), lock = isE ? 0 : smooth(ST().lock, ST().lock + 150, T);
   // 생명
   const plants = isE ? 1 : (1 - ph.barren) * (1 - dead);
   const seaLife = isE ? 1 : smooth(800, 1300, T) * (1 - dead) * ph.sea;
@@ -1886,11 +1902,11 @@ function vn2(x, y, s) {
 function fbm2(x, y, s, o) { let a = 0, amp = 0.5, f = 1, t = 0; for (let i = 0; i < o; i++) { a += amp * vn2(x * f, y * f, s + i * 31); t += amp; amp *= 0.5; f *= 2.07; } return a / t; }
 
 // ---- 땅 모양 ----
-const P3 = { S: 24000, N: 257 };   // 24 km 네모, 257×257 칸
+const P3 = { S: 160000, N: 513, M: 33, EX: 1.6 };   // 160 km 네모, 513×513 칸, 지도 자료 33×33(5 km 간격), 땅 높이 1.6배
 function buildTerrain(env) {
   const { S, N } = P3, half = S / 2;
   // 큰 모양: 지도 자료를 5×5로 읽어 부드럽게
-  const M = 5, mac = new Float32Array(M * M), degPerM = 1 / 111000;
+  const M = P3.M, mac = new Float32Array(M * M), degPerM = 1 / 111000;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const dx = (i / (M - 1) - 0.5) * S, dz = (j / (M - 1) - 0.5) * S;
     mac[j * M + i] = elevAt(clamp(env.lat - dz * degPerM, -89, 89), env.lon + dx * degPerM / Math.max(0.15, Math.cos(env.lat * D2R)));
@@ -1904,11 +1920,14 @@ function buildTerrain(env) {
   const seed = (Math.floor(env.lat * 100) * 31 + Math.floor(env.lon * 100)) | 0;
   const sea = env.sea;
   const hAt = (x, z) => {
-    const m = macroAt(x, z) - sea;
-    const rough = 40 + 0.22 * Math.max(0, m) + (m < -200 ? 60 : 0);
-    const r = 1 - Math.abs(fbm2(x / 2600, z / 2600, seed + 5, 5) * 2 - 1);     // 능선
-    const n = fbm2(x / 5200, z / 5200, seed, 6) - 0.5;
-    let h = m + n * rough * 4 + (r * r - 0.35) * rough * 2.2 * smooth(-100, 800, m);
+    let m = macroAt(x, z) - sea;                       // 지도에서 읽은 높이(해안선·산맥 모양)
+    if (m > 0) m *= P3.EX;
+    // 해안선을 자연스럽게: 지도 칸보다 작은 굽이(만·곶)만 잡음으로
+    m += ((fbm2(x / 9000, z / 9000, seed + 3, 4) - 0.5) * 420 + (fbm2(x / 2600, z / 2600, seed + 13, 3) - 0.5) * 160) * smooth(-900, 0, m) * (1 - smooth(300, 1500, m));
+    const rough = 30 + 0.2 * Math.max(0, m) + (m < -200 ? 40 : 0);
+    const r = 1 - Math.abs(fbm2(x / 3200, z / 3200, seed + 5, 5) * 2 - 1);     // 능선
+    const n = fbm2(x / 6000, z / 6000, seed, 6) - 0.5;
+    let h = m + n * rough * 3 + (r * r - 0.35) * rough * 2.4 * smooth(200, 1500, m);
     // 해안 근처는 해변이 생기게 살짝 평평하게
     if (Math.abs(h) < 12) h *= 0.6;
     return h;
@@ -1955,6 +1974,10 @@ function groundColors(env) {
     tundra: [[.46,.46,.36], [.52,.50,.40]], alpine: [[.42,.40,.34], [.50,.48,.42]], ice: [[.86,.90,.95], [.80,.86,.92]],
     barren: [[.33,.30,.28], [.45,.40,.34]], magma: [[.10,.07,.06], [.16,.09,.06]], lava: [[.22,.08,.04], [.35,.12,.05]], frozen: [[.62,.64,.72], [.50,.50,.60]],
   }[b];
+  if (sim.mode === 'random' && ['rainforest', 'savanna', 'temperate', 'taiga', 'steppe', 'tundra'].includes(b)) {
+    const p = alienPlant(), tint = c => { const l = c[0] * .3 + c[1] * .59 + c[2] * .11; return mix3(c, [p[0] * l * 2.2, p[1] * l * 2.2, p[2] * l * 2.2], 0.8); };
+    C[0] = tint(C[0]); C[1] = tint(C[1]);
+  }
   return { ground: C[0], ground2: C[1], rock: b === 'barren' || b === 'magma' ? [.20,.18,.18] : [.43,.40,.37], snow: [.93,.95,.97],
     sand: b === 'magma' || b === 'lava' ? C[0] : [.84,.78,.60], sandWet: [.62,.58,.46], deep: [.20,.24,.26],
     snowLine: b === 'ice' || b === 'frozen' ? -1e9 : 5200 - env.A * 55 + env.hot * 1500 - env.cold * 1200, allIce: b === 'ice' || b === 'frozen' };
@@ -2015,6 +2038,19 @@ function meshBuilder() {
   };
   return api;
 }
+// 무작위 행성: 지구 모양 → 외계 모양
+const ALIEN = { conifer: 'spire', broadleaf: 'capTree', jungle: 'giantCap', palm: 'orbTree', fern: 'fanPlant', bush: 'orbBush', cactus: 'crystal', grass: 'stalks',
+  shrubTundra: 'mossMound', coral: 'tubeColony', kelp: 'ribbonWeed', fish: 'discFish', whale: 'ribbonBeast', plesio: 'finBeast', deer: 'tripod', sauropod: 'tallWalker',
+  bird: 'floater', bug: 'crawler', rabbit: 'hopper', lizard: 'slider', crab: 'shellWalker', raptor: 'tripod', rock: 'rock' };
+const ALIEN_NAME = { spire: '나선 기둥 식물', capTree: '갓 나무', giantCap: '거대한 갓 나무', orbTree: '구슬 열매 나무', fanPlant: '부채 식물', orbBush: '구슬 덤불', crystal: '수정 모양 식물',
+  stalks: '실 줄기 풀', mossMound: '둥근 이끼 더미', tubeColony: '관 군체', ribbonWeed: '물속 띠 식물', discFish: '원반 헤엄 생물', ribbonBeast: '띠 모양 큰 헤엄 생물', finBeast: '날개 지느러미 생물',
+  tripod: '세 다리 초식 생물', tallWalker: '긴 다리 거인 생물', floater: '떠다니는 풍선 생물', crawler: '여러 다리로 기는 생물', hopper: '통통 튀는 공 생물', slider: '납작하게 미끄러지는 생물', shellWalker: '껍데기 걷는 생물' };
+const PLANT_KINDS = new Set(['spire', 'capTree', 'giantCap', 'orbTree', 'fanPlant', 'orbBush', 'crystal', 'stalks', 'mossMound', 'ribbonWeed', 'tubeColony']);
+const MK = k => sim.mode === 'random' ? (ALIEN[k] || k) : k;
+// 행성마다 다른 식물 색
+const ALIEN_PAL = [[.55,.30,.75], [.78,.26,.24], [.18,.62,.60], [.82,.62,.20], [.26,.36,.80], [.85,.40,.62]];
+function alienPlant() { return ALIEN_PAL[(rnd.seed >>> 3) % ALIEN_PAL.length]; }
+function alienAnimal() { return ALIEN_PAL[(rnd.seed >>> 7) % ALIEN_PAL.length]; }
 const LEAF = [.22,.42,.16], LEAF2 = [.30,.50,.18], DARKLEAF = [.13,.27,.15], TRUNK = [.36,.25,.16];
 const MESHES = {
   conifer: () => meshBuilder().cyl(0, 0, 0, .25, 3, 5, TRUNK, .18).cone(0, 2, 0, 2.2, 4, 7, DARKLEAF).cone(0, 4.5, 0, 1.7, 3.5, 7, DARKLEAF).cone(0, 6.8, 0, 1.1, 3, 7, DARKLEAF).done(),
@@ -2042,6 +2078,28 @@ const MESHES = {
   crab: () => { const m = meshBuilder().blob(0, .05, 0, .09, .04, .12, [.82,.35,.22], 3).blob(.1, .07, .1, .04, .03, .03, [.86,.38,.24], 3).blob(.1, .07, -.1, .04, .03, .03, [.86,.38,.24], 3);
     for (let i = -1; i <= 1; i++) { m.box(i * .04, 0, .13, .015, .04, .08, [.75,.3,.2]); m.box(i * .04, 0, -.13, .015, .04, .08, [.75,.3,.2]); } return m.done(); },
   raptor: () => meshBuilder().blob(0, 1.0, 0, .7, .3, .25, [.48,.42,.30], 4).blob(.75, 1.35, 0, .3, .17, .15, [.48,.42,.30], 3).cone(-.6, 1.0, 0, .2, -1.1, 4, [.45,.40,.28], .12).box(.1, 0, .12, .1, 1, .1, [.40,.35,.25]).box(.1, 0, -.12, .1, 1, .1, [.40,.35,.25]).done(),
+  // ---- 무작위 행성 전용(지구 생물과 닮지 않게) ----
+  spire: () => { const m = meshBuilder(); let y = 0; for (let i = 0; i < 6; i++) { const r = .55 - i * .07, ox = Math.sin(i * 1.3) * .5, oz = Math.cos(i * 1.7) * .5; m.cyl(ox, y, oz, r, 1.9, 5, [.85,.85,.9], r * .8).blob(ox, y + 1.9, oz, r * 1.5, .25, r * 1.5, [1,1,1], 3); y += 1.9; } return m.blob(Math.sin(7.8) * .5, y + .5, Math.cos(10) * .5, .45, .6, .45, [1.2,1.1,.8], 3).done(); },
+  capTree: () => meshBuilder().cyl(0, 0, 0, .35, 5.5, 5, [.75,.72,.8], .25).cone(0, 5.2, 0, 4.2, 1.2, 9, [1,1,1]).cone(0, 5.2, 0, 4.2, -.4, 9, [.7,.7,.75]).cyl(2.6, 3.8, 0, .06, 1.4, 3, [1.1,1,.7]).cyl(-2, 3.6, 1.6, .06, 1.6, 3, [1.1,1,.7]).cyl(.4, 3.9, -2.8, .06, 1.3, 3, [1.1,1,.7]).done(),
+  giantCap: () => meshBuilder().cyl(0, 0, 0, .9, 16, 6, [.72,.70,.78], .6).cone(0, 15, 0, 9, 2.4, 10, [1,1,1]).cone(0, 15, 0, 9, -.8, 10, [.7,.7,.75]).cone(0, 10, 0, 4, 1, 8, [.9,.9,.95]).done(),
+  orbTree: () => { const m = meshBuilder().cyl(0, 0, 0, .25, 4, 5, [.7,.7,.75], .2); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, r = 1.4 + (i % 2) * .6; m.cyl(0, 3.2, 0, .05, 1.8 + (i % 3) * .4, 3, [.8,.8,.85], .05); m.blob(Math.cos(a) * r, 4.4 + (i % 3) * .5, Math.sin(a) * r, .55, .55, .55, [1.25,1.15,.9], 4); } return m.done(); },
+  fanPlant: () => { const m = meshBuilder(); for (let i = 0; i < 5; i++) { const a = i / 5 * 3.14; m.box(0, 0, 0, .05, 3.2 + (i % 2), 1.6, [1,1,1]); m.box(Math.cos(a) * .4, 0, Math.sin(a) * .4, 1.4, 2.6, .05, [.9,.9,.95]); } return m.done(); },
+  orbBush: () => meshBuilder().blob(0, .45, 0, .45, .45, .45, [1.2,1.1,.85], 4).blob(.6, .35, .2, .35, .35, .35, [1,1,1], 3).blob(-.5, .3, -.3, .3, .3, .3, [1.1,1.05,.9], 3).done(),
+  crystal: () => meshBuilder().cone(0, 0, 0, .35, 3.2, 4, [.8,.9,1.1]).cone(.5, 0, .2, .25, 2.2, 4, [.9,.95,1.1]).cone(-.4, 0, -.3, .22, 1.8, 4, [.85,.9,1.1]).cone(.1, 0, .55, .2, 1.4, 4, [.9,.9,1.1]).done(),
+  stalks: () => { const m = meshBuilder(); for (let i = 0; i < 5; i++) { const x = (i % 3 - 1) * .12, z = (i / 3 | 0) * .14 - .07, h = .5 + (i % 2) * .35; m.cyl(x, 0, z, .015, h, 3, [1,1,1], .012).blob(x, h, z, .05, .05, .05, [1.3,1.2,.9], 2); } return m.done(); },
+  mossMound: () => meshBuilder().blob(0, .15, 0, .7, .25, .7, [.9,.9,.95], 3).blob(.4, .2, .2, .3, .2, .3, [1.1,1,1], 3).done(),
+  tubeColony: () => { const m = meshBuilder(); for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .25 + (i % 3) * .2; m.cyl(Math.cos(a) * r, 0, Math.sin(a) * r, .09, .5 + (i % 4) * .35, 5, [.95,.85,1.05], .12); } return m.blob(0, .1, 0, .5, .15, .5, [.8,.7,.9], 3).done(); },
+  ribbonWeed: () => meshBuilder().box(0, 0, 0, .6, 12, .03, [.75,.55,.85]).box(.5, 1, .3, .4, 9, .03, [.6,.5,.85]).done(),
+  discFish: () => meshBuilder().blob(0, 0, 0, .35, .35, .06, [1,1,1], 4).box(-.4, -.02, 0, .5, .03, .02, [1.1,1,1.1]).box(-.4, .1, 0, .45, .02, .02, [1.1,1,1.1]).done(),
+  ribbonBeast: () => { const m = meshBuilder(); for (let i = 0; i < 6; i++) m.blob(-i * 2.4, Math.sin(i) * .4, 0, 1.6 - i * .18, .5, 1.2 - i * .12, [.55,.45,.7], 4); return m.done(); },
+  finBeast: () => meshBuilder().blob(0, 0, 0, 3, .8, .8, [.45,.5,.6], 5).box(0, 0, 0, 1.6, .08, 5, [.5,.55,.65]).cone(-3, 0, 0, .6, -1.5, 4, [.45,.5,.6], .6).done(),
+  tripod: () => meshBuilder().blob(0, 2.6, 0, .9, .45, .9, [.65,.55,.45], 5).cyl(.6, 0, 0, .08, 2.4, 4, [.5,.42,.35], .1).cyl(-.3, 0, .55, .08, 2.4, 4, [.5,.42,.35], .1).cyl(-.3, 0, -.55, .08, 2.4, 4, [.5,.42,.35], .1).blob(.6, 3, 0, .2, .2, .2, [1.3,1.1,.5], 3).blob(-.2, 3, .35, .15, .15, .15, [1.3,1.1,.5], 3).done(),
+  tallWalker: () => { const m = meshBuilder().blob(0, 7, 0, 2.6, 1.2, 1.8, [.5,.5,.6], 5); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; m.cyl(Math.cos(a) * 1.8, 0, Math.sin(a) * 1.4, .18, 6.4, 4, [.42,.42,.5], .25); } return m.cyl(0, 8, 0, .5, 2.5, 5, [.5,.5,.6], .2).blob(0, 10.6, 0, .6, .6, .6, [.9,.7,.4], 3).done(); },
+  floater: () => { const m = meshBuilder().blob(0, 0, 0, .7, .9, .7, [.9,.75,1.0], 4); for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28; m.cyl(Math.cos(a) * .3, -2.2, Math.sin(a) * .3, .03, 1.6, 3, [.8,.7,.9], .02); } return m.done(); },
+  crawler: () => { const m = meshBuilder(); for (let i = 0; i < 4; i++) { m.blob(-i * .07, .035, 0, .045, .03, .04, [.35,.25,.45], 3); m.box(-i * .07, 0, .045, .006, .025, .045, [.3,.2,.35]); m.box(-i * .07, 0, -.045, .006, .025, .045, [.3,.2,.35]); } return m.done(); },
+  hopper: () => meshBuilder().blob(0, .32, 0, .2, .2, .2, [.85,.6,.4], 4).blob(.12, .4, 0, .06, .06, .06, [1.2,1.2,1.2], 2).cyl(-.05, 0, .08, .03, .2, 3, [.7,.5,.35]).cyl(-.05, 0, -.08, .03, .2, 3, [.7,.5,.35]).done(),
+  slider: () => meshBuilder().blob(0, .03, 0, .3, .03, .22, [.5,.6,.55], 4).blob(0, .06, 0, .12, .04, .1, [.9,.8,.4], 3).done(),
+  shellWalker: () => { const m = meshBuilder().blob(0, .09, 0, .13, .09, .13, [.6,.65,.8], 3); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; m.box(Math.cos(a) * .14, 0, Math.sin(a) * .14, .02, .06, .02, [.5,.55,.7]); } return m.done(); },
   jelly: () => meshBuilder().blob(0, 0, 0, .5, .35, .5, [.75,.60,.95], 4).done(),
 };
 // 나무 종류: 바이옴 × 시대
@@ -2081,13 +2139,14 @@ void main(){
 const F3 = `#version 300 es
 precision highp float;
 in vec3 vN; in vec3 vC; in vec3 vW;
-uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uFog; uniform float uFogD; uniform vec3 uCam; uniform float uUnder; uniform float uGlow; uniform float uSea;
+uniform vec3 uTint; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uFog; uniform float uFogD; uniform vec3 uCam; uniform float uUnder; uniform float uGlow; uniform float uSea;
 out vec4 o;
 void main(){
   vec3 n = normalize(vN);
   float d = max(dot(n, uSun), 0.0);
-  vec3 col = vC * (uAmb + uSunCol * d);
-  col += vC * uGlow;                                     // 용암은 스스로 빛남
+  vec3 base = vC * uTint;
+  vec3 col = base * (uAmb + uSunCol * d);
+  col += base * uGlow;                                     // 용암은 스스로 빛남
   float dist = length(vW - uCam);
   float under = step(vW.y, uSea);
   // 물속 물체는 깊을수록 푸르고 어두움
@@ -2186,11 +2245,23 @@ function x3Open(lat, lon) {
   g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
   g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
   // 물 판
-  if (!X3.wbuf) { X3.wbuf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, X3.wbuf); const R = 60000; g.bufferData(g.ARRAY_BUFFER, new Float32Array([-R, -R, R, -R, -R, R, R, R]), g.STATIC_DRAW); }
+  if (!X3.wbuf) { X3.wbuf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, X3.wbuf); const R = 400000; g.bufferData(g.ARRAY_BUFFER, new Float32Array([-R, -R, R, -R, -R, R, R, R]), g.STATIC_DRAW); }
   // 카메라: 가운데, 땅(또는 물) 위 40 m
   const h0 = T.heightAt(0, 0);
-  X3.cam = { x: 0, y: Math.max(h0, 0) + 45, z: 0, yaw: 0, pitch: -0.12, speed: 60 };
+  // 처음 바라볼 방향: 가까운 해안선(땅↔바다가 바뀌는 곳), 없으면 가장 높은 산 쪽
+  let yaw0 = 0, best = -1e9, coastYaw = null;
+  for (let k = 0; k < 24 && coastYaw === null; k++) {
+    const yw = k / 24 * 2 * PI, fx = Math.sin(yw), fz = -Math.cos(yw);
+    let prev = h0 > 0;
+    for (let d = 3000; d <= 70000; d += 3000) {
+      const hh = T.heightAt(fx * d, fz * d);
+      if ((hh > 0) !== prev) { coastYaw = yw; break; }
+      if (hh > best) { best = hh; yaw0 = yw; }
+    }
+  }
+  X3.cam = { x: 0, y: Math.max(h0, 0) + 1200, z: 0, yaw: coastYaw !== null ? coastYaw : yaw0, pitch: -0.22, speed: 250 };
   X3.lastVeg = null; X3.critters = null;
+  for (const k in X3.meshes) X3.meshes[k].count = 0;
   X3.open = true; X3.t0 = performance.now();
   sim.playing = false; setPlaying(false);
   $('x3').style.display = 'block';
@@ -2203,6 +2274,16 @@ function x3Info() {
   const live = [];
   const pm = plantMix(e);
   const KN = { conifer: '침엽수', broadleaf: '활엽수', jungle: '큰 열대 나무', palm: '야자', fern: e.era.flower ? '양치식물' : '양치식물·소철', bush: '덤불', cactus: '선인장', shrubTundra: '이끼·키 작은 풀' };
+  if (sim.mode === 'random') {
+    if (e.plants > 0.3) for (const [k] of pm.kinds) live.push(ALIEN_NAME[ALIEN[k]]);
+    if (e.plants > 0.3 && pm.grass > 0.3) live.push(ALIEN_NAME.stalks);
+    const landLife = !['ice', 'frozen', 'magma', 'lava', 'barren'].includes(e.biome);
+    if (e.plants > 0.3 && landLife) live.push(ALIEN_NAME.crawler);
+    if (e.animals > 0.5 && landLife) live.push(ALIEN_NAME.tripod, ['desert', 'savanna'].includes(e.biome) ? ALIEN_NAME.slider : ALIEN_NAME.hopper, ALIEN_NAME.shellWalker);
+    if (e.animals > 0.5 && e.era.birds) live.push(ALIEN_NAME.floater);
+    if (e.seaLife > 0.5) { live.push(ALIEN_NAME.discFish); if (e.seaTemp === 'warm') live.push(ALIEN_NAME.tubeColony); if (e.seaTemp === 'cool') live.push(ALIEN_NAME.ribbonWeed); if (e.era.whale) live.push(ALIEN_NAME.ribbonBeast); }
+    else if (smooth(500, 900, T) > 0.5) live.push('바닷속 미생물');
+  } else {
   if (e.plants > 0.3) for (const [k] of pm.kinds) live.push(KN[k]);
   if (e.plants > 0.3 && pm.grass > 0.3 && e.era.grass) live.push('풀');
   if (e.animals > 0.5 && ['savanna', 'steppe', 'temperate', 'rainforest', 'taiga'].includes(e.biome)) live.push(e.era.dino ? '공룡(목 긴 용각류)' : '초식 동물 무리');
@@ -2210,7 +2291,7 @@ function x3Info() {
   if (e.animals > 0.5 && !['ice', 'frozen', 'magma', 'lava', 'barren'].includes(e.biome)) live.push(sim.mode === 'earth' && e.era.dino ? '작은 공룡' : ['desert', 'savanna'].includes(e.biome) ? '도마뱀' : '토끼 같은 작은 동물', '바닷가 게');
   if (e.animals > 0.5 && e.era.birds) live.push(sim.mode === 'earth' && sim.T < -66 ? '익룡·새' : '새');
   if (e.seaLife > 0.5) { live.push('물고기 떼'); if (e.seaTemp === 'warm') live.push('산호'); if (e.seaTemp === 'cool') live.push('다시마 숲'); if (e.era.whale) live.push('고래'); if (e.era.plesio) live.push('수장룡'); }
-  else if (sim.mode === 'random' && smooth(500, 900, T) > 0.5) live.push('바닷속 미생물');
+  }
   const when = sim.mode === 'earth' ? fmtYears(T) : fmtElapsed(T) + ' 지남';
   $('x3info').innerHTML = `<b>${e.name}</b> · 위도 ${Math.abs(e.lat).toFixed(0)}° ${e.lat >= 0 ? '북' : '남'} · ${when}<br>`
     + `<span style="color:#9fb0c8">사는 것: ${live.length ? live.join(', ') : '아직 없음'}</span>`;
@@ -2219,6 +2300,7 @@ function x3Info() {
 // ---- 식물·동물 놓기(카메라 둘레만, 같은 자리엔 늘 같은 나무) ----
 function x3Vegetate() {
   const c = X3.cam, cell = 1000;
+  if (c.y - X3.terrain.heightAt(c.x, c.z) > 2500) { if (X3.lastVeg !== 'high') { X3.lastVeg = 'high'; for (const k in X3.meshes) if (!X3.meshes[k].dyn) X3.meshes[k].count = 0; } return; }
   const key = Math.floor(c.x / cell) + ',' + Math.floor(c.z / cell);
   if (X3.lastVeg === key) return; X3.lastVeg = key;
   const e = X3.env, T = X3.terrain, pm = plantMix(e), lists = {};
@@ -2256,7 +2338,7 @@ function x3Vegetate() {
   }
   const g = X3.gl;
   for (const k of ['conifer', 'broadleaf', 'jungle', 'palm', 'fern', 'bush', 'cactus', 'grass', 'rock', 'shrubTundra', 'coral', 'kelp']) {
-    const m = X3.meshes[k], a = new Float32Array(lists[k]);
+    const m = X3.meshes[MK(k)], a = new Float32Array(lists[k]);
     g.bindBuffer(g.ARRAY_BUFFER, m.ib); g.bufferData(g.ARRAY_BUFFER, a, g.DYNAMIC_DRAW); m.count = a.length / 8;
   }
 }
@@ -2354,7 +2436,7 @@ function x3Critters(t) {
     const gh = Math.max(0, T.heightAt(x, z));
     birds.push(x, gh + 70 + k * 2 + Math.sin(t * 3 + k) * 2, z, 1.4 + 0.3 * Math.sin(t * 12 + k), 1, 1, 1, -a - PI / 2);
   }
-  const set = (k, arr) => { const m = X3.meshes[k]; g.bindBuffer(g.ARRAY_BUFFER, m.ib); g.bufferData(g.ARRAY_BUFFER, new Float32Array(arr), g.DYNAMIC_DRAW); m.count = arr.length / 8; };
+  const set = (k, arr) => { const m = X3.meshes[MK(k)]; m.dyn = true; g.bindBuffer(g.ARRAY_BUFFER, m.ib); g.bufferData(g.ARRAY_BUFFER, new Float32Array(arr), g.DYNAMIC_DRAW); m.count = arr.length / 8; };
   for (const k in smallOut) set(k, smallOut[k]);
   set('fish', fish); set('deer', deer); set('sauropod', saur); set('bird', birds); set('whale', whale); set('plesio', plesio);
 }
@@ -2405,7 +2487,7 @@ function x3Frame(dt) {
   if (k.KeyE || k.Space || X3.tUp) my += 1;
   if (k.KeyQ || k.ControlLeft || X3.tDown) my -= 1;
   c.x = clamp(c.x + mx * sp, -P3.S / 2 + 200, P3.S / 2 - 200); c.z = clamp(c.z + mz * sp, -P3.S / 2 + 200, P3.S / 2 - 200); c.y += my * sp;
-  const gh = T.heightAt(c.x, c.z); c.y = Math.max(c.y, gh + 1.8); c.y = Math.min(c.y, 6000);
+  const gh = T.heightAt(c.x, c.z); c.y = Math.max(c.y, gh + 1.8); c.y = Math.min(c.y, 30000);
   x3Vegetate();
   const t = (performance.now() - X3.t0) / 1000;
   x3Critters(t);
@@ -2418,10 +2500,11 @@ function x3Frame(dt) {
   if (e.dead > 0.5) { sunSize = 0.2; sunCol = [0.35, 0.38, 0.5]; amb = [0.12, 0.13, 0.18]; skyTop = [0.02, 0.02, 0.05]; skyHor = [0.08, 0.08, 0.14]; }
   const dk = under ? Math.exp(c.y / 60) : 1;
   const water = under ? [0.06 * dk + 0.01, 0.30 * dk + 0.03, 0.40 * dk + 0.05] : e.seaTemp === 'warm' ? [0.03, 0.25, 0.36] : [0.03, 0.17, 0.27];
-  const fog = under ? water : skyHor, fogD = under ? 75 : (e.magma > 0.4 ? 3500 : 9000);
+  const fog = under ? water : skyHor, fogD = under ? 75 : (e.magma > 0.4 ? 9000 : 26000 + Math.max(0, c.y) * 8);
   const W = X3.cv.width, H = X3.cv.height;
   g.viewport(0, 0, W, H);
-  const proj = m4persp(1.15, W / H, 0.5, 60000), vp = m4mul(proj, m4view(c));
+  const near = clamp((c.y - gh) * 0.004, 0.3, 40);
+  const proj = m4persp(1.15, W / H, near, 450000), vp = m4mul(proj, m4view(c));
   // 하늘
   g.disable(g.DEPTH_TEST); g.useProgram(X3.sprog.p);
   g.bindVertexArray(null); g.bindBuffer(g.ARRAY_BUFFER, X3.quad); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
@@ -2434,12 +2517,14 @@ function x3Frame(dt) {
   const P = X3.prog, u = P.u; g.useProgram(P.p);
   g.uniformMatrix4fv(u.uVP, false, vp); g.uniform3fv(u.uSun, sun); g.uniform3fv(u.uSunCol, sunCol); g.uniform3fv(u.uAmb, amb); g.uniform3fv(u.uFog, fog); g.uniform1f(u.uFogD, fogD);
   g.uniform3fv(u.uCam, [c.x, c.y, c.z]); g.uniform1f(u.uUnder, under); g.uniform1f(u.uTime, t); g.uniform1f(u.uSea, sea);
-  g.uniform1i(u.uInst, 0); g.uniform1f(u.uGlow, lavaWorld ? 0.0 : 0); g.uniform1f(u.uSway, 0);
+  g.uniform1i(u.uInst, 0); g.uniform1f(u.uGlow, lavaWorld ? 0.0 : 0); g.uniform1f(u.uSway, 0); g.uniform3fv(u.uTint, [1, 1, 1]);
   g.bindVertexArray(X3.tvao); g.drawElements(g.TRIANGLES, X3.tcount, g.UNSIGNED_INT, 0);
   g.uniform1i(u.uInst, 1);
   for (const k in X3.meshes) {
     const m = X3.meshes[k]; if (!m.count) continue;
-    g.uniform1f(u.uSway, k === 'kelp' ? 6 : k === 'grass' ? 3 : ['conifer', 'broadleaf', 'jungle', 'palm', 'fern'].includes(k) ? 0.25 : 0);
+    g.uniform1f(u.uSway, k === 'kelp' || k === 'ribbonWeed' ? 6 : k === 'grass' || k === 'stalks' ? 3 : ['conifer', 'broadleaf', 'jungle', 'palm', 'fern', 'spire', 'orbTree', 'fanPlant', 'capTree'].includes(k) ? 0.25 : 0);
+    const isR = sim.mode === 'random', pc = alienPlant(), ac = alienAnimal();
+    g.uniform3fv(u.uTint, !isR ? [1, 1, 1] : PLANT_KINDS.has(k) ? [pc[0] * 1.6, pc[1] * 1.6, pc[2] * 1.6] : ALIEN_NAME[k] ? [ac[0] * 1.5 + .2, ac[1] * 1.5 + .2, ac[2] * 1.5 + .2] : [1, 1, 1]);
     g.bindVertexArray(m.vao); g.drawArraysInstanced(g.TRIANGLES, 0, m.n, m.count);
   }
   g.bindVertexArray(null);
@@ -2502,7 +2587,7 @@ function loop(now) {
       if (sim.playing) {
         // 계산이 밀리면 천천히 기다림
         const lag = sim.T - rnd.snapT;
-        const slow = lag > 6 * TUNE.rndStep ? Math.max(0.15, 1 - (lag - 6) / 10) : 1;
+        const st6 = 6 * rStep(), slow = lag > st6 ? Math.max(0.15, 1 - (lag - st6) / (st6 * 1.6)) : 1;
         sim.T += sim.spd * dt * slow;
       }
       sim.Tt = sim.T;
