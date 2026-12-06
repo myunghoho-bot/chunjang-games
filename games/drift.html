@@ -139,7 +139,7 @@ canvas{display:block}
 </div>
 <div id="tip"></div>
 <div id="x3"><canvas id="gl3"></canvas>
-  <div id="x3hud"><button class="btn" id="x3close">지도로</button><div id="x3info"></div><div id="x3pos"></div></div>
+  <div id="x3hud"><button class="btn" id="x3close">지도로</button><button class="btn" id="x3play">시간 흐르기</button><select id="x3spd" class="btn" style="padding:5px 6px"><option value="0.1">10만 년/초</option><option value="0.5">50만 년/초</option><option value="2" selected>200만 년/초</option><option value="10">1,000만 년/초</option></select><div id="x3info"></div><div id="x3pos"></div></div>
   <div id="x3help">W A S D 이동 · 끌어서 둘러보기 · E 위로 · Q 아래로 · Shift 빠르게 · 휠 빠르기 · Esc 지도로</div>
   <div id="x3pad"><button id="x3u">위로</button><button id="x3f">앞으로</button><button id="x3d">아래로</button><button id="x3b">뒤로</button></div>
 </div>
@@ -1798,7 +1798,7 @@ $('b3d').onclick = () => { X3.pick = !X3.pick; $('b3d').classList.toggle('on', X
 x3Controls();
 
 /* ================= 3D 탐험: 지도에서 고른 곳을 3D 땅·바다로 ================= */
-const X3 = { open: false, pick: false, gl: null, cv: null, env: null, cam: null, keys: {}, built: null, lastVeg: null, t0: 0 };
+const X3 = { speed: 2, playing: false, open: false, pick: false, gl: null, cv: null, env: null, cam: null, keys: {}, built: null, lastVeg: null, t0: 0 };
 
 // ---- 지금 시간의 높이 읽기(지도와 같은 자료) ----
 function elevAt(lat, lon) {
@@ -1904,66 +1904,56 @@ function fbm2(x, y, s, o) { let a = 0, amp = 0.5, f = 1, t = 0; for (let i = 0; 
 // ---- 땅 모양 ----
 const P3 = { S: 160000, N: 513, M: 33, EX: 1.6 };   // 160 km 네모, 513×513 칸, 지도 자료 33×33(5 km 간격), 땅 높이 1.6배
 function buildTerrain(env) {
+  // 자리마다 고정된 잡음(굽이·능선·질감)만 미리 계산하고, 큰 높이(지도)는 매 순간 새로 읽는다
   const { S, N } = P3, half = S / 2;
-  // 큰 모양: 지도 자료를 5×5로 읽어 부드럽게
-  const M = P3.M, mac = new Float32Array(M * M), degPerM = 1 / 111000;
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-    const dx = (i / (M - 1) - 0.5) * S, dz = (j / (M - 1) - 0.5) * S;
-    mac[j * M + i] = elevAt(clamp(env.lat - dz * degPerM, -89, 89), env.lon + dx * degPerM / Math.max(0.15, Math.cos(env.lat * D2R)));
+  const seed = (Math.floor(env.lat * 100) * 31 + Math.floor(env.lon * 100)) | 0;
+  const xz = new Float32Array(N * N * 2), nz = new Float32Array(N * N * 4);
+  const Nn = new Float32Array(N * N), Rr = new Float32Array(N * N), Cw = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i, x = (i / (N - 1) - 0.5) * S, z = (j / (N - 1) - 0.5) * S;
+    const cw = (fbm2(x / 9000, z / 9000, seed + 3, 4) - 0.5) * 420 + (fbm2(x / 2600, z / 2600, seed + 13, 3) - 0.5) * 160;
+    const r = 1 - Math.abs(fbm2(x / 3200, z / 3200, seed + 5, 5) * 2 - 1);
+    const n = fbm2(x / 6000, z / 6000, seed, 6) - 0.5;
+    Nn[k] = n; Rr[k] = r; Cw[k] = cw;
+    xz[k * 2] = x; xz[k * 2 + 1] = z;
+    nz[k * 4] = n; nz[k * 4 + 1] = r; nz[k * 4 + 2] = cw; nz[k * 4 + 3] = fbm2(x / 300, z / 300, seed + 9, 3);
   }
+  const M = P3.M, mac = new Float32Array(M * M), degPerM = 1 / 111000;
+  const refresh = () => {
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const dx = (i / (M - 1) - 0.5) * S, dz = (j / (M - 1) - 0.5) * S;
+      mac[j * M + i] = elevAt(clamp(env.lat - dz * degPerM, -89, 89), env.lon + dx * degPerM / Math.max(0.15, Math.cos(env.lat * D2R)));
+    }
+  };
+  refresh();
   const macroAt = (x, z) => {
     const u = clamp((x + half) / S * (M - 1), 0, M - 1.0001), v = clamp((z + half) / S * (M - 1), 0, M - 1.0001);
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
     const a = mac[j * M + i], b = mac[j * M + i + 1], c = mac[(j + 1) * M + i], d = mac[(j + 1) * M + i + 1];
     return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
   };
-  const seed = (Math.floor(env.lat * 100) * 31 + Math.floor(env.lon * 100)) | 0;
-  const sea = env.sea;
-  const hAt = (x, z) => {
-    let m = macroAt(x, z) - sea;                       // 지도에서 읽은 높이(해안선·산맥 모양)
+  // 셰이더(TV3)와 똑같은 식
+  const hv = (k, x, z) => {
+    let m = macroAt(x, z) - seaLevelNow();
     if (m > 0) m *= P3.EX;
-    // 해안선을 자연스럽게: 지도 칸보다 작은 굽이(만·곶)만 잡음으로
-    m += ((fbm2(x / 9000, z / 9000, seed + 3, 4) - 0.5) * 420 + (fbm2(x / 2600, z / 2600, seed + 13, 3) - 0.5) * 160) * smooth(-900, 0, m) * (1 - smooth(300, 1500, m));
+    m += Cw[k] * (1 - smooth(120, 800, Math.abs(m)));      // 굽이는 해안(높이 0) 근처에만
     const rough = 30 + 0.2 * Math.max(0, m) + (m < -200 ? 40 : 0);
-    const r = 1 - Math.abs(fbm2(x / 3200, z / 3200, seed + 5, 5) * 2 - 1);     // 능선
-    const n = fbm2(x / 6000, z / 6000, seed, 6) - 0.5;
-    let h = m + n * rough * 3 + (r * r - 0.35) * rough * 2.4 * smooth(200, 1500, m);
-    // 해안 근처는 해변이 생기게 살짝 평평하게
+    let h = m + Nn[k] * rough * 3 + (Rr[k] * Rr[k] - 0.35) * rough * 2.4 * smooth(200, 1500, m);
     if (Math.abs(h) < 12) h *= 0.6;
     return h;
   };
-  const pos = new Float32Array(N * N * 3), H = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = (i / (N - 1) - 0.5) * S, z = (j / (N - 1) - 0.5) * S, h = hAt(x, z);
-    H[j * N + i] = h; pos.set([x, h, z], (j * N + i) * 3);
-  }
+  const cs = S / (N - 1);
   const heightAt = (x, z) => {
     const u = clamp((x + half) / S * (N - 1), 0, N - 1.0001), v = clamp((z + half) / S * (N - 1), 0, N - 1.0001);
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-    const a = H[j * N + i], b = H[j * N + i + 1], c = H[(j + 1) * N + i], d = H[(j + 1) * N + i + 1];
+    const x0 = i * cs - half, z0 = j * cs - half;
+    const a = hv(j * N + i, x0, z0), b = hv(j * N + i + 1, x0 + cs, z0), c = hv((j + 1) * N + i, x0, z0 + cs), d = hv((j + 1) * N + i + 1, x0 + cs, z0 + cs);
     return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
   };
-  const nrm = new Float32Array(N * N * 3), col = new Float32Array(N * N * 3), slopeA = new Float32Array(N * N);
-  const cs = S / (N - 1);
-  const G = groundColors(env);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const k = j * N + i;
-    const hl = H[j * N + Math.max(0, i - 1)], hr = H[j * N + Math.min(N - 1, i + 1)], hd = H[Math.max(0, j - 1) * N + i], hu = H[Math.min(N - 1, j + 1) * N + i];
-    let nx = -(hr - hl) / (2 * cs), nz = -(hu - hd) / (2 * cs), ny = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    nrm.set([nx, ny, nz], k * 3);
-    const slope = 1 - ny; slopeA[k] = slope;
-    const h = H[k], x = pos[k * 3], z = pos[k * 3 + 2];
-    const nn = fbm2(x / 300, z / 300, seed + 9, 3);
-    let c;
-    if (h < -1) { c = mix3(G.sandWet, G.deep, smooth(-2, -80, h)); }
-    else if (h < 5) c = G.sand;
-    else { c = mix3(G.ground, G.ground2, nn); c = mix3(c, G.rock, smooth(0.25, 0.5, slope)); if (h > G.snowLine) c = mix3(c, G.snow, smooth(G.snowLine, G.snowLine + 300, h) * (1 - smooth(0.45, 0.7, slope) * 0.6)); }
-    if (G.allIce && h > -1) c = mix3(G.snow, G.rock, smooth(0.4, 0.7, slope) * 0.6);
-    col.set(c.map(v => v * (0.9 + 0.2 * nn)), k * 3);
-  }
+  const slopeAt = (x, z) => { const h = heightAt(x, z), dx = heightAt(x + cs, z) - h, dz = heightAt(x, z + cs) - h; return 1 - 1 / Math.sqrt(1 + (dx * dx + dz * dz) / (cs * cs)); };
   const idx = new Uint32Array((N - 1) * (N - 1) * 6); let t = 0;
   for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx.set([a, c, b, b, c, d], t); t += 6; }
-  return { pos, nrm, col, idx, H, heightAt, slopeAt: (x, z) => { const u = Math.round(clamp((x + half) / S * (N - 1), 0, N - 1)), v = Math.round(clamp((z + half) / S * (N - 1), 0, N - 1)); return slopeA[v * N + u]; }, seed };
+  return { xz, nz, idx, mac, refresh, heightAt, slopeAt, seed };
 }
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 function groundColors(env) {
@@ -2154,18 +2144,58 @@ void main(){
   float f = 1.0 - exp(-dist / uFogD);
   o = vec4(mix(col, uFog, clamp(f, 0.0, 1.0)), 1.0);
 }`;
+const TV3 = `#version 300 es
+layout(location=0) in vec2 aXZ; layout(location=1) in vec4 aNz;
+uniform mat4 uVP; uniform sampler2D uMac; uniform float uS; uniform float uM; uniform float uEX; uniform float uSeaOff;
+out vec3 vW; out float vNN;
+float macro(vec2 p){ vec2 uv = clamp(p / uS + 0.5, 0.0, 1.0) * (uM - 1.0) / uM + 0.5 / uM; return texture(uMac, uv).r; }
+void main(){
+  float m = macro(aXZ) - uSeaOff;
+  if (m > 0.0) m *= uEX;
+  m += aNz.z * (1.0 - smoothstep(120.0, 800.0, abs(m)));
+  float rough = 30.0 + 0.2 * max(0.0, m) + (m < -200.0 ? 40.0 : 0.0);
+  float h = m + aNz.x * rough * 3.0 + (aNz.y * aNz.y - 0.35) * rough * 2.4 * smoothstep(200.0, 1500.0, m);
+  if (abs(h) < 12.0) h *= 0.6;
+  vW = vec3(aXZ.x, h, aXZ.y); vNN = aNz.w;
+  gl_Position = uVP * vec4(vW, 1.0);
+}`;
+const TF3 = `#version 300 es
+precision highp float;
+in vec3 vW; in float vNN;
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uFog; uniform float uFogD; uniform vec3 uCam; uniform float uUnder;
+uniform vec3 cG1; uniform vec3 cG2; uniform vec3 cRock; uniform vec3 cSnow; uniform vec3 cSand; uniform vec3 cWet; uniform vec3 cDeep; uniform float cSnowL; uniform float cIce;
+out vec4 o;
+void main(){
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if (n.y < 0.0) n = -n;
+  float slope = 1.0 - n.y, h = vW.y, nn = vNN;
+  vec3 c;
+  if (h < -1.0) c = mix(cWet, cDeep, 1.0 - smoothstep(-80.0, -2.0, h));
+  else if (h < 5.0) c = cSand;
+  else {
+    c = mix(cG1, cG2, nn); c = mix(c, cRock, smoothstep(0.25, 0.5, slope));
+    if (h > cSnowL) c = mix(c, cSnow, smoothstep(cSnowL, cSnowL + 300.0, h) * (1.0 - smoothstep(0.45, 0.7, slope) * 0.6));
+  }
+  if (cIce > 0.5 && h > -1.0) c = mix(cSnow, cRock, smoothstep(0.4, 0.7, slope) * 0.6);
+  c *= 0.9 + 0.2 * nn;
+  float d = max(dot(n, uSun), 0.0);
+  vec3 col = c * (uAmb + uSunCol * d);
+  col = mix(col, col * vec3(0.35, 0.65, 0.75), step(h, 0.0) * smoothstep(0.0, 40.0, -h) * (1.0 - uUnder));
+  float f = 1.0 - exp(-length(vW - uCam) / uFogD);
+  o = vec4(mix(col, uFog, clamp(f, 0.0, 1.0)), 1.0);
+}`;
 const VW = `#version 300 es
 layout(location=0) in vec2 aP; uniform mat4 uVP; uniform float uSea; out vec3 vW;
 void main(){ vW = vec3(aP.x, uSea, aP.y); gl_Position = uVP * vec4(vW, 1.0); }`;
 const FW = `#version 300 es
 precision highp float;
-in vec3 vW; uniform vec3 uCam; uniform float uTime; uniform sampler2D uH; uniform float uS; uniform vec3 uSun; uniform vec3 uFog; uniform float uFogD; uniform vec3 uSky; uniform float uUnder; uniform vec3 uWater; uniform float uFrozen;
+in vec3 vW; uniform vec3 uCam; uniform float uTime; uniform sampler2D uH; uniform float uS; uniform float uM; uniform float uEX; uniform float uSeaOff; uniform vec3 uSun; uniform vec3 uFog; uniform float uFogD; uniform vec3 uSky; uniform float uUnder; uniform vec3 uWater; uniform float uFrozen;
 out vec4 o;
 float hn(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hn(i), hn(i+vec2(1,0)), f.x), mix(hn(i+vec2(0,1)), hn(i+vec2(1,1)), f.x), f.y); }
 void main(){
   vec2 uv = vW.xz / uS + 0.5;
-  float ground = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture(uH, uv).r : -3000.0;
+  float ground = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture(uH, uv * (uM - 1.0) / uM + 0.5 / uM).r - uSeaOff : -3000.0;
+  if (ground > 0.0) ground *= uEX;
   float depth = vW.y - ground;
   vec2 q = vW.xz * 0.08;
   float w1 = vn(q + uTime * 0.6), w2 = vn(q * 2.3 - uTime * 0.9);
@@ -2177,7 +2207,6 @@ void main(){
   float a = mix(0.55, 0.92, smoothstep(0.0, 12.0, depth));
   col = mix(col, uSky, fres * 0.6);
   vec3 h = normalize(uSun + v); col += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, h), 0.0), 120.0) * 0.8;
-  if (depth < 1.2) { col = mix(col, vec3(0.95), (1.0 - depth / 1.2) * 0.5 * (0.6 + 0.4 * sin(uTime * 2.0 + vW.x * 0.3))); }   // 파도 거품
   if (uUnder > 0.5) { col = uWater * 1.3; a = 0.75; }
   if (uFrozen > 0.5) { col = vec3(0.82, 0.88, 0.93) * (0.85 + 0.15 * vn(vW.xz * 0.02)); a = 1.0; }
   float f = 1.0 - exp(-length(vW - uCam) / uFogD);
@@ -2211,7 +2240,9 @@ function x3Prog(g, vs, fs) {
 function x3Init() {
   if (X3.gl) return;
   X3.cv = $('gl3'); const g = X3.gl = X3.cv.getContext('webgl2', { antialias: true });
-  X3.prog = x3Prog(g, V3, F3); X3.wprog = x3Prog(g, VW, FW); X3.sprog = x3Prog(g, VS3, FS3);
+  X3.prog = x3Prog(g, V3, F3); X3.tprog = x3Prog(g, TV3, TF3);
+  X3.wprog = x3Prog(g, VW, FW); X3.sprog = x3Prog(g, VS3, FS3);
+  g.pixelStorei(g.UNPACK_ALIGNMENT, 1);   // 33칸 × 2바이트 줄도 올라가게
   X3.quad = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, X3.quad); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
   X3.meshes = {};
   for (const k in MESHES) {
@@ -2233,16 +2264,16 @@ function x3Open(lat, lon) {
   // 땅 그물
   if (X3.tvao) { g.deleteVertexArray(X3.tvao); }
   const vao = X3.tvao = g.createVertexArray(); g.bindVertexArray(vao);
-  const put = (loc, arr) => { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, arr, g.STATIC_DRAW); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 3, g.FLOAT, false, 0, 0); };
-  put(0, T.pos); put(1, T.nrm); put(2, T.col);
-  g.disableVertexAttribArray(3); g.disableVertexAttribArray(4); g.vertexAttrib4f(3, 0, 0, 0, 1); g.vertexAttrib4f(4, 1, 1, 1, 0);
+  const put = (loc, arr, n) => { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, arr, g.STATIC_DRAW); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, n, g.FLOAT, false, 0, 0); };
+  put(0, T.xz, 2); put(1, T.nz, 4);
+  for (let i = 2; i < 5; i++) g.disableVertexAttribArray(i);
   const eb = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, eb); g.bufferData(g.ELEMENT_ARRAY_BUFFER, T.idx, g.STATIC_DRAW);
   X3.tcount = T.idx.length; g.bindVertexArray(null);
-  // 높이 그림(물 깊이용)
+  // 지도 높이 그림(33×33, 시간이 흐르면 매 순간 새로)
   if (X3.htex) g.deleteTexture(X3.htex);
   X3.htex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, X3.htex);
-  g.texImage2D(g.TEXTURE_2D, 0, g.R32F, P3.N, P3.N, 0, g.RED, g.FLOAT, T.H);
-  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+  g.texImage2D(g.TEXTURE_2D, 0, g.R16F, P3.M, P3.M, 0, g.RED, g.HALF_FLOAT, macHalf(T.mac));   // R16F: 부드럽게 섞을 수 있는 형식(R32F는 안 됨)
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
   g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
   // 물 판
   if (!X3.wbuf) { X3.wbuf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, X3.wbuf); const R = 400000; g.bufferData(g.ARRAY_BUFFER, new Float32Array([-R, -R, R, -R, -R, R, R, R]), g.STATIC_DRAW); }
@@ -2262,7 +2293,8 @@ function x3Open(lat, lon) {
   X3.cam = { x: 0, y: Math.max(h0, 0) + 1200, z: 0, yaw: coastYaw !== null ? coastYaw : yaw0, pitch: -0.22, speed: 250 };
   X3.lastVeg = null; X3.critters = null;
   for (const k in X3.meshes) X3.meshes[k].count = 0;
-  X3.open = true; X3.t0 = performance.now();
+  X3.open = true; X3.t0 = performance.now(); X3.playing = false; X3.G = groundColors(env); X3.envAt = 0; X3.vegAt = 0;
+  $('x3play').textContent = '시간 흐르기'; $('x3play').classList.remove('on');
   sim.playing = false; setPlaying(false);
   $('x3').style.display = 'block';
   x3Resize(); x3Info();
@@ -2474,7 +2506,30 @@ function m4inv(m) {
 }
 
 // ---- 한 프레임 ----
+function x3Time(dt) {
+  // 3D에서도 시간이 흐름(대륙이 움직이는 게 보임)
+  if (!X3.playing) return;
+  const d = X3.speed * dt;
+  if (sim.mode === 'earth') { sim.T = sim.Tt = clamp(sim.T + d, TUNE.earthStart, TUNE.earthEnd); if (sim.T >= TUNE.earthEnd) x3SetPlay(false); }
+  else if (rnd.started) {
+    const lag = sim.T - rnd.snapT, slow = lag > 6 * rStep() ? 0.3 : 1;
+    sim.T += d * slow; sim.Tt = sim.T; rndUpdate(d * slow); starCheck(); climCheck(); phaseCheck();
+  }
+  const T = X3.terrain, g = X3.gl;
+  T.refresh(); g.bindTexture(g.TEXTURE_2D, X3.htex); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, P3.M, P3.M, g.RED, g.HALF_FLOAT, macHalf(T.mac));
+  const now = performance.now();
+  if (now - X3.envAt > 1500) {           // 생태계(바다였던 곳이 땅이 되면 바뀜)
+    X3.envAt = now; const old = X3.env.biome + X3.env.zone;
+    const ne = envAt(X3.env.lat, X3.env.lon); X3.env = ne; X3.G = groundColors(ne);
+    if (ne.biome + ne.zone !== old) X3.critters = null;
+    x3Info();
+  }
+  if (now - X3.vegAt > 700) { X3.vegAt = now; X3.lastVeg = null; }
+}
+function macHalf(a) { const o = new Uint16Array(a.length); for (let i = 0; i < a.length; i++) o[i] = toHalf(a[i]); return o; }
+function x3SetPlay(on) { X3.playing = on; $('x3play').textContent = on ? '시간 멈춤' : '시간 흐르기'; $('x3play').classList.toggle('on', on); }
 function x3Frame(dt) {
+  x3Time(dt);
   const g = X3.gl, c = X3.cam, e = X3.env, T = X3.terrain;
   // 움직이기
   const k = X3.keys, sp = c.speed * (k.ShiftLeft || k.ShiftRight ? 8 : 1) * dt;
@@ -2517,8 +2572,15 @@ function x3Frame(dt) {
   const P = X3.prog, u = P.u; g.useProgram(P.p);
   g.uniformMatrix4fv(u.uVP, false, vp); g.uniform3fv(u.uSun, sun); g.uniform3fv(u.uSunCol, sunCol); g.uniform3fv(u.uAmb, amb); g.uniform3fv(u.uFog, fog); g.uniform1f(u.uFogD, fogD);
   g.uniform3fv(u.uCam, [c.x, c.y, c.z]); g.uniform1f(u.uUnder, under); g.uniform1f(u.uTime, t); g.uniform1f(u.uSea, sea);
-  g.uniform1i(u.uInst, 0); g.uniform1f(u.uGlow, lavaWorld ? 0.0 : 0); g.uniform1f(u.uSway, 0); g.uniform3fv(u.uTint, [1, 1, 1]);
-  g.bindVertexArray(X3.tvao); g.drawElements(g.TRIANGLES, X3.tcount, g.UNSIGNED_INT, 0);
+  // 땅(높이와 색은 그래픽 카드가 지도 높이 그림으로 계산)
+  { const tp = X3.tprog, tu = tp.u, G = X3.G; g.useProgram(tp.p);
+    g.uniformMatrix4fv(tu.uVP, false, vp); g.uniform1f(tu.uS, P3.S); g.uniform1f(tu.uM, P3.M); g.uniform1f(tu.uEX, P3.EX); g.uniform1f(tu.uSeaOff, seaLevelNow());
+    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, X3.htex); g.uniform1i(tu.uMac, 0);
+    g.uniform3fv(tu.uSun, sun); g.uniform3fv(tu.uSunCol, sunCol); g.uniform3fv(tu.uAmb, amb); g.uniform3fv(tu.uFog, fog); g.uniform1f(tu.uFogD, fogD); g.uniform3fv(tu.uCam, [c.x, c.y, c.z]); g.uniform1f(tu.uUnder, under);
+    g.uniform3fv(tu.cG1, G.ground); g.uniform3fv(tu.cG2, G.ground2); g.uniform3fv(tu.cRock, G.rock); g.uniform3fv(tu.cSnow, G.snow); g.uniform3fv(tu.cSand, G.sand); g.uniform3fv(tu.cWet, G.sandWet); g.uniform3fv(tu.cDeep, G.deep);
+    g.uniform1f(tu.cSnowL, Math.max(-1e6, G.snowLine)); g.uniform1f(tu.cIce, G.allIce ? 1 : 0);
+    g.bindVertexArray(X3.tvao); g.drawElements(g.TRIANGLES, X3.tcount, g.UNSIGNED_INT, 0); }
+  g.useProgram(P.p);
   g.uniform1i(u.uInst, 1);
   for (const k in X3.meshes) {
     const m = X3.meshes[k]; if (!m.count) continue;
@@ -2534,14 +2596,14 @@ function x3Frame(dt) {
     const wp = X3.wprog, wu = wp.u; g.useProgram(wp.p);
     g.bindBuffer(g.ARRAY_BUFFER, X3.wbuf); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
     g.uniformMatrix4fv(wu.uVP, false, vp); g.uniform1f(wu.uSea, sea); g.uniform3fv(wu.uCam, [c.x, c.y, c.z]); g.uniform1f(wu.uTime, t);
-    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, X3.htex); g.uniform1i(wu.uH, 0); g.uniform1f(wu.uS, P3.S);
+    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, X3.htex); g.uniform1i(wu.uH, 0); g.uniform1f(wu.uS, P3.S); g.uniform1f(wu.uM, P3.M); g.uniform1f(wu.uEX, P3.EX); g.uniform1f(wu.uSeaOff, seaLevelNow());
     g.uniform3fv(wu.uSun, sun); g.uniform3fv(wu.uFog, fog); g.uniform1f(wu.uFogD, fogD); g.uniform3fv(wu.uSky, skyHor); g.uniform1f(wu.uUnder, under); g.uniform3fv(wu.uWater, water);
     g.uniform1f(wu.uFrozen, e.biome === 'ice' || e.biome === 'frozen' || (e.cold > 0.6 && e.A > 45) ? 1 : 0);
     g.disable(g.CULL_FACE);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     g.disable(g.BLEND);
   }
-  $('x3pos').textContent = `${under ? '물속 ' + Math.round(sea - c.y) + ' m' : '높이 ' + Math.round(c.y) + ' m'} · 땅 ${Math.round(gh)} m`;
+  $('x3pos').textContent = `${sim.mode === 'earth' ? fmtYears(sim.T) : fmtElapsed(sim.T) + ' 지남'} · ${under ? '물속 ' + Math.round(sea - c.y) + ' m' : '높이 ' + Math.round(c.y) + ' m'} · 땅 ${Math.round(gh)} m`;
 }
 // ---- 3D 조작 ----
 function x3Controls() {
@@ -2562,6 +2624,8 @@ function x3Controls() {
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); };
   hold('x3f', 'tFwd'); hold('x3b', 'tBack'); hold('x3u', 'tUp'); hold('x3d', 'tDown');
   $('x3close').onclick = x3Close;
+  $('x3play').onclick = () => x3SetPlay(!X3.playing);
+  $('x3spd').onchange = () => { X3.speed = +$('x3spd').value; };
   addEventListener('resize', () => { if (X3.open) x3Resize(); });
 }
 
