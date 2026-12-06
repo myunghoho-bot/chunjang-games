@@ -112,7 +112,7 @@ const TUNE = {
   wallPos: 30, wallW: 10,
   spreadK: 1.0,
   houseCheck: 0.5,
-  maxDebris: 400,
+  maxDebris: 600, coastExag: 4,
 };
 const PRESETS = {
   tohoku:  {M:9.0, dist:170, basin:5500, slopeW:70, shelfW:45, shelfD:150, landN:900, hill:5000, wall:6,
@@ -133,7 +133,7 @@ try { const sv = JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if (sv && P
 let N=0, xe, xc, dx, z, zNat, h, hu, h1, hu1, rh, rhu, etaA, uA, hLf, hRf, zLf, zRf, uLf, uRf, F1, FM, FP, B, bc, nMan, etaMax, zInit;
 let xs=0, xEnd=0, x0f=0, faultWkm=0, faultLkm=0;
 let simT=0, quakeT=null, quakeInfo=null, paused=false, tool='view';
-let houses=[], boats=[], debris=[], wallCells=[], gauges=[], series=[], nextSample=0, quakeMarks=[];
+let bld=[], trees=[], cars=[], floaters=[], falling=[], boats=[], debris=[], wallCells=[], gauges=[], series=[], nextSample=0, quakeMarks=[];
 let inunMax=0, runupMax=0, arrival=null, eta0Coast=0, houseTimer=0, ampTop=6, wallDamaged=false;
 let view={x0:0,x1:1}, zLo=-20, zHi=40;
 let simRate=0;
@@ -187,17 +187,7 @@ function build(){
   const Lf = faultLkm*1000;
   for (let j=0;j<=N;j++) B[j] = S.spread ? Lf + TUNE.spreadK*Math.abs(xe[j]-x0f) : 1;
   for (let i=0;i<N;i++) bc[i]=(B[i]+B[i+1])/2;
-  // 집
-  houses=[]; const r=rng(1234);
-  let hx = xs + 110;
-  while (hx < xs + S.hill - 60) {
-    const k=r(); let tp;
-    if (k<0.78) tp={kind:'wood', w:10, hgt:7};
-    else if (k<0.93) tp={kind:'rc', w:18, hgt:12+Math.floor(r()*3)*3};
-    else tp={kind:'shed', w:22, hgt:8};
-    houses.push({x:hx, ...tp, state:0, ci:cellAt(hx), tone:r()});
-    hx += 45 + r()*40;
-  }
+  generateTown();
   // 배
   boats=[];
   const bxs=[260, 520, 900, 1500];
@@ -214,15 +204,18 @@ function build(){
   updateRough();
   simT=0; quakeT=null; quakeInfo=null; series=[]; nextSample=0; quakeMarks=[];
   inunMax=0; runupMax=0; arrival=null; houseTimer=0; ampTop=6;
-  view.x0 = xs - 1600; view.x1 = Math.min(xEnd, xs + S.hill + 120);
+  view.x0 = xs - 350; view.x1 = Math.min(xEnd, xs + Math.min(S.hill + 120, 650));
   computeZRange();
   layoutDirty=true;
 }
 function computeZRange(){
   let lo=0, hi=0;
   for (let i=0;i<N;i++) if (xc[i]>=view.x0 && xc[i]<=view.x1){ lo=Math.min(lo,z[i]); hi=Math.max(hi,z[i]); }
-  zLo = Math.max(lo, -60) - 3; zHi = Math.min(hi, 70) + 16;
-  if (zHi - zLo < 30) zHi = zLo + 30;
+  lo = Math.max(lo,-40) - 3;
+  const pw = R.coast ? R.coast.w : 1000, ph = R.coast ? R.coast.h : 340;
+  const need = Math.max(Math.min(hi,70) - lo + 24, 38);
+  const want = (view.x1-view.x0)/TUNE.coastExag * ph/pw;
+  zLo = lo; zHi = lo + Math.max(need, Math.min(want, 60));
 }
 function cellAt(x){
   let a=0, b=N-1;
@@ -232,11 +225,360 @@ function cellAt(x){
 }
 function updateRough(){
   for (let i=0;i<N;i++) nMan[i] = zInit[i] > 0 ? TUNE.nLand : TUNE.nSea;
-  for (const hs of houses){
-    if (hs.state>=3) continue;
-    const a=cellAt(hs.x-25), b=cellAt(hs.x+25);
-    for (let i=a;i<=b;i++) nMan[i] = TUNE.nTown;
+  for (const b of bld){
+    if (b.state>=3 || b.type==='tower') continue;
+    const a=cellAt(b.x-b.w/2-6), c=cellAt(b.x+b.w/2+6);
+    for (let i=a;i<=c;i++) nMan[i] = TUNE.nTown;
   }
+}
+
+/* ===================== 마을 (건물은 실제 비율) ===================== */
+const WALLW=['#d9d3c5','#cfc8b6','#bfc2bd','#e4dfd3','#b3ada0','#c9c0ae','#d3cbbd'];
+const ROOFC=['#3f454c','#4e4440','#3b4a57','#5d5f60','#6a4a3c','#46505a'];
+const CARC=['#e8e8e6','#b9bdc0','#2a2d31','#3a4f6b','#7e2f2b','#d8d4c6','#5b6168'];
+const BNAME={wood:'2층 목조 주택', wood1:'단층 목조 주택', rc:'철근콘크리트 아파트', shop:'2층 상가', ware:'창고', school:'학교', tower:'쓰나미 대피 타워'};
+function pick(arr,r){ return arr[Math.floor(r()*arr.length)]; }
+function shade(hex,f){
+  const n=parseInt(hex.slice(1),16); let r=n>>16, g=(n>>8)&255, b=n&255;
+  const m=f<0?1+f:1; const a=f>0?f:0;
+  r=Math.round(r*m+(255-r)*a); g=Math.round(g*m+(255-g)*a); b=Math.round(b*m+(255-b)*a);
+  return 'rgb('+r+','+g+','+b+')';
+}
+function makeBuilding(type,r){
+  const b={type,state:0,maxH:0,seed:Math.floor(r()*1e9),fall:0,fdir:1,gone:false};
+  b.wall=pick(WALLW,r); b.roofC=pick(ROOFC,r);
+  switch(type){
+    case 'wood':  b.w=8+r()*3; b.floors=2; b.fh=2.8; b.found=0.5; b.roofH=2.2; b.roof=r()<0.5?'gable':'hip'; break;
+    case 'wood1': b.w=8+r()*3; b.floors=1; b.fh=3.0; b.found=0.5; b.roofH=2.0; b.roof='gable'; break;
+    case 'rc':    b.floors=4+Math.floor(r()*3); b.w=20+r()*16; b.fh=3.0; b.found=0.3; b.roofH=0.9; b.roof='flat'; b.wall=pick(['#cdc9bf','#d6d3cb','#bdb8ac','#c7c2b2'],r); break;
+    case 'shop':  b.w=10+r()*6; b.floors=2; b.fh=3.3; b.found=0.2; b.roofH=0.9; b.roof='flat'; b.sign=pick(['#2f5d8a','#8a3a2f','#2f6e4a','#a77a2a','#555d66'],r); b.shutter=r()<0.4; break;
+    case 'ware':  b.w=20+r()*14; b.floors=1; b.fh=6.5; b.found=0.2; b.roofH=1.4; b.roof='low'; b.wall=pick(['#8c9aa3','#a7b0b4','#7e8a7a','#9a7f66'],r); break;
+    case 'school':b.w=55+r()*15; b.floors=3; b.fh=3.6; b.found=0.4; b.roofH=0.9; b.roof='flat'; b.wall='#d8d4c8'; break;
+    case 'tower': b.w=9; b.floors=1; b.fh=13; b.found=0.3; b.roofH=3.0; b.roof='tower'; break;
+  }
+  b.H=b.found+b.floors*b.fh+b.roofH;
+  return b;
+}
+function makeCar(x,r){ return {x, x0:x, v:0, draft:0.55, col:pick(CARC,r), van:r()<0.25, seed:r(), rot:0, ground:true}; }
+function generateTown(){
+  bld=[]; trees=[]; cars=[]; floaters=[]; falling=[]; spriteCache.clear();
+  const r=rng(1234+Math.round(S.hill));
+  const t0=xs+60, t1=xs+S.hill-40, len=t1-t0;
+  const forestEnd=t0+Math.min(220,len*0.12), portEnd=forestEnd+Math.min(450,len*0.15);
+  let id=0;
+  for (let row=0; row<2; row++){
+    for (let x=t0+r()*8; x<forestEnd; x+=8+r()*10) trees.push({x,row,H:9+r()*6,seed:r(),broken:false});
+    let x=forestEnd+12+r()*15+row*7, inBlock=0, blockN=4+Math.floor(r()*4);
+    let schoolDone=row===1||len<1500, towerDone=row===1;
+    for (;;){
+      let type;
+      if (x<portEnd) type = r()<0.55?'ware':(r()<0.6?'shop':'wood');
+      else if (!schoolDone && x>t0+len*0.45){ type='school'; schoolDone=true; }
+      else if (!towerDone && x>t0+len*0.22){ type='tower'; towerDone=true; }
+      else { const q=r(); type = q<0.64?'wood':q<0.72?'wood1':q<0.85?'rc':q<0.95?'shop':'ware'; }
+      const b=makeBuilding(type,r);
+      const cx=x+b.w/2;
+      if (cx+b.w/2>t1) break;
+      b.x=cx; b.row=row; b.id=id++;
+      bld.push(b);
+      x=cx+b.w/2+3+r()*6;
+      if (++inBlock>=blockN){
+        inBlock=0; blockN=4+Math.floor(r()*4);
+        const road=8+r()*5;
+        if (row===0) cars.push(makeCar(x+road*0.5,r));
+        x+=road;
+      } else if (row===0 && r()<0.2 && (type==='wood'||type==='shop')){ cars.push(makeCar(x+2.4,r)); x+=5; }
+    }
+  }
+  for (const b of bld){ b.ci=cellAt(b.x); b.ca=cellAt(b.x-b.w/2); b.cb=cellAt(b.x+b.w/2); }
+  for (const t of trees) t.ci=cellAt(t.x);
+}
+function bStateText(b){
+  if (b.state===3) return b.type==='wood'||b.type==='wood1' ? '떠내려감 (기초만 남음)' : (b.type==='rc'||b.type==='school') ? '쓰러짐' : '벽이 뜯겨 골조만 남음';
+  return ['피해 없음','침수','반파 (창문·벽 부서짐)'][b.state];
+}
+function checkBuildings(){
+  let changed=false; const eps=TUNE.dryEps;
+  for (const b of bld){
+    if (b.state>=3) continue;
+    let hh=0, ii=b.ci;
+    for (let i=b.ca;i<=b.cb;i++) if (h[i]>hh){ hh=h[i]; ii=i; }
+    const u=hh>eps?hu[ii]/hh:0, F=hh*u*u;
+    if (hh>b.maxH) b.maxH=hh;
+    let ns=b.state;
+    if (hh>0.1) ns=Math.max(ns,1);
+    switch(b.type){
+      case 'wood': case 'wood1': if (hh>1.2) ns=Math.max(ns,2); if ((hh>2.0&&F>6)||hh>3.0) ns=3; break;
+      case 'shop': if (hh>1.5) ns=Math.max(ns,2); if ((hh>3.5&&F>20)||hh>6.5) ns=3; break;
+      case 'ware': if (hh>1.5) ns=Math.max(ns,2); if ((hh>3.0&&F>15)||hh>6.0) ns=3; break;
+      case 'rc': case 'school': if (hh>2.0) ns=Math.max(ns,2); if (F>250 && hh>0.5*b.H) ns=3; break;
+      case 'tower': if (hh>3.0) ns=Math.max(ns,2); break;
+    }
+    if (ns===b.state) continue;
+    if (ns===3){
+      changed=true;
+      if (b.type==='wood'||b.type==='wood1'){
+        floaters.push({b, x:b.x, v:u*0.4, draft:1.1, life:60+Math.random()*200, rot:0, seed:Math.random(), ground:false});
+        spawnDebris(b.x, b.w, u, 3, true);
+      } else if (b.type==='rc'||b.type==='school'){
+        b.fall=0; b.fdir=u>=0?1:-1; falling.push(b); spawnDebris(b.x, b.w, u, 6, false);
+      } else spawnDebris(b.x, b.w, u, 10, b.type!=='ware');
+      sfxCrash();
+    }
+    b.state=ns;
+  }
+  for (const t of trees){
+    if (t.broken) continue;
+    const hh=h[t.ci], u=hh>eps?hu[t.ci]/hh:0;
+    if (hh>2.5 && hh*u*u>8){ t.broken=true; if (debris.length<TUNE.maxDebris) debris.push({x:t.x, v:u*0.5, draft:0.3, w:t.H*0.7, rot:0, wood:true, log:true}); }
+  }
+  for (let j=floaters.length-1;j>=0;j--){
+    const f=floaters[j];
+    if (f.life<=0){ spawnDebris(f.x, f.b.w, f.v, 12, true); floaters.splice(j,1); sfxCrash(); }
+  }
+  if (changed) updateRough();
+}
+function spawnDebris(x,w,u,n,wood){
+  for (let k=0;k<n && debris.length<TUNE.maxDebris;k++)
+    debris.push({x:x+(Math.random()-0.5)*w, v:u*Math.random()*0.6, draft:0.25, w:1.5+Math.random()*3.5, rot:Math.random()*3, wood});
+}
+
+/* ---------- 건물 그림 (미터 단위, 원점 = 땅 가운데, 위가 -y) ---------- */
+const spriteCache=new Map(); let spriteBudget=60;
+function getSprite(b,variant,kq){
+  const key=b.id+'|'+variant+'|'+b.state+'|'+Math.round(b.maxH*2)+'|'+kq;
+  let s=spriteCache.get(key); if (s) return s;
+  const old=b.last&&b.last[variant];
+  if (spriteBudget<=0 && old && old.state===b.state) return old;
+  spriteBudget--;
+  if (spriteCache.size>4000) spriteCache.clear();
+  const d=DPR, Wm=b.w+2, Hm=b.H+3;
+  const c=document.createElement('canvas');
+  c.width=Math.max(1,Math.ceil(Wm*kq*d)); c.height=Math.max(1,Math.ceil(Hm*kq*d));
+  const g=c.getContext('2d');
+  g.setTransform(kq*d,0,0,kq*d,(b.w/2+1)*kq*d,(b.H+2)*kq*d);
+  paintBuilding(g,b,variant,kq);
+  if (variant==='haze'){ g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-atop'; g.fillStyle='rgba(172,195,208,0.36)'; g.fillRect(0,0,c.width,c.height); }
+  s={c, ox:(b.w/2+1)*kq, oy:(b.H+2)*kq, w:c.width/d, h:c.height/d, kq, state:b.state};
+  spriteCache.set(key,s); (b.last||(b.last={}))[variant]=s; return s;
+}
+function paintBuilding(g,b,variant,k){
+  const rr=rng(b.seed), w=b.w, x0=-w/2, F=b.found, fh=b.fh, n=b.floors, top=-(F+n*fh), px=1/k;
+  const cut=variant==='cut', flt=variant==='float';
+  const st=flt?2:b.state, mh=flt?1.6:b.maxH;
+  const R=(x,y,ww,hh,c)=>{ g.fillStyle=c; g.fillRect(x,y,ww,hh); };
+  const poly=(pts,c)=>{ g.fillStyle=c; g.beginPath(); g.moveTo(pts[0],pts[1]); for(let i=2;i<pts.length;i+=2) g.lineTo(pts[i],pts[i+1]); g.closePath(); g.fill(); };
+  const flooded=yb=>st>=2 && (-yb)<mh;
+  const win=(x,y,ww,hh)=>{
+    const fr=cut?'#d2cdbf':'#ecebe6';
+    R(x-0.07,y-0.07,ww+0.14,hh+0.14,fr);
+    const bk=st>=2 && (-(y+hh))<mh;
+    R(x,y,ww,hh, bk?'#1c2125':(cut?'#a9c1cd':'#566a79'));
+    if (!bk){ R(x+ww/2-0.03,y,0.06,hh,fr); if(!cut) R(x+0.1,y+0.08,ww*0.28,hh*0.22,'rgba(255,255,255,0.16)'); }
+    else poly([x,y,x+ww*0.35,y,x,y+hh*0.45],'rgba(205,214,218,0.55)');
+  };
+  // 기초
+  if (!flt) R(x0-0.2,-F,w+0.4,F,'#9c998f');
+  if (st===3 && !flt && (b.type==='wood'||b.type==='wood1')){ R(x0-0.2,-F-0.12,w+0.4,0.12,'#86837a'); R(x0+w*0.2,-F-0.35,1.2,0.25,'#6b5846'); return; }
+  if (b.type==='tower'){ paintTower(g,b,R,poly); return; }
+  if (st===3 && (b.type==='shop'||b.type==='ware')){ paintFrame(g,b,R,poly,rr); stain(g,b,mh); return; }
+  const roof=()=>{
+    if (b.roof==='gable'||b.roof==='hip'){
+      const o=0.5, gab=b.roof==='gable'||cut;
+      const pts = gab ? [x0-o,top+0.15, 0,top-b.roofH, w/2+o,top+0.15] : [x0-o,top+0.15, x0+w*0.3,top-b.roofH, w/2-w*0.3,top-b.roofH, w/2+o,top+0.15];
+      poly(pts,b.roofC);
+      if (cut){ poly([x0+0.35,top, 0,top-b.roofH+0.32, w/2-0.35,top],'#3b322a'); R(x0,top-0.1,w,0.2,'#7a5c3e');
+        g.strokeStyle='#5e4a38'; g.lineWidth=0.12; g.beginPath(); g.moveTo(0,top-b.roofH+0.32); g.lineTo(0,top); g.moveTo(x0+w*0.25,top); g.lineTo(x0+w*0.25,top-b.roofH*0.5); g.moveTo(w/4,top); g.lineTo(w/4,top-b.roofH*0.5); g.stroke(); }
+      else if (k>3){
+        g.save(); g.beginPath(); g.moveTo(pts[0],pts[1]); for(let i=2;i<pts.length;i+=2) g.lineTo(pts[i],pts[i+1]); g.closePath(); g.clip();
+        for (let y=top-0.25;y>top-b.roofH;y-=0.32) R(x0-1,y,w+2,Math.max(px,0.04),'rgba(0,0,0,0.22)');
+        g.restore();
+      }
+      R(x0-o,top+0.05,w+2*o,0.14,shade(b.roofC,-0.3));
+    } else if (b.roof==='flat'){
+      R(x0,top-0.9,w,0.9,shade(b.wall,-0.07)); R(x0-0.05,top-0.98,w+0.1,0.1,shade(b.wall,-0.3));
+    } else if (b.roof==='low'){
+      poly([x0-0.3,top+0.1, 0,top-b.roofH, w/2+0.3,top+0.1],'#6c767b');
+      if (!cut && k>3) for (let x=x0;x<w/2;x+=0.5) R(x,top-b.roofH*(1-Math.abs(x)/(w/2)),px,b.roofH*(1-Math.abs(x)/(w/2)),'rgba(0,0,0,0.12)');
+    }
+  };
+  if (b.type==='wood'||b.type==='wood1'){
+    if (!cut){
+      R(x0+0.1,top,w-0.2,n*fh,b.wall);
+      if (k>4) for (let y=-F-0.35;y>top;y-=0.35) R(x0+0.1,y,w-0.2,Math.max(px*0.8,0.03),'rgba(0,0,0,0.07)');
+      for (let i=0;i<n;i++){
+        const yb=-(F+i*fh);
+        if (i>0) R(x0+0.1,yb-0.09,w-0.2,0.18,shade(b.wall,-0.2));
+        const nw=w>9.5?3:2;
+        for (let j=0;j<nw;j++){
+          const cx=x0+w*(j+0.5)/nw;
+          if (i===0&&j===0){ R(cx-0.47,yb-2.1,0.94,2.1,'#5b4636'); R(cx+0.28,yb-1.1,0.07,0.07,'#c9b27a'); R(cx-0.7,yb-2.35,1.4,0.15,shade(b.wall,-0.25)); }
+          else if (i===0) win(cx-0.85,yb-2.0,1.7,1.75);
+          else win(cx-0.7,yb-2.05,1.4,1.1);
+        }
+      }
+      R(w/2-1.4,-F-0.62,0.8,0.6,'#d6d6d0'); R(w/2-1.33,-F-0.55,0.45,0.45,'#9ea3a5');
+    } else {
+      for (let i=0;i<n;i++){
+        const yb=-(F+i*fh), yt=yb-fh;
+        R(x0+0.1,yt,w-0.2,fh,i%2?'#efe8da':'#e9e1d0');
+        win(x0+w*0.62-0.7,yb-2.05,1.4,i===0?1.6:1.1);
+        R(x0+0.1,yb-0.1,w-0.2,0.1,'#b8a88e');
+        const pw=x0+w*(0.36+rr()*0.12);
+        R(pw,yt+0.2,0.1,fh-0.2-2.05,'#cbbfa8'); R(pw-0.05,yb-2.08,0.95,0.06,'#a8987c');
+        if (!flooded(yt+fh*0.5)){
+          if (i===0){
+            const tx=x0+w*0.74;
+            R(tx-0.8,yb-0.76,1.6,0.06,'#7b5e45'); R(tx-0.74,yb-0.76,0.06,0.76,'#6a503a'); R(tx+0.68,yb-0.76,0.06,0.76,'#6a503a');
+            R(tx-1.25,yb-0.46,0.42,0.05,'#6a503a'); R(tx-1.25,yb-0.95,0.05,0.95,'#6a503a');
+            R(x0+0.45,yb-1.8,0.7,1.8,'#dcdcd6'); R(x0+0.47,yb-1.15,0.66,0.03,'#b5b5ae');
+          } else {
+            R(x0+w*0.58,yb-0.5,2.0,0.45,'#cfc7b8'); R(x0+w*0.58+1.95,yb-0.95,0.08,0.95,'#7b5e45');
+            R(x0+0.45,yb-2.0,1.0,2.0,'#8a6d50'); R(x0+0.94,yb-1.95,0.03,1.9,'#6e563f');
+          }
+        } else if (i===0){ R(x0+w*0.55,yb-0.35,1.7,0.3,'#6a503a'); R(x0+0.6,yb-0.75,1.8,0.7,'#c9c9c2'); }
+        if (i<n-1){ const sx0=x0+w*0.14; g.fillStyle='#a48a68'; g.beginPath(); g.moveTo(sx0,yb); for (let s=0;s<13;s++){ g.lineTo(sx0+s*0.22,yb-(s+1)*fh/13); g.lineTo(sx0+(s+1)*0.22,yb-(s+1)*fh/13); } g.lineTo(sx0+2.86,yb); g.closePath(); g.globalAlpha=0.9; g.fill(); g.globalAlpha=1; }
+        if (i>0) R(x0,yb-0.12,w,0.24,'#7a5c3e');
+      }
+      R(x0,top,0.18,n*fh,'#6b5846'); R(w/2-0.18,top,0.18,n*fh,'#6b5846');
+    }
+    roof();
+  } else if (b.type==='rc'||b.type==='school'){
+    const sch=b.type==='school', bays=Math.max(2,Math.round(w/(sch?3.0:3.6))), bw=w/bays;
+    if (!cut){
+      R(x0,top,w,n*fh,b.wall);
+      for (let i=0;i<n;i++){
+        const yb=-(F+i*fh);
+        R(x0,yb-0.3,w,0.3,shade(b.wall,-0.12));
+        if (sch){ for (let j=0;j<bays;j++){ const cx=x0+bw*(j+0.5); if (i===0&&j===Math.floor(bays/2)) win(cx-1.3,yb-2.7,2.6,2.5); else win(cx-bw*0.42,yb-2.75,bw*0.84,1.75); } }
+        else {
+          for (let j=0;j<bays;j++){ const cx=x0+bw*(j+0.5); if (i===0&&j===Math.floor(bays/2)) win(cx-1.2,yb-2.6,2.4,2.4); else win(cx-0.85,yb-2.35,1.7,1.45); }
+          if (i>0){ R(x0-0.2,yb-1.15,w+0.4,0.95,'rgba(228,227,221,0.78)'); R(x0-0.2,yb-1.2,w+0.4,0.1,shade(b.wall,-0.35)); if (k>3) for (let x=x0;x<w/2;x+=0.5) R(x,yb-1.12,Math.max(px,0.04),0.9,'rgba(90,90,90,0.25)'); }
+        }
+        if (k>3) for (let j=0;j<bays;j+=2) R(x0+bw*j+0.4,yb-0.3,0.25,1.1,'rgba(60,55,45,0.06)');
+      }
+      if (!sch){ R(x0+w*0.62,top-0.9-2.6,3.0,2.6,shade(b.wall,-0.05)); R(x0+w*0.62+0.8,top-0.9-2.0,0.8,1.9,'#8b8f91'); }
+      R(x0+w*0.18,top-0.9-1.9,2.3,1.3,'#a9b2b5'); R(x0+w*0.18+0.2,top-0.9-0.6,0.12,0.6,'#7c8487'); R(x0+w*0.18+1.95,top-0.9-0.6,0.12,0.6,'#7c8487');
+    } else {
+      const unit=sch?9:8;
+      for (let i=0;i<n;i++){
+        const yb=-(F+i*fh), yt=yb-fh;
+        R(x0+0.3,yt,w-0.6,fh,i%2?'#dedad1':'#e5e2db');
+        for (let j=0;j<bays;j++){ const cx=x0+bw*(j+0.5); win(cx-0.8,yb-2.4,1.6,1.4); }
+        const fl=flooded(yt+fh*0.5);
+        for (let ux=x0+unit; ux<w/2-1; ux+=unit){
+          R(ux,yt+0.3,0.15,fh-0.3,'#c6c2b8');
+          if (sch && !fl){ R(ux-unit+1.5,yb-2.6,4,1.2,'#2f4a3c'); }
+        }
+        if (!fl){
+          if (sch){ for (let x=x0+1.2;x<w/2-1;x+=1.25){ if (((x-x0)%unit)<0.6) continue; R(x,yb-0.76,0.6,0.05,'#8a6d50'); R(x+0.05,yb-0.76,0.05,0.76,'#5d5a55'); R(x+0.5,yb-0.76,0.05,0.76,'#5d5a55'); } }
+          else for (let ux=x0+0.5; ux<w/2-2; ux+=unit){ const q=rr(); if (q<0.4){ R(ux+1,yb-0.45,2.2,0.42,'#8c8a80'); R(ux+1,yb-0.85,0.25,0.85,'#8c8a80'); } else if (q<0.75){ R(ux+2,yb-0.75,1.4,0.05,'#7b5e45'); R(ux+2.05,yb-0.75,0.05,0.75,'#6a503a'); R(ux+3.3,yb-0.75,0.05,0.75,'#6a503a'); } else { R(ux+1.2,yb-0.5,2.0,0.45,'#cfc7b8'); } }
+        } else { R(x0+w*0.3,yb-0.4,2.5,0.35,'#7d7466'); }
+        R(x0,yb-0.3,w,0.3,'#8d8a83');
+      }
+      const cols=Math.max(2,Math.round(w/6));
+      for (let c=0;c<=cols;c++){ const cx=x0+w*c/cols; R(cx-0.25,top,0.5,n*fh,'#97938a'); }
+      R(x0,top-0.3,w,0.3,'#8d8a83');
+    }
+    roof();
+  } else if (b.type==='shop'){
+    if (!cut){
+      R(x0,top,w,n*fh,b.wall);
+      const yb0=-F;
+      if (b.shutter){ R(x0+0.4,yb0-2.6,w-0.8,2.6,'#a3a7a8'); if (k>3) for (let y=yb0-2.5;y<yb0;y+=0.18) R(x0+0.4,y,w-0.8,Math.max(px,0.03),'rgba(0,0,0,0.18)'); }
+      else { for (let x=x0+0.5;x<w/2-1;x+=1.6) win(x,yb0-2.6,1.5,2.4); }
+      R(x0,yb0-fh+0.1,w,0.75,b.sign); R(x0,yb0-fh+0.85,w,0.08,shade(b.sign,-0.3));
+      const yb1=-(F+fh); const nw=Math.max(2,Math.round(w/3.2));
+      for (let j=0;j<nw;j++){ const cx=x0+w*(j+0.5)/nw; win(cx-0.75,yb1-2.2,1.5,1.3); }
+    } else {
+      for (let i=0;i<n;i++){
+        const yb=-(F+i*fh), yt=yb-fh; R(x0+0.2,yt,w-0.4,fh,i?'#ebe7de':'#e3dfd5');
+        win(x0+w*0.6,yb-2.3,1.5,1.3);
+        if (!flooded(yt+fh*0.5)){
+          if (i===0) for (let x=x0+1;x<w/2-1;x+=2.2){ R(x,yb-1.8,0.5,1.8,'#8f8d86'); for (let y=yb-1.75;y<yb;y+=0.45) R(x-0.25,y,1.0,0.06,'#6f6d67'); R(x-0.2,yb-1.3,0.3,0.4,'#b45a3c'); R(x+0.2,yb-0.85,0.35,0.35,'#d2b35a'); }
+          else { R(x0+1,yb-0.75,1.6,0.05,'#7b5e45'); R(x0+1.05,yb-0.75,0.05,0.75,'#6a503a'); R(x0+2.5,yb-0.75,0.05,0.75,'#6a503a'); R(x0+1.4,yb-1.15,0.5,0.35,'#2b3035'); }
+        }
+        if (i>0) R(x0,yb-0.25,w,0.25,'#8d8a83');
+      }
+      R(x0,top,0.25,n*fh,'#8a877f'); R(w/2-0.25,top,0.25,n*fh,'#8a877f');
+    }
+    roof();
+  } else if (b.type==='ware'){
+    const yb=-F;
+    if (!cut){
+      R(x0,top,w,fh,b.wall);
+      if (k>2.5) for (let x=x0;x<w/2;x+=0.4) R(x,top,Math.max(px*0.8,0.04),fh,'rgba(0,0,0,0.12)');
+      R(x0+w*0.15,yb-4.6,4.2,4.6,'#a9adae'); if (k>3) for (let y=yb-4.5;y<yb;y+=0.22) R(x0+w*0.15,y,4.2,Math.max(px,0.03),'rgba(0,0,0,0.18)');
+      R(w/2-3,yb-2.1,0.95,2.1,'#5d6468');
+      R(x0+0.6,top+0.6,w-1.2,0.55,'#8fa3ae');
+    } else {
+      R(x0+0.2,top,w-0.4,fh,'#b5babb');
+      const cols=Math.max(2,Math.round(w/6));
+      for (let c=0;c<=cols;c++){ const cx=x0+w*c/cols; R(cx-0.15,top,0.3,fh,'#6a7378'); }
+      g.strokeStyle='#6a7378'; g.lineWidth=0.12; g.beginPath(); for (let c=0;c<cols;c++){ const a=x0+w*c/cols, bb=x0+w*(c+1)/cols; g.moveTo(a,top); g.lineTo((a+bb)/2,top-b.roofH*0.6); g.lineTo(bb,top); } g.stroke();
+      if (!flooded(yb-1.5)){
+        for (let x=x0+1.2;x<w/2-2;x+=2.6){ const st2=1+Math.floor(rr()*3); R(x-0.1,yb-0.15,2.0,0.15,'#9b7a4f'); for (let s=0;s<st2;s++) R(x,yb-0.15-(s+1)*1.05,1.8,1.0,s%2?'#b08a5a':'#a07c50'); }
+      } else { for (let x=x0+2;x<w/2-2;x+=5) R(x,yb-0.9,1.6,0.9,'#7d6a50'); }
+      R(x0,top,0.2,fh,'#7e8a90'); R(w/2-0.2,top,0.2,fh,'#7e8a90');
+    }
+    roof();
+  }
+  stain(g,b,mh,st);
+}
+function stain(g,b,mh,st){
+  if ((st===undefined?b.state:st)<1 || mh<0.05) return;
+  const hh=Math.min(mh,b.H);
+  g.save(); g.globalCompositeOperation='source-atop';
+  g.fillStyle='rgba(95,75,48,0.22)'; g.fillRect(-b.w/2-1,-hh,b.w+2,hh);
+  g.fillStyle='rgba(72,54,32,0.75)'; g.fillRect(-b.w/2-1,-hh,b.w+2,0.1);
+  g.restore();
+}
+function paintFrame(g,b,R,poly,rr){
+  const w=b.w, x0=-w/2, F=b.found, top=-(F+b.floors*b.fh), col='#5f676b';
+  const cols=Math.max(2,Math.round(w/5));
+  for (let c=0;c<=cols;c++){ const cx=x0+w*c/cols; R(cx-0.15,top,0.3,-top-F,col); }
+  for (let i=1;i<=b.floors;i++){ const y=-(F+i*b.fh); R(x0,y,w,0.3,col); }
+  if (b.type==='ware'){ g.strokeStyle=col; g.lineWidth=0.12; g.beginPath(); g.moveTo(x0,top); g.lineTo(0,top-b.roofH); g.lineTo(w/2,top); g.stroke(); }
+  for (let j=0;j<3;j++){ const x=x0+w*(0.15+rr()*0.7), y=top+0.3; g.save(); g.translate(x,y); g.rotate(0.3+rr()*0.6); g.fillStyle=b.wall; g.fillRect(0,0,1.6,2.4+rr()*1.5); g.restore(); }
+}
+function paintTower(g,b,R,poly){
+  const w=b.w, x0=-w/2, F=b.found, plat=-(F+b.fh), steel='#6f7a80';
+  const L=[x0+0.6,w/2-0.6];
+  for (const lx of L) R(lx-0.22,plat,0.44,-plat-F,steel);
+  g.strokeStyle='#7f8a90'; g.lineWidth=0.14; g.beginPath();
+  for (let y=-F; y>plat+0.5; y-=3.2){ const y2=Math.max(plat,y-3.2); g.moveTo(L[0],y); g.lineTo(L[1],y2); g.moveTo(L[1],y); g.lineTo(L[0],y2); g.moveTo(L[0],y2); g.lineTo(L[1],y2); }
+  g.stroke();
+  g.strokeStyle='#9aa3a8'; g.lineWidth=0.12; g.beginPath(); let up=true;
+  for (let y=-F; y>plat; y-=2.6){ g.moveTo(up?L[0]+0.5:L[1]-0.5,y); g.lineTo(up?L[1]-0.5:L[0]+0.5,Math.max(plat,y-2.6)); up=!up; } g.stroke();
+  R(x0-0.6,plat-0.4,w+1.2,0.4,'#8d969b');
+  R(x0-0.6,plat-1.5,w+1.2,0.08,'#8d969b'); for (let x=x0-0.6;x<=w/2+0.6;x+=1) R(x,plat-1.5,0.07,1.1,'#8d969b');
+  R(x0-0.5,plat-2.9,0.15,2.5,'#7f8a90'); R(w/2+0.35,plat-2.9,0.15,2.5,'#7f8a90');
+  R(x0-1.0,plat-3.05,w+2.0,0.2,'#5d6a73');
+}
+function drawCar(c,X,Y,k){
+  const i=cellAt(c.x), afloat=h[i]>c.draft;
+  const yy = afloat ? Y(h[i]+z[i]-0.5) : Y(z[i]);
+  const tr = afloat ? Math.sin(simT*0.5+c.seed*6)*0.15 : (c.x!==c.x0&&Math.abs(c.x-c.x0)>3 ? (c.seed-0.5)*0.5 : 0);
+  c.rot += (tr-c.rot)*0.08;
+  ctx.save(); ctx.translate(X(c.x),yy); ctx.rotate(c.rot); ctx.scale(k,k);
+  ctx.fillStyle=c.col;
+  if (c.van){ ctx.fillRect(-2.3,-1.95,4.6,1.6); ctx.fillStyle='#2b3238'; ctx.fillRect(-1.9,-1.75,3.0,0.5); ctx.fillRect(1.3,-1.75,0.8,0.6); }
+  else { ctx.fillRect(-2.2,-1.05,4.4,0.72); ctx.beginPath(); ctx.moveTo(-1.35,-1.04); ctx.lineTo(-0.85,-1.48); ctx.lineTo(0.75,-1.48); ctx.lineTo(1.35,-1.04); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#2b3238'; ctx.beginPath(); ctx.moveTo(-1.1,-1.07); ctx.lineTo(-0.78,-1.4); ctx.lineTo(0.68,-1.4); ctx.lineTo(1.1,-1.07); ctx.closePath(); ctx.fill(); ctx.fillStyle=c.col; ctx.fillRect(-0.06,-1.42,0.12,0.36); }
+  ctx.fillStyle='#1d1f21'; ctx.beginPath(); ctx.arc(-1.4,-0.33,0.33,0,6.3); ctx.arc(1.4,-0.33,0.33,0,6.3); ctx.fill();
+  ctx.fillStyle='#e4d9a8'; ctx.fillRect(2.1,-0.95,0.12,0.18);
+  ctx.restore();
+}
+function drawTree(t,X,Y,k,haze){
+  const i=t.ci, x=X(t.x), yg=Y(z[i]), r=rng(Math.floor(t.seed*1e9));
+  ctx.save(); ctx.translate(x,yg); ctx.scale(k,k);
+  ctx.fillStyle=haze?'#7c766c':'#5a4636';
+  if (t.broken){ ctx.fillRect(-0.2,-1.3,0.4,1.3); ctx.restore(); return; }
+  const lean=(r()-0.4)*0.25*t.H;
+  ctx.beginPath(); ctx.moveTo(-0.22,0); ctx.quadraticCurveTo(lean*0.3,-t.H*0.5,lean-0.08,-t.H*0.78); ctx.lineTo(lean+0.08,-t.H*0.78); ctx.quadraticCurveTo(lean*0.3+0.3,-t.H*0.5,0.22,0); ctx.fill();
+  const cs = haze ? ['#6d8576','#61796b','#7a9182'] : ['#2f4a32','#3b5a3a','#26402b'];
+  for (let j=0;j<6;j++){ const cx=lean*(0.6+r()*0.4)+(r()-0.5)*3.2, cy=-t.H*(0.62+r()*0.38), rw=1.2+r()*1.6; ctx.fillStyle=cs[j%3]; ctx.beginPath(); ctx.ellipse(cx,cy,rw,rw*0.45,0,0,6.3); ctx.fill(); }
+  ctx.restore();
 }
 
 /* ===================== 계산 (유한 체적 · 정수압 재구성 · HLL) ===================== */
@@ -338,8 +680,11 @@ function afterStep(dt){
   // 배
   for (const b of boats) moveFloat(b, dt, b.big?8:4);
   for (const d of debris) moveFloat(d, dt, 2);
+  for (const c of cars) moveFloat(c, dt, 3);
+  for (const f of floaters){ moveFloat(f, dt, 6); f.life -= dt; }
+  for (const b of falling) if (b.fall<6) b.fall += dt;
   houseTimer += dt;
-  if (houseTimer >= TUNE.houseCheck){ houseTimer=0; checkHouses(); }
+  if (houseTimer >= TUNE.houseCheck){ houseTimer=0; checkBuildings(); }
   if (simT >= nextSample){ nextSample = simT + 5; sample(); }
 }
 function moveFloat(b, dt, tau){
@@ -347,21 +692,6 @@ function moveFloat(b, dt, tau){
   if (hh > b.draft){ const u=hu[i]/hh; b.v += (u-b.v)*(1-Math.exp(-dt/tau)); b.ground=false; }
   else { b.v *= Math.exp(-dt/0.8); b.ground=true; }
   b.x = clamp(b.x + b.v*dt, xe[0]+10, xEnd-10);
-}
-function checkHouses(){
-  let changed=false;
-  for (const hs of houses){
-    if (hs.state>=3) continue;
-    const i=hs.ci, hh=h[i], u = hh>TUNE.dryEps ? Math.abs(hu[i]/hh) : 0, F=hh*u*u;
-    let ns=hs.state;
-    if (hs.kind==='rc'){ if (F>150 || hh>hs.hgt+4) ns=3; else if (hh>5) ns=Math.max(ns,2); else if (hh>0.3) ns=Math.max(ns,1); }
-    else { const k = hs.kind==='shed'?1.3:1; if ((hh>2.5*k && F>5*k) || hh>4.5*k) ns=3; else if (hh>1.5*k) ns=Math.max(ns,2); else if (hh>0.3) ns=Math.max(ns,1); }
-    if (ns!==hs.state){
-      if (ns===3){ changed=true; for (let k=0;k<6 && debris.length<TUNE.maxDebris;k++) debris.push({x:hs.x+(Math.random()-0.5)*hs.w, v:u*Math.sign(hu[i]||1)*Math.random(), draft:0.25, w:2+Math.random()*4, rot:Math.random()*3, wood:hs.kind!=='rc'}); sfxCrash(); }
-      hs.state=ns;
-    }
-  }
-  if (changed) updateRough();
 }
 function sample(){
   const row=[simT];
@@ -385,7 +715,6 @@ function doQuake(){
     z[i]+=d; zNat[i]+=d; zInit[i]+=d;
     mx=Math.max(mx,Math.abs(d));
   }
-  for (const hs of houses){}
   if (quakeT===null){ quakeT=simT; const c=gauges[2].ci; eta0Coast=h[c]+z[c]; }
   quakeMarks.push(simT);
   quakeInfo={M, W, L, D, U};
@@ -452,6 +781,7 @@ function layout(){
   const th=Math.round(CH*0.27), ch=Math.round(CH*0.43);
   R.top={x:p,y:30,w:CW-2*p,h:th};
   R.coast={x:p,y:R.top.y+th+30,w:CW-2*p,h:ch};
+  computeZRange();
   R.graph={x:p+34,y:R.coast.y+ch+30,w:CW-2*p-44,h:Math.max(40,CH-(R.coast.y+ch+30)-24)};
   const wt=Math.max(1,Math.floor(R.top.w));
   colTop=new Int32Array(wt);
@@ -560,17 +890,33 @@ function drawCoast(){
     ctx.fillStyle='#9aa1a4'; ctx.fillRect(xa, Y(top), w, Y(zNat[wallCells[0]])-Y(top)+2);
     ctx.fillStyle='#c4c9cb'; ctx.fillRect(xa, Y(top), w, 2);
   }
-  // 집
-  for (const hs of houses){
-    const hx=X(hs.x); if (hx<r.x-20||hx>r.x+r.w+20) continue;
-    const gz=z[hs.ci], w=Math.max(6, hs.w*sx*2.2), base=Y(gz);
-    if (hs.state>=3){ ctx.fillStyle='#5a5048'; ctx.fillRect(hx-w/2, base-2, w, 2); continue; }
-    const top=Y(gz+hs.hgt);
-    let wall = hs.kind==='rc' ? '#b8b4aa' : hs.kind==='shed' ? '#8d8f86' : (hs.tone<0.5?'#c9b48f':'#b69d7c');
-    ctx.fillStyle=wall; ctx.fillRect(hx-w/2, top, w, base-top);
-    if (hs.kind==='wood'){ ctx.fillStyle= hs.tone<0.3?'#6e4234':hs.tone<0.6?'#4a5560':'#7b5a3a'; ctx.beginPath(); ctx.moveTo(hx-w/2-1, top+1); ctx.lineTo(hx, top-Math.max(3,(base-top)*0.35)); ctx.lineTo(hx+w/2+1, top+1); ctx.fill(); }
-    if (hs.kind==='rc'){ ctx.fillStyle='rgba(60,75,90,0.55)'; const fl=Math.max(1,Math.round(hs.hgt/3)); for (let k=0;k<fl;k++){ const yy=top+(k+0.3)*(base-top)/fl; ctx.fillRect(hx-w/2+1, yy, w-2, Math.max(1,(base-top)/fl*0.35)); } }
-    if (hs.state===2){ ctx.strokeStyle='#3b2a22'; ctx.beginPath(); ctx.moveTo(hx-w/2,top+2); ctx.lineTo(hx+w/3,base-2); ctx.stroke(); }
+  // 건물·나무·차 (모두 실제 비율: 가로세로 같은 배율 k)
+  const k=sy, kq=Math.pow(2,Math.round(Math.log2(k)*8)/8); spriteBudget=60;
+  const inView=(x,m)=>{ const xx=X(x); return xx+m>r.x && xx-m<r.x+r.w; };
+  const drawB=(b,variant)=>{
+    const m=(b.H+b.w+2)*k; if (!inView(b.x,m)) return;
+    const s=getSprite(b,variant,kq), kf=k/s.kq, yg=Y(z[b.ci]), bx=X(b.x);
+    if (b.state===3 && (b.type==='rc'||b.type==='school')){
+      const t=Math.min(1,b.fall/5), a=t*t*Math.PI/2*b.fdir;
+      ctx.fillStyle='#86837a'; ctx.fillRect(bx-b.w*k/2, yg-0.3*k, b.w*k, 0.3*k);
+      ctx.save(); ctx.translate(bx+b.fdir*b.w/2*k, yg); ctx.rotate(a);
+      ctx.drawImage(s.c, -b.fdir*b.w/2*k - s.ox*kf, -s.oy*kf, s.w*kf, s.h*kf); ctx.restore();
+    } else ctx.drawImage(s.c, bx-s.ox*kf, yg-s.oy*kf, s.w*kf, s.h*kf);
+  };
+  for (const b of bld) if (b.row===1) drawB(b,'haze');
+  for (const t of trees) if (t.row===1 && inView(t.x,8*k)) drawTree(t,X,Y,k,true);
+  const cutOK = sy/sx < 3.5;
+  for (const b of bld) if (b.row===0) drawB(b, cutOK?'cut':'front');
+  for (const t of trees) if (t.row===0 && inView(t.x,8*k)) drawTree(t,X,Y,k,false);
+  const carEvery=Math.max(1,Math.ceil(sy/sx/6));
+  cars.forEach((c,j)=>{ if (j%carEvery===0 && inView(c.x,3*k)) drawCar(c,X,Y,k); });
+  for (const f of floaters){
+    if (!inView(f.x,(f.b.w+f.b.H)*k)) continue;
+    const i=cellAt(f.x), afloat=h[i]>f.draft, s=getSprite(f.b,'float',kq), kf=k/s.kq;
+    const yb = afloat ? Y(h[i]+z[i]-f.draft) : Y(z[i]);
+    const tr = afloat ? Math.sin(simT*0.25+f.seed*9)*0.1 : (f.seed>0.5?0.18:-0.18);
+    f.rot += (tr-f.rot)*0.05;
+    ctx.save(); ctx.translate(X(f.x),yb); ctx.rotate(f.rot); ctx.drawImage(s.c,-s.ox*kf,-s.oy*kf,s.w*kf,s.h*kf); ctx.restore();
   }
   // 물
   for (let c=0;c<wc;c++){
@@ -597,19 +943,23 @@ function drawCoast(){
   }
   // 떠다니는 것
   for (const d of debris){
+    if (!inView(d.x,d.w*k)) continue;
     const i=cellAt(d.x), yy = h[i]>d.draft ? Y(h[i]+z[i]) : Y(z[i]);
-    ctx.save(); ctx.translate(X(d.x), yy-1); ctx.rotate(d.rot + (d.ground?0:Math.sin(simT*0.7+d.rot)*0.3));
-    ctx.fillStyle=d.wood?'#6b4a2e':'#80817c'; ctx.fillRect(-d.w/2,-1,d.w,2.5); ctx.restore();
+    ctx.save(); ctx.translate(X(d.x), yy); ctx.rotate(d.rot + (d.ground?0:Math.sin(simT*0.7+d.rot)*0.3));
+    ctx.fillStyle=d.log?'#5a4636':d.wood?'#7a5a3c':'#8c8d88';
+    const th=d.log?0.5:0.25; ctx.fillRect(-d.w*k/2,-th*k,d.w*k,Math.max(1.5,th*k)); ctx.restore();
   }
   for (const b of boats){
-    if (b.big) continue;
-    const i=cellAt(b.x), bx=X(b.x), wl = h[i]>b.draft ? Y(h[i]+z[i]) : Y(z[i])-2;
-    const L=Math.max(16, b.len*sx*2.2);
-    const tilt = b.ground ? 0.25 : clamp(((h[Math.min(N-1,i+1)]+z[Math.min(N-1,i+1)])-(h[Math.max(0,i-1)]+z[Math.max(0,i-1)]))/((xc[Math.min(N-1,i+1)]-xc[Math.max(0,i-1)])||1)*sy/sx*0.8,-0.6,0.6);
-    ctx.save(); ctx.translate(bx, wl); ctx.rotate(-Math.atan(tilt)*0.6);
-    ctx.fillStyle='#e9ecee'; ctx.beginPath(); ctx.moveTo(-L/2,-5); ctx.lineTo(L/2,-5); ctx.lineTo(L/2-4,2); ctx.lineTo(-L/2+3,2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle='#b23b2c'; ctx.fillRect(-L/2+3,0,L-7,2);
-    ctx.fillStyle='#dfe3e5'; ctx.fillRect(-L/6,-11,L/3,6); ctx.fillStyle='#2f3d47'; ctx.fillRect(-L/6+2,-9,L/3-4,2);
+    if (b.big || !inView(b.x,16*k)) continue;
+    const i=cellAt(b.x), bx=X(b.x), afloat=h[i]>b.draft, wl = afloat ? Y(h[i]+z[i]) : Y(z[i])-1.2*k;
+    const i1=Math.min(N-1,i+1), i0=Math.max(0,i-1);
+    const tilt = afloat ? clamp(((h[i1]+z[i1])-(h[i0]+z[i0]))/((xc[i1]-xc[i0])||1),-0.5,0.5) : 0.12;
+    ctx.save(); ctx.translate(bx, wl); ctx.rotate(-Math.atan(tilt)*0.8); ctx.scale(k,k);
+    ctx.fillStyle='#e8ebec'; ctx.beginPath(); ctx.moveTo(-7,-1.4); ctx.lineTo(7.4,-1.9); ctx.lineTo(6.2,1.2); ctx.lineTo(-6.3,1.2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#9b2f25'; ctx.fillRect(-6.6,0.05,12.9,0.3);
+    ctx.fillStyle='#3b4a55'; ctx.fillRect(-6.4,0.35,12.6,0.85);
+    ctx.fillStyle='#dfe3e5'; ctx.fillRect(-1.2,-4.0,4.2,2.6); ctx.fillStyle='#2f3d47'; ctx.fillRect(-0.8,-3.5,3.4,0.6);
+    ctx.fillStyle='#9aa2a6'; ctx.fillRect(-4.6,-6.6,0.16,5.2); ctx.fillRect(1.0,-6.0,0.12,2.0);
     ctx.restore();
   }
   // 최대 침수 표시
@@ -623,7 +973,7 @@ function drawCoast(){
   // 눈금
   ctx.strokeStyle='rgba(30,40,50,0.25)'; ctx.fillStyle='rgba(20,30,40,0.75)'; ctx.font='10.5px sans-serif';
   const step = niceStep((view.x1-view.x0)/7);
-  for (let x=Math.ceil((view.x0-xs)/step)*step; x<=view.x1-xs; x+=step){ const xx=X(xs+x); ctx.beginPath(); ctx.moveTo(xx,r.y+r.h); ctx.lineTo(xx,r.y+r.h-6); ctx.stroke(); ctx.fillText(x===0?'해안선':(x>0?'+':'')+fmtKm(x), xx+2, r.y+r.h-8); }
+  for (let x=Math.ceil((view.x0-xs)/step)*step; x<=view.x1-xs; x+=step){ const xx=X(xs+x); ctx.beginPath(); ctx.moveTo(xx,r.y+r.h); ctx.lineTo(xx,r.y+r.h-6); ctx.stroke(); ctx.fillText(x===0?'해안선':(x>0?'+':'')+(step<500?Math.round(x).toLocaleString()+' m':fmtKm(x)), xx+2, r.y+r.h-8); }
   const zs = niceStep((zHi-zLo)/6);
   for (let zz=Math.ceil(zLo/zs)*zs; zz<=zHi; zz+=zs){ const yy=Y(zz); ctx.beginPath(); ctx.moveTo(r.x,yy); ctx.lineTo(r.x+6,yy); ctx.stroke(); if (yy>r.y+10) ctx.fillText(zz+' m', r.x+8, yy+3); }
   ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.setLineDash([2,4]); ctx.beginPath(); ctx.moveTo(r.x,Y(0)); ctx.lineTo(r.x+r.w,Y(0)); ctx.stroke(); ctx.setLineDash([]);
@@ -632,13 +982,16 @@ function drawCoast(){
     const x=view.x0+(hover.x-r.x)/sx, i=cellAt(x), hh=h[i], u=hh>0.01?hu[i]/hh:0;
     ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.moveTo(hover.x,r.y); ctx.lineTo(hover.x,r.y+r.h); ctx.stroke();
     const lines=['해안선에서 '+(x>=xs?'+':'-')+fmtKm(Math.abs(x-xs)), '땅 높이 '+z[i].toFixed(1)+' m', '물 깊이 '+hh.toFixed(2)+' m', '물살 '+Math.abs(u).toFixed(1)+' m/s '+(u>0.05?'(육지 쪽)':u<-0.05?'(바다 쪽)':'')];
-    const bx = hover.x+160>r.x+r.w ? hover.x-166 : hover.x+8;
-    ctx.fillStyle='rgba(10,15,20,0.85)'; ctx.fillRect(bx, r.y+22, 158, 66);
-    ctx.fillStyle='#e6eef2'; ctx.font='11.5px sans-serif'; lines.forEach((s,k)=>ctx.fillText(s,bx+6,r.y+38+k*15));
+    let hb=null;
+    for (const b of bld){ if (b.row!==0) continue; const bx=X(b.x), yg=Y(z[b.ci]); if (Math.abs(hover.x-bx)<=b.w*k/2 && hover.y<=yg && hover.y>=yg-b.H*k){ hb=b; break; } }
+    if (hb){ lines.push(''); lines.push(BNAME[hb.type]+(hb.type==='rc'?' '+hb.floors+'층':'')+' · 폭 '+hb.w.toFixed(0)+' m · 높이 '+hb.H.toFixed(1)+' m'); lines.push('최대 침수 깊이 '+hb.maxH.toFixed(1)+' m'); lines.push(bStateText(hb)); }
+    const bw=hb?236:158, bx = hover.x+bw+2>r.x+r.w ? hover.x-bw-8 : hover.x+8;
+    ctx.fillStyle='rgba(10,15,20,0.85)'; ctx.fillRect(bx, r.y+22, bw, 12+lines.length*15);
+    ctx.fillStyle='#e6eef2'; ctx.font='11.5px sans-serif'; lines.forEach((s,j)=>ctx.fillText(s,bx+6,r.y+38+j*15));
   }
   ctx.restore();
   ctx.fillStyle='#cfdbe2'; ctx.font='bold 12px sans-serif';
-  ctx.fillText('해안 확대  ·  세로 '+Math.round(sy/sx)+'배 확대  ·  휠: 확대/축소, 끌기: 이동', r.x, r.y-8);
+  ctx.fillText('해안 확대  ·  땅과 물은 세로 '+Math.max(1,Math.round(sy/sx))+'배 확대, 건물·배·차는 실제 비율  ·  휠: 확대/축소, 끌기: 이동', r.x, r.y-8);
 }
 function niceStep(v){ const p=Math.pow(10,Math.floor(Math.log10(v))); const m=v/p; return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p; }
 
@@ -682,7 +1035,8 @@ function draw(){
 const infoEl=document.getElementById('info');
 function updateInfo(){
   const q=quakeInfo;
-  let dmg1=0,dmg2=0,dmg3=0; for (const hs of houses){ if(hs.state===1)dmg1++; else if(hs.state===2)dmg2++; else if(hs.state===3)dmg3++; }
+  let dmg1=0,dmg2=0,dmg3=0; for (const b of bld){ if(b.state===1)dmg1++; else if(b.state===2)dmg2++; else if(b.state===3)dmg3++; }
+  let carGone=0; for (const c of cars) if (Math.abs(c.x-c.x0)>15) carGone++;
   const rows=[
     ['단층 크기', q? Math.round(q.L)+' × '+Math.round(q.W)+' km' : Math.round(faultLkm)+' × '+Math.round(faultWkm)+' km'],
     ['평균 미끄러짐', q? q.D.toFixed(1)+' m' : '-'],
@@ -690,7 +1044,8 @@ function updateInfo(){
     ['해안 첫 변화', arrival!==null? fmtT(arrival)+' 뒤' : (q?'아직':'-')],
     ['최대 처오름', q? runupMax.toFixed(1)+' m' : '-'],
     ['최대 침수 거리', q? fmtKm(inunMax) : '-'],
-    ['건물 '+houses.length+'채', q? '침수 '+dmg1+' · 반파 '+dmg2+' · 유실 '+dmg3 : '피해 없음'],
+    ['건물 '+bld.length+'채', q? '침수 '+dmg1+' · 반파 '+dmg2+' · 유실·붕괴 '+dmg3 : '피해 없음'],
+    ['자동차 '+cars.length+'대', q? '떠내려감 '+carGone : '-'],
   ];
   if (wallCells.length) rows.push(['방조제 '+S.wall+' m', wallDamaged?'일부 깎임':'정상']);
   infoEl.innerHTML = rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
