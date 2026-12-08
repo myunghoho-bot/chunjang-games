@@ -1154,7 +1154,7 @@ function setPlateSpeed(p, first) {
   if (fast && sim.T > 5) addLog(`판 ${J(p, '이', '가')} 아주 빠르게 움직이기 시작합니다(1년에 ${Math.round(deg * 11.1)} cm).`);
   let ax = randAxis();
   // 대륙을 실은 판: 모이는 시기엔 대륙이 많은 쪽으로, 흩어지는 시기엔 반대로
-  if (!first && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.8) {
+  if (pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.85) {
     const me = qrot(pl.q, pl.ccen), tg = contCentroid(p);
     if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) { ax = norm3(a); if (rnd.phaseMode === 'disperse') ax = ax.map(v => -v); deg = Math.max(deg, 0.5); } }
   }
@@ -1327,7 +1327,7 @@ function rndUpdate(dtSim) {
       const pl = rnd.plates[bp];
       const c0 = qrot(pl.q, pl.ccen);                       // 스냅샷 기준 → 지금 위치
       let n0 = norm3(cross(pl.ccen, randAxis()));            // 스냅샷 좌표의 자르는 면
-      if (fewPlates && !(best > 0.12 * totC && bp === bestC)) {
+      if (!breakNow) {   // 흩어지는 시기가 아니면 대륙은 자르지 않고 바다만
         // 바다판 쪼개기: 대륙이 통째로 한쪽에 오게
         const c = pl.cen, k = pl.ccen, dd = k[0]*c[0] + k[1]*c[1] + k[2]*c[2];
         const t = [k[0] - c[0]*dd, k[1] - c[1]*dd, k[2] - c[2]*dd];
@@ -1370,6 +1370,8 @@ function rndUpdate(dtSim) {
   if (sim.T > rnd.nextDrift) {
     rnd.nextDrift = sim.T + 25 + R01() * 20;
     const al = []; for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive && !rnd.plates[p].lockTo) al.push(p);
+    // 대륙을 실은 판은 모두 다시 겨눔(모이는 시기엔 모이는 쪽, 흩어지는 시기엔 바깥쪽)
+    for (let j = al.length - 1; j >= 0; j--) { const pl = rnd.plates[al[j]]; if (pl.carea > 0.05 * pl.area) { setPlateSpeed(al[j], false); al.splice(j, 1); } }
     const n = Math.min(al.length, R01() < 0.45 ? 2 : 1);
     for (let k = 0; k < n; k++) { const j = Math.floor(R01() * al.length); setPlateSpeed(al[j], false); al.splice(j, 1); }
   }
