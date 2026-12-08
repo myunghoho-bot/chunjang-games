@@ -1323,6 +1323,10 @@ function rndUpdate(dtSim) {
   }
   // 쪼개기(초대륙이나 큰 대륙은 갈라짐)
   let split = null;
+  {  // 판이 확 줄었으면(다 붙어 버리면 아무것도 안 움직임) 쪼개기를 바로 당김
+    const nA = rnd.plates.filter(p => p.alive).length;
+    if (nA < rnd.targetPlates * 0.6) { rnd.nextSplitAt = Math.min(rnd.nextSplitAt, sim.T + 3); rnd.nextCompSplit = Math.min(rnd.nextCompSplit || 0, sim.T + 6); }
+  }
   if (sim.T > rnd.nextSplitAt) {
     let best = 0, bp = 0; let totC = 0;
     for (let p = 1; p <= 16; p++) totC += rnd.plates[p].alive ? rnd.plates[p].carea : 0;
@@ -1369,7 +1373,7 @@ function rndUpdate(dtSim) {
   }
   // 모이는 시기: 판 하나에 따로 떨어진 대륙이 여럿 실려 있으면 그 사이를 갈라 각자 모이게
   if (!split && rnd.phaseMode === 'gather' && sim.T > (rnd.nextCompSplit || 0) && rnd.stat && rnd.stat.biggest < supThr()) {
-    rnd.nextCompSplit = sim.T + 40 + R01() * 50;
+    rnd.nextCompSplit = sim.T + (rnd.plates.filter(p => p.alive).length < rnd.targetPlates * 0.6 ? 8 + R01() * 8 : 40 + R01() * 50);
     let bp = 0, best = 0; for (let p = 1; p <= 16; p++) { const pl = rnd.plates[p]; if (pl.alive && !pl.lockTo && pl.carea > best) { best = pl.carea; bp = p; } }
     let free = 0; for (let p = 1; p <= 16; p++) if (!rnd.plates[p].alive && !merge.some(m => m[0] === p)) { free = p; break; }
     if (bp && free) {
