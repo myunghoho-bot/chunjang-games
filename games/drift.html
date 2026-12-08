@@ -1362,7 +1362,7 @@ function rndUpdate(dtSim) {
   // 모이는 시기: 판 하나에 따로 떨어진 대륙이 여럿 실려 있으면 그 사이를 갈라 각자 모이게
   if (!split && rnd.phaseMode === 'gather' && sim.T > (rnd.nextCompSplit || 0) && rnd.stat && rnd.stat.biggest < supThr()) {
     rnd.nextCompSplit = sim.T + 40 + R01() * 50;
-    let bp = 0, best = 0; for (let p = 1; p <= 16; p++) { const pl = rnd.plates[p]; if (pl.alive && pl.carea > best) { best = pl.carea; bp = p; } }
+    let bp = 0, best = 0; for (let p = 1; p <= 16; p++) { const pl = rnd.plates[p]; if (pl.alive && !pl.lockTo && pl.carea > best) { best = pl.carea; bp = p; } }
     let free = 0; for (let p = 1; p <= 16; p++) if (!rnd.plates[p].alive && !merge.some(m => m[0] === p)) { free = p; break; }
     if (bp && free) {
       const pl = rnd.plates[bp], nb = rnd.plates[free];
@@ -1370,8 +1370,7 @@ function rndUpdate(dtSim) {
       nb.alive = true; nb.pendingNew = true; nb.lockTo = 0; nb.doom = undefined; nb.doomSaid = 0; nb.w = pl.w.slice(); nb.wt = pl.w.slice(); nb.q = pl.q.slice(); nb.qTot = pl.qTot.slice();
       nb.area = 0; nb.carea = 0; nb.cen = pl.cen; nb.ccen = pl.ccen; nb.cap = pl.cap;
       nb.sep = { [bp]: sim.T + 40 }; pl.sep = pl.sep || {}; pl.sep[free] = sim.T + 40;
-      for (let p = 1; p <= 16; p++) if (rnd.plates[p].lockTo === bp) rnd.plates[p].lockTo = 0;
-      pl.lockTo = 0; rnd.compSplit = { from: bp, to: free };
+      rnd.compSplit = { from: bp, to: free };   // 붙어 있는 판들은 그대로(초대륙이 풀리지 않게)
     }
   }
   // 가끔 판 빠르기가 천천히 바뀜
