@@ -160,7 +160,7 @@ const TUNE = {
   reliefExag: 22,        // 산 그림자 과장
   rndW: 512, rndH: 256,  // 무작위 행성 계산 칸
   rndStep: 2.0,          // 무작위 행성 계산 간격(백만 년)
-  rndSpeedTau: 10,       // 판 빠르기가 바뀔 때 걸리는 시간(백만 년)
+  rndSpeedTau: 22,       // 판 빠르기가 바뀔 때 걸리는 시간(백만 년)
   lockStart: 2850,       // 무작위 행성: 한쪽 면만 별을 보게 되는 때(백만 년)
   eyeStart: 3000, eyeEnd: 3100,   // 모항성이 급팽창해 눈알 행성이 되는 때(백만 년, 1억 년 만에)
   deathAt: 3160,         // 모항성이 백색 왜성/중성자별이 되는 때(백만 년)
@@ -1162,9 +1162,15 @@ function setPlateSpeed(p, first) {
   if (fast && sim.T > 5) addLog(`판 ${J(p, '이', '가')} 아주 빠르게 움직이기 시작합니다(1년에 ${Math.round(deg * 11.1)} cm).`);
   let ax = randAxis();
   // 대륙을 실은 판: 모이는 시기엔 대륙이 많은 쪽으로, 흩어지는 시기엔 반대로
-  if ((rnd.phaseMode === 'gather' || rnd.phaseMode === 'disperse') && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.85) {
+  if ((rnd.phaseMode === 'gather' || rnd.phaseMode === 'disperse') && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.75) {
     const me = qrot(pl.q, pl.ccen), tg = contCentroid(p);
-    if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) { ax = norm3(a); if (rnd.phaseMode === 'disperse') ax = ax.map(v => -v); deg = rnd.phaseMode === 'gather' ? Math.max(deg * 1.6, 1.1) : Math.max(deg, 0.5); } }   // 모일 땐 꽤 빠르게
+    if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) {
+      let aim = norm3(a); if (rnd.phaseMode === 'disperse') aim = aim.map(v => -v);
+      // 홱 꺾지 않고: 지금 가던 방향에서 조금씩 휘어짐(+ 약간 엇나감)
+      const wm = Math.hypot(...pl.w), cur = wm > 1e-9 ? pl.w.map(v => v / wm) : aim, rx = randAxis();
+      ax = norm3(cur.map((v, i) => v * 0.55 + aim[i] * 0.45 + rx[i] * 0.2));
+      deg = rnd.phaseMode === 'gather' ? Math.max(deg * 1.4, 0.9) : Math.max(deg, 0.5);   // 모일 땐 꽤 빠르게
+    } }
   }
   if (rnd.phaseMode === 'hold' && pl.carea > 0.05 * pl.area) deg *= 0.2;   // 초대륙 시기: 대륙 판은 거의 멈춤
   pl.wt = ax.map(c => c * deg * D2R);
@@ -1282,8 +1288,7 @@ function onWorker(ev) {
     }
   }
   if (rnd.phaseMode === 'disperse' && rnd.breakLeft <= 0 && (st.biggest < supThr() * 0.45 || sim.T - rnd.disperseSince > 450)) {
-    rnd.phaseMode = 'gather'; rnd.superSince = 0;
-    for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive) setPlateSpeed(p, false);
+    rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.nextDrift = Math.min(rnd.nextDrift, sim.T + 10);   // 한꺼번에 방향 안 바꿈(다음 흔들기 때 몇 개씩)
     addLog('대륙들이 다 흩어졌습니다. 다시 한곳으로 모이기 시작합니다.');
   }
   if (rnd.hist.length === 1) rnd.superOn = st.biggest > supThr();
@@ -1390,7 +1395,7 @@ function rndUpdate(dtSim) {
     rnd.nextDrift = sim.T + 25 + R01() * 20;
     const al = []; for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive && !rnd.plates[p].lockTo) al.push(p);
     // 대륙을 실은 판은 모두 다시 겨눔(모이는 시기엔 모이는 쪽, 흩어지는 시기엔 바깥쪽)
-    for (let j = al.length - 1; j >= 0; j--) { const pl = rnd.plates[al[j]]; if (pl.carea > 0.05 * pl.area) { setPlateSpeed(al[j], false); al.splice(j, 1); } }
+    for (let j = al.length - 1; j >= 0; j--) { const pl = rnd.plates[al[j]]; if (pl.carea > 0.05 * pl.area) { if (R01() < 0.45) setPlateSpeed(al[j], false); al.splice(j, 1); } }   // 한꺼번에 말고 몇 개씩
     const n = Math.min(al.length, R01() < 0.45 ? 2 : 1);
     for (let k = 0; k < n; k++) { const j = Math.floor(R01() * al.length); setPlateSpeed(al[j], false); al.splice(j, 1); }
   }
