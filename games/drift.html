@@ -1164,7 +1164,7 @@ function setPlateSpeed(p, first) {
   // 대륙을 실은 판: 모이는 시기엔 대륙이 많은 쪽으로, 흩어지는 시기엔 반대로
   if ((rnd.phaseMode === 'gather' || rnd.phaseMode === 'disperse') && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.85) {
     const me = qrot(pl.q, pl.ccen), tg = contCentroid(p);
-    if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) { ax = norm3(a); if (rnd.phaseMode === 'disperse') ax = ax.map(v => -v); deg = Math.max(deg, 0.5); } }
+    if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) { ax = norm3(a); if (rnd.phaseMode === 'disperse') ax = ax.map(v => -v); deg = rnd.phaseMode === 'gather' ? Math.max(deg * 1.6, 1.1) : Math.max(deg, 0.5); } }   // 모일 땐 꽤 빠르게
   }
   if (rnd.phaseMode === 'hold' && pl.carea > 0.05 * pl.area) deg *= 0.2;   // 초대륙 시기: 대륙 판은 거의 멈춤
   pl.wt = ax.map(c => c * deg * D2R);
@@ -1270,7 +1270,7 @@ function onWorker(ev) {
   if (rnd.hist.length > 4000) rnd.hist.splice(0, 1000);
   // 초대륙 주기: 모이다가(초대륙) 한참 버티면 흩어지는 시기, 다 흩어지면 다시 모임
   if (rnd.phaseMode === 'gather' && st.biggest > supThr()) {
-    rnd.phaseMode = 'hold'; rnd.superSince = sim.T; rnd.superHold = 100 + R01() * 200;
+    rnd.phaseMode = 'hold'; rnd.superSince = sim.T; rnd.superHold = 50;   // 초대륙은 5000만 년 버티고 갈라짐
     for (let p = 1; p <= 16; p++) { const o = rnd.plates[p]; if (o.alive && !o.lockTo) setPlateSpeed(p, false); }   // 더 모으지 않음
   }
   if (rnd.phaseMode === 'hold') {
