@@ -1162,7 +1162,7 @@ function setPlateSpeed(p, first) {
   if (fast && sim.T > 5) addLog(`판 ${J(p, '이', '가')} 아주 빠르게 움직이기 시작합니다(1년에 ${Math.round(deg * 11.1)} cm).`);
   let ax = randAxis();
   // 대륙을 실은 판: 모이는 시기엔 대륙이 많은 쪽으로, 흩어지는 시기엔 반대로
-  if (pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.85) {
+  if ((rnd.phaseMode === 'gather' || rnd.phaseMode === 'disperse') && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.85) {
     const me = qrot(pl.q, pl.ccen), tg = contCentroid(p);
     if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) { ax = norm3(a); if (rnd.phaseMode === 'disperse') ax = ax.map(v => -v); deg = Math.max(deg, 0.5); } }
   }
@@ -1239,7 +1239,8 @@ function onWorker(ev) {
       if (c < 6) continue;
       const A = rnd.plates[a], B = rnd.plates[b];
       if (!A.alive || !B.alive) continue;
-      if (rnd.magma && sim.T < 280) continue;   // 마그마·바다가 생기는 동안엔 작은 땅덩어리끼리 합치지 않음
+      if (rnd.magma && sim.T < 280) continue;
+      if (rnd.phaseMode === 'disperse') continue;   // 흩어지는 시기엔 붙지 않음   // 마그마·바다가 생기는 동안엔 작은 땅덩어리끼리 합치지 않음
       if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) {
         // 방금 갈라진 두 조각이 다시 부딪힘 → 붙지 않고 다시 밀어냄(겹쳐서 땅이 깎이지 않게)
         const xi = A.sepAxis && A.sep[b] > sim.T ? a : B.sepAxis && B.sep[a] > sim.T ? b : 0;
@@ -1268,14 +1269,17 @@ function onWorker(ev) {
   if (rnd.hist.length > 4000) rnd.hist.splice(0, 1000);
   // 초대륙 주기: 모이다가(초대륙) 한참 버티면 흩어지는 시기, 다 흩어지면 다시 모임
   if (rnd.phaseMode === 'gather' && st.biggest > supThr()) {
-    if (!rnd.superSince) { rnd.superSince = sim.T; rnd.superHold = 100 + R01() * 200; }
+    rnd.phaseMode = 'hold'; rnd.superSince = sim.T; rnd.superHold = 100 + R01() * 200;
+    for (let p = 1; p <= 16; p++) { const o = rnd.plates[p]; if (o.alive && !o.lockTo) setPlateSpeed(p, false); }   // 더 모으지 않음
+  }
+  if (rnd.phaseMode === 'hold') {
     if (sim.T - rnd.superSince > rnd.superHold) {
       rnd.phaseMode = 'disperse'; rnd.cycle = (rnd.cycle || 0) + 1; rnd.breakLeft = 3 + Math.floor(R01() * 4); rnd.nextSplitAt = sim.T; rnd.disperseSince = sim.T;
       for (let p = 1; p <= 16; p++) { const o = rnd.plates[p]; if (o.alive) { o.lockTo = 0; } }
       addLog('초대륙 밑에 열이 쌓여 갈라지기 시작합니다. 대륙들이 흩어지는 시기입니다.');
       for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive) setPlateSpeed(p, false);
     }
-  } else if (rnd.phaseMode === 'gather') rnd.superSince = 0;
+  }
   if (rnd.phaseMode === 'disperse' && rnd.breakLeft <= 0 && (st.biggest < supThr() * 0.45 || sim.T - rnd.disperseSince > 450)) {
     rnd.phaseMode = 'gather'; rnd.superSince = 0;
     for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive) setPlateSpeed(p, false);
@@ -1744,7 +1748,7 @@ function updateInfo() {
     $('timeTxt').textContent = fmtElapsed(T) + ' 지남';
     const st = rnd.stat;
     const alive = rnd.plates.filter(p => p.alive).length;
-    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${rnd.phaseMode === 'disperse' ? '흩어지는 시기' : '모이는 시기'} · ${starText(T)}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > ST().lock ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
+    $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${rnd.phaseMode === 'disperse' ? '흩어지는 시기' : rnd.phaseMode === 'hold' ? '초대륙 시기' : '모이는 시기'} · ${starText(T)}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > ST().lock ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
     const l = rnd.log[0];
     const key = l ? l[0] + l[1] : '';
     if (key !== lastEv) { lastEv = key; $('eventBox').innerHTML = l ? `<div class="ev"><span class="when">${fmtElapsed(l[0])}</span>${l[1]}</div>` : ''; }
