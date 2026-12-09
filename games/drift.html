@@ -1140,11 +1140,12 @@ function newPlanet() {
   const K = +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.life = pickLife(); rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.breakLeft = 0; rnd.cycle = 0; rnd.phaseDone = {}; rnd.magma = $('sStart').value === 'magma'; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.life = pickLife(); rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.gatherSince = 0; rnd.breakLeft = 0; rnd.cycle = 0; rnd.phaseDone = {}; rnd.magma = $('sStart').value === 'magma'; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
   rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value, magma: rnd.magma });
   addLog('새 행성이 생겼습니다. 판 ' + K + '개. 모항성 수명은 약 ' + fmtElapsed(rnd.life).replace(' 년', '') + ' 년입니다.');
 }
+function gatherPull() { return rnd.phaseMode === 'gather' ? Math.min(1, Math.max(0, (sim.T - (rnd.gatherSince || 0)) / 250)) : 0; }   // 0→1, 2억5천만 년에 걸쳐
 function supThr() { return [0.42, 0.6, 0.78, 0.92, 0.97][Math.min(rnd.cycle || 0, 4)]; }
 function contCentroid(excl) {
   let s = [0, 0, 0];
@@ -1162,13 +1163,14 @@ function setPlateSpeed(p, first) {
   if (fast && sim.T > 5) addLog(`판 ${J(p, '이', '가')} 아주 빠르게 움직이기 시작합니다(1년에 ${Math.round(deg * 11.1)} cm).`);
   let ax = randAxis();
   // 대륙을 실은 판: 모이는 시기엔 대륙이 많은 쪽으로, 흩어지는 시기엔 반대로
-  if ((rnd.phaseMode === 'gather' || rnd.phaseMode === 'disperse') && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.75) {
+  if ((rnd.phaseMode === 'gather' || rnd.phaseMode === 'disperse') && pl.ccen && pl.carea > 0.05 * pl.area && R01() < 0.75 + 0.2 * gatherPull()) {
     const me = qrot(pl.q, pl.ccen), tg = contCentroid(p);
     if (tg) { const a = cross(me, tg); if (Math.hypot(...a) > 1e-4) {
       let aim = norm3(a); if (rnd.phaseMode === 'disperse') aim = aim.map(v => -v);
       // 홱 꺾지 않고: 지금 가던 방향에서 조금씩 휘어짐(+ 약간 엇나감)
       const wm = Math.hypot(...pl.w), cur = wm > 1e-9 ? pl.w.map(v => v / wm) : aim, rx = randAxis();
-      ax = norm3(cur.map((v, i) => v * 0.55 + aim[i] * 0.45 + rx[i] * 0.2));
+      const gp = rnd.phaseMode === 'gather' ? gatherPull() : 0;   // 모인 지 오래될수록 더 곧게 모임
+      ax = norm3(cur.map((v, i) => v * (0.55 - 0.4 * gp) + aim[i] * (0.45 + 0.45 * gp) + rx[i] * 0.2));
       deg = rnd.phaseMode === 'gather' ? Math.max(deg * 1.4, 0.9) : Math.max(deg, 0.5);   // 모일 땐 꽤 빠르게
     } }
   }
@@ -1281,14 +1283,14 @@ function onWorker(ev) {
   }
   if (rnd.phaseMode === 'hold') {
     if (sim.T - rnd.superSince > rnd.superHold) {
-      rnd.phaseMode = 'disperse'; rnd.cycle = (rnd.cycle || 0) + 1; rnd.breakLeft = 3 + Math.floor(R01() * 4); rnd.nextSplitAt = sim.T; rnd.disperseSince = sim.T;
+      rnd.phaseMode = 'disperse'; rnd.cycle = (rnd.cycle || 0) + 1; rnd.breakLeft = 3 + Math.floor(R01() * 4); rnd.nextSplitAt = sim.T; rnd.disperseSince = sim.T; rnd.disperseLen = 150 + R01() * 150;
       for (let p = 1; p <= 16; p++) { const o = rnd.plates[p]; if (o.alive) { o.lockTo = 0; } }
       addLog('초대륙 밑에 열이 쌓여 갈라지기 시작합니다. 대륙들이 흩어지는 시기입니다.');
       for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive) setPlateSpeed(p, false);
     }
   }
-  if (rnd.phaseMode === 'disperse' && rnd.breakLeft <= 0 && (st.biggest < supThr() * 0.45 || sim.T - rnd.disperseSince > 450)) {
-    rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.nextDrift = Math.min(rnd.nextDrift, sim.T + 10);   // 한꺼번에 방향 안 바꿈(다음 흔들기 때 몇 개씩)
+  if (rnd.phaseMode === 'disperse' && rnd.breakLeft <= 0 && (st.biggest < supThr() * 0.45 || sim.T - rnd.disperseSince > (rnd.disperseLen || 250))) {
+    rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.gatherSince = sim.T; rnd.nextDrift = Math.min(rnd.nextDrift, sim.T + 10);   // 한꺼번에 방향 안 바꿈(다음 흔들기 때 몇 개씩)
     addLog('대륙들이 다 흩어졌습니다. 다시 한곳으로 모이기 시작합니다.');
   }
   if (rnd.hist.length === 1) rnd.superOn = st.biggest > supThr();
@@ -1395,7 +1397,7 @@ function rndUpdate(dtSim) {
     rnd.nextDrift = sim.T + 25 + R01() * 20;
     const al = []; for (let p = 1; p <= 16; p++) if (rnd.plates[p].alive && !rnd.plates[p].lockTo) al.push(p);
     // 대륙을 실은 판은 모두 다시 겨눔(모이는 시기엔 모이는 쪽, 흩어지는 시기엔 바깥쪽)
-    for (let j = al.length - 1; j >= 0; j--) { const pl = rnd.plates[al[j]]; if (pl.carea > 0.05 * pl.area) { if (R01() < 0.45) setPlateSpeed(al[j], false); al.splice(j, 1); } }   // 한꺼번에 말고 몇 개씩
+    for (let j = al.length - 1; j >= 0; j--) { const pl = rnd.plates[al[j]]; if (pl.carea > 0.05 * pl.area) { if (R01() < 0.45 + 0.45 * gatherPull()) setPlateSpeed(al[j], false); al.splice(j, 1); } }   // 한꺼번에 말고 몇 개씩
     const n = Math.min(al.length, R01() < 0.45 ? 2 : 1);
     for (let k = 0; k < n; k++) { const j = Math.floor(R01() * al.length); setPlateSpeed(al[j], false); al.splice(j, 1); }
   }
