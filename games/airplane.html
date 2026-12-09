@@ -525,6 +525,7 @@ const PLANES=[
   {id:'q400', name:'Q400',       cls:'M', eng:2, prop:1, hi:1, ttail:1, len:33, hgt:2.9, pax:78, mount:'wing', mw:[1]},
   {id:'b747', name:'B747',       cls:'L', eng:4, len:71, hgt:6.4, pax:350, hump:1, mount:'wing', mw:[2,2]},
   {id:'b732', name:'B737-200',   cls:'M', eng:2, len:31, hgt:3.8, pax:115, mount:'wing', mw:[1], slimEng:1},  // 길고 가는 담배 모양 엔진
+  {id:'b748', name:'B747-8',     cls:'L', eng:4, len:76, hgt:6.4, pax:467, hump:1, longHump:1, chevron:1, mount:'wing', mw:[2,2]},  // 747 중 가장 긺 + 2층 혹도 길고 + 엔진 뒤 톱니
   {id:'b737', name:'B737',       cls:'M', eng:2, len:39, hgt:3.8, pax:150, mount:'wing', mw:[1]},
   {id:'b777', name:'B777',       cls:'L', eng:2, len:74, hgt:6.2, pax:300, mount:'wing', mw:[3]},
   {id:'a345', name:'A340-500',   cls:'L', eng:4, len:68, hgt:5.6, pax:313, mount:'wing', fence:1, ctrGear:2},  // 초장거리형 — 동체 가운데 바퀴 다리
@@ -585,11 +586,11 @@ const PLANES=[
 const AIRLINES=[
   {id:'hj',    name:'HJ항공',       en:'HJ AIRLINES', body:'#f6f5f1', tail:'#2F6B4F', stripe:'#2F6B4F', text:'#2F6B4F', all:1, ic:'✈️'},
   {id:'lh',    name:'루프트한자',   en:'Lufthansa', body:'#f4f5f7', tail:'#05164a', stripe:'#e3e7ec', text:'#05164a', ic:'🦢',
-    fleet:['b747','b737','b777','b747f','a380','vfw614','a359','a346','b732']},
+    fleet:['b747','b737','b777','b747f','a380','vfw614','a359','a346','b732','b748']},
   {id:'ke',    name:'대한항공',     en:'KOREAN AIR', body:'#cfe4f0', tail:'#9ccbe0', stripe:'#b9c2c7', text:'#17406b', ic:'🌀',
-    fleet:['b747','b777','b737','dc10','b777f','b747f','a380','a359','b732']},
+    fleet:['b747','b777','b737','dc10','b777f','b747f','a380','a359','b732','b748']},
   {id:'ke2',   name:'대한항공 신도장', en:'KOREAN', body:'#9cc5de', tail:'#86b4d2', stripe:'#bcd6e6', text:'#12355f', ic:'🌀',
-    fleet:['b777','b737','a359','a351','a380','b747','b777f','b747f']},
+    fleet:['b777','b737','a359','a351','a380','b747','b777f','b747f','b748']},
   {id:'jin',   name:'진에어',       en:'JIN AIR', body:'#f6f7f2', tail:'#95c11f', stripe:'#95c11f', text:'#5c7a12', ic:'🦋',
     fleet:['b777','b737']},
   {id:'ana',   name:'전일본공수',   en:'ANA', body:'#f2f4f8', tail:'#10286e', stripe:'#1a63b5', text:'#10286e', ic:'🗻',
@@ -1156,8 +1157,9 @@ function drawPlane(c,cx,cy,sc,P,A,o){
   if(P.hump){
     c.fillStyle=A.body;
     c.beginPath();
-    c.moveTo(r-0.46*L,cy-Hh/2+1);
-    c.quadraticCurveTo(r-0.28*L,cy-Hh*1.15,r-0.05*L,cy-Hh/2+1);
+    const hb=P.longHump?0.56:0.46;                     // 747-8은 2층 혹이 뒤로 더 길다
+    c.moveTo(r-hb*L,cy-Hh/2+1);
+    c.quadraticCurveTo(r-(hb*0.6)*L,cy-Hh*1.15,r-0.05*L,cy-Hh/2+1);
     c.closePath(); c.fill(); c.stroke();
   }
   // 스트라토크루저 — 아래쪽이 한 겹 더 불룩한 눈사람 몸통(더블 버블)
@@ -1246,6 +1248,17 @@ function drawPlane(c,cx,cy,sc,P,A,o){
   const podW=(P.slimEng?0.175:0.11)*L, podH=Math.max(3,Hh*(P.slimEng?0.26:0.42));
   function jetPod(px,py){
     c.fillStyle='#c9ced4'; rr(c,px-podW/2,py-podH/2,podW,podH,podH*0.4); c.fill();
+    if(P.chevron){ // 747-8 GEnx: 엔진 뒤 가장자리가 톱니 모양 (소리를 줄여 준다)
+      c.fillStyle='#8a939c';
+      const nn=4, st=podH/nn;
+      for(let k=0;k<nn;k++){
+        c.beginPath();
+        c.moveTo(px-podW/2+podH*0.04,py-podH/2+k*st);
+        c.lineTo(px-podW/2-podH*0.30,py-podH/2+(k+0.5)*st);
+        c.lineTo(px-podW/2+podH*0.04,py-podH/2+(k+1)*st);
+        c.closePath(); c.fill();
+      }
+    }
     c.fillStyle='#2c3944';
     c.beginPath(); c.ellipse(px+podW/2-1,py,podH*0.18,podH*0.42,0,0,7); c.fill();
     if(running&&G.thr>5){ // 배기 불꽃
@@ -1404,7 +1417,7 @@ function drawPlane(c,cx,cy,sc,P,A,o){
       const wEnd=P.droop?r-0.40*L:r-0.16*L;   // 콩코드는 코가 가늘어지는 데서 창문을 끊는다
       for(let x=l+0.30*L;x<wEnd;x+=step)c.fillRect(x,cy-Hh*0.10,Math.min(2.2,step*0.35),Hh*0.12);
       if(P.hump){ // 747 2층 창문
-        for(let x=r-0.38*L;x<r-0.17*L;x+=step)c.fillRect(x,cy-Hh*0.62,Math.min(2.2,step*0.35),Hh*0.10);
+        for(let x=r-(P.longHump?0.48:0.38)*L;x<r-0.17*L;x+=step)c.fillRect(x,cy-Hh*0.62,Math.min(2.2,step*0.35),Hh*0.10);
       }
     }
   }
@@ -1603,6 +1616,9 @@ const DEX={
   b732:{s:'엔진이 길쭉한 담배 모양인 초기형 737',
     l:'1960년대에 나온 737의 초기 형식이다. 요즘 737은 엔진이 짧고 뚱뚱한데, -200은 길고 가느다란 원통 모양 엔진을 날개에 바짝 붙여 달았다. 그때는 공기를 바깥으로 많이 흘려보내는 큰 지름 엔진 기술이 없어서 이런 모양이 됐다. 동체도 지금 737보다 8m쯤 짧다.',
     f:'자갈이나 흙 활주로에서 쓰라고, 바퀴 앞에 돌 튕김 막이를 다는 선택 사양이 있었다.'},
+  b748:{s:'747 가족 중 가장 길다. 엔진 뒤가 톱니 모양',
+    l:'747의 마지막 형식이다. 동체를 5m 넘게 늘려 747 가족 중 가장 길어졌고, 2층 혹도 뒤로 더 길어졌다. 엔진은 787에 쓰는 것과 같은 계열로 바꿔 달았는데, 뒤쪽 가장자리가 톱니처럼 깎여 있다. 이 톱니가 엔진에서 나온 빠른 공기와 바깥 공기를 천천히 섞어 줘서 소음이 줄어든다.',
+    f:'여객기로는 많이 팔리지 않았지만 화물기로는 인기가 있었다. 다음 미국 대통령 전용기도 이 747-8로 만들고 있다.'},
   b737:{s:'1만 대 이상 생산된 최다 판매 제트 여객기',
     l:'1만 대 넘게 생산된, 역사상 가장 많이 팔린 제트 여객기다. 지금도 세계 어딘가에서 몇 초에 한 대꼴로 이착륙하고 있다. 동체가 지면에 가깝게 낮은데, 그래서 엔진 나셀 아랫부분이 원형이 아니라 눌린 듯 납작하다. 엔진이 지면에 닿지 않게 하려고 일부러 그렇게 만든 것이다.',
     f:'다리를 낮게 만든 것은 지상 장비가 없는 공항에서도 화물을 손으로 실을 수 있게 하기 위해서다.'},
