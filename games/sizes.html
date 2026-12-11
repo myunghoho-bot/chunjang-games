@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>개미부터 우주까지 — 실제 크기 비교</title>
-<meta name="description" content="양성자와 원자부터 관측 가능한 우주까지, 41가지를 실제 크기 그대로 이어서 비교합니다. 스크롤만 내리면 됩니다.">
+<meta name="description" content="쿼크와 원자부터 관측 가능한 우주까지, 그리고 쿼크 속에 끝없이 이어지는 상상의 우주까지 실제 크기 그대로 이어서 비교합니다. 스크롤만 내리면 됩니다.">
 <meta property="og:title" content="개미부터 우주까지">
 <meta property="og:description" content="스크롤만 내리면 원자에서 우주 끝까지. 실제 크기 그대로 비교해 보세요.">
 <meta property="og:type" content="website">
@@ -23,6 +23,8 @@ button{font:inherit;font-size:13px;font-weight:600;color:#eef2f7;background:rgba
 button:hover{background:rgba(255,255,255,.16)}
 button.on{background:#e8b04a;color:#1a1305;border-color:#e8b04a}
 #info{left:14px;top:72px;width:min(380px,calc(100% - 92px));padding:12px 14px}
+#info .lv{font-size:11px;font-weight:700;color:#c9a6ff;letter-spacing:.3px;margin-bottom:3px}
+#info .lv:empty{display:none}
 #info .nm{font-size:19px;font-weight:800;letter-spacing:-.3px}
 #info .sz{font-size:14px;color:#e8b04a;font-weight:700;margin-top:2px}
 #info .fc{font-size:13px;line-height:1.55;color:#cfd7e3;margin-top:6px}
@@ -63,11 +65,13 @@ button.on{background:#e8b04a;color:#1a1305;border-color:#e8b04a}
 <div id="top" class="panel">
   <h1>개미부터 우주까지</h1><span class="sub">모든 것을 실제 크기 그대로</span>
   <button id="bTour">자동 여행</button>
+  <button id="bDive">쿼크 속으로</button>
+  <button id="bReal" style="display:none">현실로</button>
   <button id="bList">목록</button>
   <button id="bHome">처음으로</button>
   <button id="bCopy">링크 복사</button>
 </div>
-<div id="info" class="panel"><div class="nm"></div><div class="sz"></div><div class="fc"></div><div class="cmp"></div></div>
+<div id="info" class="panel"><div class="lv"></div><div class="nm"></div><div class="sz"></div><div class="fc"></div><div class="cmp"></div></div>
 <div id="rail" class="panel"><div id="track"><div id="knob"></div></div><div id="hitTrack"></div></div>
 <div id="list" class="panel"></div>
 <div id="toast" class="panel"></div>
@@ -123,7 +127,10 @@ const BG = (() => { const r = rng(3), a = []; for (let i = 0; i < 420; i++) a.pu
 const SPOTS = (() => { const r = rng(21), a = []; for (let i = 0; i < 60; i++) a.push(r(), r(), r()); return a; })();
 
 // ===== 물체들 (h: 높이 m, ar: 너비/높이, len: 비교용 길이 m) =====
-const OBJ = [
+const REAL = [
+ { name: '쿼크', size: '0.001 fm보다 작음', len: 5e-19, h: 5e-19, ar: 1,
+   fact: '양성자 안에 들어 있는 더 작은 알갱이입니다. 지금까지 잰 바로는 크기가 없는 점처럼 보입니다. 여기서 더 들어가면 상상의 세계, 쿼크 속 우주입니다.',
+   draw(c, px) { drawQuark(c, px, 'rgba(255,90,90,.85)', levelHue(1)); } },
  { name: '양성자', size: '지름 약 1.7 fm', len: 1.68e-15, h: 1.68e-15, ar: 1,
    fact: '원자핵을 이루는 알갱이입니다. 1 fm(펨토미터)는 1 mm를 1조로 나눈 길이입니다. 그 안에는 쿼크 3개가 들어 있습니다.',
    draw(c, px) {
@@ -173,6 +180,12 @@ const OBJ = [
      const r = rng(5); for (let i = 0; i < 14; i++) E(c, .4 + r() * 1.7, .32 + r() * .36, .04, .03, 'rgba(60,95,45,.55)');
      L(c, [.5, .5, .9, .56, 1.3, .46, 1.7, .55, 2.0, .48], 'rgba(220,240,200,.6)', .03);
    } },
+ { name: '효모', size: '지름 약 5 µm', len: 5e-6, h: 5e-6, ar: 1.5,
+   fact: '빵을 부풀게 하는 미생물입니다. 몸에서 작은 싹이 돋아나 새로운 효모가 됩니다.',
+   draw(c) {
+     sphere(c, 1.15, .32, .3, '#f3e6c8', '#a08a5e', '#dcc99d'); sphere(c, .55, .5, .5, '#f6ebd0', '#9c8456', '#dfcc9f');
+     E(c, .5, .5, .14, .12, 'rgba(150,120,80,.45)'); E(c, .72, .62, .06, .05, 'rgba(255,255,255,.4)');
+   } },
  { name: '적혈구', size: '지름 7.5 µm', len: 7.5e-6, h: 7.5e-6, ar: 1,
    fact: '피를 붉게 만드는 세포입니다. 가운데가 오목한 원반 모양이고, 피 한 방울에 수억 개가 들어 있습니다.',
    draw(c) {
@@ -180,12 +193,47 @@ const OBJ = [
      c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill();
      E(c, .47, .53, .2, .2, 'rgba(240,140,140,.35)');
    } },
- { name: '머리카락 굵기', size: '0.07 mm', len: 7e-5, h: 3.5e-4, ar: 0.2,
+ { name: '유글레나', size: '길이 약 50 µm', len: 5e-5, h: 5e-5 / 3, ar: 3,
+   fact: '식물처럼 햇빛으로 양분을 만들고, 동물처럼 꼬리(편모)로 헤엄칩니다. 빨간 눈점으로 빛을 느낍니다.',
+   draw(c) {
+     const w = []; for (let i = 0; i <= 20; i++) w.push(.3 - i * .016, .55 + Math.sin(i * .8) * .08 + i * .015); L(c, w, '#5f7d3f', .03);
+     c.beginPath(); c.moveTo(.3, .55); c.bezierCurveTo(.7, 1.0, 2.2, .9, 2.95, .5); c.bezierCurveTo(2.2, .1, .7, .1, .3, .55); c.fillStyle = '#7fb04e'; c.fill(); c.strokeStyle = '#4c7330'; c.lineWidth = .025; c.stroke();
+     const r = rng(77); for (let i = 0; i < 16; i++) E(c, .8 + r() * 1.6, .38 + r() * .3, .07, .04, 'rgba(40,110,30,.6)', r());
+     E(c, .55, .62, .05, .045, '#d8372c'); E(c, 1.4, .5, .13, .1, 'rgba(230,240,200,.55)');
+   } },
+ { name: '돌말', size: '지름 약 30 µm', len: 3e-5, h: 3e-5, ar: 1,
+   fact: '유리처럼 투명한 껍데기를 가진 아주 작은 조류입니다. 지구 산소의 약 20%를 돌말이 만듭니다.',
+   draw(c, px) {
+     sphere(c, .5, .5, .5, '#e9f3df', '#6f8a52', '#bcd39f');
+     for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; L(c, [.5 + Math.cos(a) * .12, .5 + Math.sin(a) * .12, .5 + Math.cos(a) * .47, .5 + Math.sin(a) * .47], 'rgba(80,100,60,.45)', .008); }
+     for (const r of [.12, .3, .47]) { c.beginPath(); c.arc(.5, .5, r, 0, 7); c.strokeStyle = 'rgba(80,100,60,.6)'; c.lineWidth = .012; c.stroke(); }
+     E(c, .5, .5, .1, .1, 'rgba(150,120,40,.5)');
+   } },
+ { name: '짚신벌레', size: '길이 약 0.2 mm', len: 2e-4, h: 2e-4 / 2.8, ar: 2.8,
+   fact: '몸 전체에 난 짧은 털(섬모)을 노처럼 저어서 헤엄칩니다. 짚신처럼 생겨서 이런 이름이 붙었습니다.',
+   draw(c) {
+     const pts = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; const dent = Math.sin(a) > 0 ? 0 : -.12 * Math.exp(-Math.pow((Math.cos(a) + .1) * 3, 2));
+       pts.push(1.4 + Math.cos(a) * 1.3, .5 + Math.sin(a) * (.42 + dent) * (1 - .25 * Math.cos(a))); }
+     for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - 1.4, dy = pts[i + 1] - .5, d = Math.hypot(dx, dy); L(c, [pts[i], pts[i + 1], pts[i] + dx / d * .07, pts[i + 1] + dy / d * .07], 'rgba(150,170,140,.8)', .012); }
+     P(c, pts, '#c9d6b6'); c.strokeStyle = '#7f9469'; c.lineWidth = .02; c.stroke();
+     E(c, 1.5, .5, .25, .14, 'rgba(140,120,170,.5)'); E(c, .7, .5, .09, .09, 'rgba(255,255,255,.6)'); E(c, 2.15, .52, .09, .09, 'rgba(255,255,255,.6)');
+     const r = rng(78); for (let i = 0; i < 14; i++) E(c, .5 + r() * 1.8, .3 + r() * .4, .035, .035, 'rgba(110,120,90,.45)');
+   } },
+ { name: '머리카락 굵기', size: '0.07 mm', len: 7e-5, h: 1.5e-4, ar: 0.47,
    fact: '머리카락 한 가닥은 보통 0.05~0.1 mm입니다. 겉은 물고기 비늘 같은 얇은 층으로 덮여 있습니다.',
    draw(c) {
-     const g = c.createLinearGradient(0, 0, .2, 0); g.addColorStop(0, '#2a1a10'); g.addColorStop(.45, '#6b4a33'); g.addColorStop(1, '#24160d');
-     R(c, 0, 0, .2, 1, g);
-     for (let y = .03; y < 1; y += .055) L(c, [0, y, .1, y + .025, .2, y], 'rgba(20,10,5,.6)', .008);
+     const g = c.createLinearGradient(0, 0, .47, 0); g.addColorStop(0, '#2a1a10'); g.addColorStop(.45, '#6b4a33'); g.addColorStop(1, '#24160d');
+     R(c, 0, 0, .47, 1, g);
+     for (let y = .03; y < 1; y += .09) L(c, [0, y, .235, y + .04, .47, y], 'rgba(20,10,5,.6)', .012);
+   } },
+ { name: '물곰 (완보동물)', size: '길이 약 0.4 mm', len: 4e-4, h: 4e-4 / 2.3, ar: 2.3,
+   fact: '꽁꽁 얼거나 바짝 말라도 살아남는 작은 동물입니다. 우주 공간에 내보냈다가 살아 돌아온 적도 있습니다.',
+   draw(c) {
+     const b = '#c7b59a', d = '#8c7a60';
+     for (const x of [.55, .95, 1.35, 1.75]) { R(c, x - .07, .03, .14, .3, d); for (let k = -1; k <= 1; k++) L(c, [x + k * .04, .04, x + k * .05 - .02, -.01], '#4d4032', .015); }
+     c.beginPath(); c.moveTo(.15, .45); c.bezierCurveTo(.2, .95, 2.0, 1.0, 2.2, .5); c.bezierCurveTo(2.15, .2, .3, .15, .15, .45); c.fillStyle = b; c.fill(); c.strokeStyle = d; c.lineWidth = .02; c.stroke();
+     for (const x of [.6, 1.0, 1.4, 1.8]) L(c, [x, .25, x - .05, .82], 'rgba(120,100,75,.4)', .015);
+     E(c, .32, .55, .03, .03, '#3a2e22');
    } },
  { name: '모래알', size: '지름 0.5 mm', len: 5e-4, h: 5e-4, ar: 1.2,
    fact: '지름 0.06~2 mm인 돌 알갱이를 모래라고 부릅니다. 대부분 석영이라는 광물입니다.',
@@ -472,17 +520,7 @@ const OBJ = [
    } },
  { name: '관측 가능한 우주', size: '지름 약 930억 광년', len: 9.3e10 * LY, h: 9.3e10 * LY, ar: 1,
    fact: '우리가 볼 수 있는 가장 먼 곳까지의 크기입니다. 실처럼 이어진 은하 무리가 그물처럼 퍼져 있습니다. 그 바깥에도 우주는 더 있을 수 있습니다.',
-   draw(c, px) {
-     c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = '#05060c'; c.fill(); c.clip();
-     c.globalCompositeOperation = 'lighter';
-     for (let i = 0; i < WEB.length; i += 80) { const x = WEB[i], y = WEB[i + 1], g = c.createRadialGradient(x, y, 0, x, y, .06); g.addColorStop(0, 'rgba(120,140,255,.22)'); g.addColorStop(1, 'rgba(120,140,255,0)'); c.fillStyle = g; c.fillRect(x - .06, y - .06, .12, .12); }
-     c.globalCompositeOperation = 'source-over';
-     const d = Math.max(px * 1.2, .0015);
-     for (let i = 0; i < WEB.length; i += 2) { const x = WEB[i], y = WEB[i + 1]; c.fillStyle = i % 6 ? 'rgba(150,170,255,.55)' : 'rgba(255,220,180,.75)'; c.fillRect(x, y, d, d); }
-     c.restore();
-     const g = c.createRadialGradient(.5, .5, .44, .5, .5, .5); g.addColorStop(0, 'rgba(255,120,60,0)'); g.addColorStop(1, 'rgba(255,120,60,.5)');
-     c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill();
-   } },
+   draw(c, px) { drawUniverseBody(c, px, null); } },
 ];
 function drawGalaxy(c, cx, cy, size, rot, px, squash) {
   const sq = squash || 1, cs = Math.cos(rot), sn = Math.sin(rot);
@@ -496,21 +534,156 @@ function drawGalaxy(c, cx, cy, size, rot, px, squash) {
   }
 }
 
-// ===== 배치 =====
-let ZMIN = 0, ZMAX = 0;
+// ===== 쿼크 속 우주 (상상의 세계) =====
+let SEED = (Math.random() * 1e9) | 0;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let FH = .6;
+function hsl(h, s, l, a) { return a === undefined ? `hsl(${h},${s}%,${l}%)` : `hsla(${h},${s}%,${l}%,${a})`; }
+function hslRgb(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0) * 255, f(8) * 255, f(4) * 255]; }
+function glow(c, x, y, r, col) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = g; c.fill(); }
+function levelHue(n) { return (rng(SEED * 31 + n * 7919)() * 360) | 0; }
+function drawUniverseBody(c, px, hue) {
+  c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = '#05060c'; c.fill(); c.clip();
+  if (hue != null) { c.translate(.5, .5); c.rotate(hue * Math.PI / 180); c.translate(-.5, -.5); }
+  c.globalCompositeOperation = 'lighter';
+  const gc = hue == null ? [120, 140, 255] : hslRgb(hue, 80, 60).map(Math.round);
+  for (let i = 0; i < WEB.length; i += 80) { const x = WEB[i], y = WEB[i + 1], g = c.createRadialGradient(x, y, 0, x, y, .06); g.addColorStop(0, `rgba(${gc},.22)`); g.addColorStop(1, `rgba(${gc},0)`); c.fillStyle = g; c.fillRect(x - .06, y - .06, .12, .12); }
+  c.globalCompositeOperation = 'source-over';
+  const d = Math.max(px * 1.2, .0015), c1 = hue == null ? 'rgba(150,170,255,.55)' : hsl(hue, 70, 75, .55), c2 = hue == null ? 'rgba(255,220,180,.75)' : hsl((hue + 40) % 360, 80, 82, .75);
+  for (let i = 0; i < WEB.length; i += 2) { c.fillStyle = i % 6 ? c1 : c2; c.fillRect(WEB[i], WEB[i + 1], d, d); }
+  c.restore();
+  const g = c.createRadialGradient(.5, .5, .44, .5, .5, .5); const ec = hue == null ? [255, 120, 60] : hslRgb((hue + 180) % 360, 80, 60).map(Math.round);
+  g.addColorStop(0, `rgba(${ec},0)`); g.addColorStop(1, `rgba(${ec},.5)`); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill();
+}
+function drawQuark(c, px, col, innerHue) {
+  const a = smooth(.1, FH * .95, 1 / px / CH);
+  if (a < 1) { c.save(); c.globalAlpha = 1 - a; const g = c.createRadialGradient(.5, .5, 0, .5, .5, .5);
+    g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.3, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill(); c.restore(); }
+  if (a > 0) { c.save(); c.globalAlpha = a; drawUniverseBody(c, px, innerHue); c.restore(); }
+}
+const SYL = ['크', '렐', '바', '쇼', '미', '트', '론', '아', '젠', '펠', '로', '스', '카', '니', '오', '브', '라', '훈', '델', '즈', '에', '무', '타', '빈', '솔', '하', '키', '루', '샤', '몬'];
+function nameGen(r) { const n = 2 + (r() < .4 ? 1 : 0); let s = ''; for (let i = 0; i < n; i++) s += SYL[(r() * SYL.length) | 0]; return s; }
+function fmtSize(m) {
+  const ly = m / LY; let v, u;
+  if (m < 1e-12) { v = m * 1e15; u = 'fm'; } else if (m < 1e-9) { v = m * 1e12; u = 'pm'; } else if (m < 1e-6) { v = m * 1e9; u = 'nm'; } else if (m < 1e-3) { v = m * 1e6; u = 'µm'; }
+  else if (m < 1e-2) { v = m * 1e3; u = 'mm'; } else if (m < 1) { v = m * 100; u = 'cm'; } else if (m < 1e3) { v = m; u = 'm'; } else if (ly < .05) { v = m / 1e3; u = 'km'; } else { v = ly; u = '광년'; }
+  const r = v >= 100 ? Math.round(v) : +v.toPrecision(2);
+  return '약 ' + (r >= 1e4 ? korNum(r) : r.toLocaleString('ko-KR')) + ' ' + u;
+}
+const STARCOL = [['푸른', '#f2f6ff', '#3550b8', '#a8c0ff'], ['하얀', '#ffffff', '#8aa0d8', '#e4ecff'], ['노란', '#fff6d6', '#e08a1c', '#ffcc4d'], ['주황색', '#ffd6a0', '#9a4a12', '#f0953c'], ['붉은', '#ff9a6a', '#7a1a0c', '#d9442a'], ['초록빛', '#e8ffe0', '#2f8a3c', '#8be08f'], ['보랏빛', '#f4e6ff', '#6a2fa8', '#c09af0']];
+function makeObj(kind, size, r, LV, hue) {
+  const nm = nameGen(r), h2 = ((hue + r() * 140 - 70) % 360 + 360) % 360, pr = rng((r() * 1e9) | 0);
+  const o = { len: size, h: size, ar: 1 }; const sz = t => t + ' ' + fmtSize(size);
+  switch (kind) {
+    case 'quark': o.name = '쿼크'; o.size = sz('지름'); o.fact = '이 우주에서 가장 작은 알갱이입니다. 이 쿼크 안에도 또 다른 우주가 들어 있습니다.';
+      o.draw = (c, px) => drawQuark(c, px, hsl(h2, 80, 60, .85), levelHue(LV + 1)); break;
+    case 'particle': { const cols = [0, 1, 2].map(() => hsl((pr() * 360) | 0, 70, 55)); o.name = nm + ' 입자'; o.size = sz('지름');
+      o.fact = '쿼크 3개가 모여 만든 알갱이입니다. 이런 알갱이가 모여 원자핵이 됩니다.';
+      o.draw = c => { glow(c, .5, .5, .5, hsl(h2, 70, 60, .7)); [[.38, .58], [.62, .58], [.5, .36]].forEach(([x, y], i) => sphere(c, x, y, .1, '#fff', cols[i], cols[i])); }; break; }
+    case 'atom': { const ne = 1 + ((r() * 8) | 0), dots = []; for (let i = 0; i < 240; i++) { const a = pr() * 7, d = Math.abs(gauss(pr)) * .42; dots.push(.5 + Math.cos(a) * d, .5 + Math.sin(a) * d); }
+      o.name = nm + ' 원자'; o.size = sz('지름'); o.fact = `전자 ${ne}개가 구름처럼 원자핵을 감싸고 있는 원자입니다.`;
+      o.draw = (c, px) => { glow(c, .5, .5, .5, hsl(h2, 70, 65, .45)); for (let i = 0; i < dots.length; i += 2) E(c, dots[i], dots[i + 1], 1.2 * px, 1.2 * px, hsl(h2, 80, 85, .6)); E(c, .5, .5, 1.6 * px, 1.6 * px, '#ff7a5a'); }; break; }
+    case 'molecule': { const k = 2 + ((r() * 4) | 0), at = []; o.ar = 1.5; o.h = size / 1.5;
+      for (let i = 0; i < k; i++) { const rad = .14 + pr() * .1; at.push([rad + pr() * (1.5 - 2 * rad), rad + pr() * (1 - 2 * rad), rad, (pr() * 360) | 0]); }
+      o.name = nm + ' 분자'; o.size = sz('길이'); o.fact = `원자 ${k}개가 서로 붙어서 만든 분자입니다.`;
+      o.draw = c => { for (let i = 1; i < at.length; i++) L(c, [at[i - 1][0], at[i - 1][1], at[i][0], at[i][1]], 'rgba(220,220,230,.7)', .05);
+        at.forEach(([x, y, rr, hh]) => sphere(c, x, y, rr, hsl(hh, 60, 85), hsl(hh, 60, 30), hsl(hh, 60, 55))); }; break; }
+    case 'microbe': { const el = 1 + r() * .9, cil = r() < .6, rad = [], org = []; o.ar = el; o.h = size / el;
+      for (let i = 0; i < 30; i++) rad.push(1 + gauss(pr) * .09);
+      for (let i = 0; i < 6; i++) org.push(el * (.25 + pr() * .5), .3 + pr() * .4, .03 + pr() * .05);
+      o.name = nm + ' (미생물)'; o.size = sz('길이'); o.fact = cil ? '몸에 난 짧은 털을 저어서 헤엄치는 미생물입니다.' : '몸 모양을 바꾸며 기어 다니는 미생물입니다.';
+      o.draw = c => { const pts = []; for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2; pts.push(el / 2 + Math.cos(a) * .44 * el * rad[i], .5 + Math.sin(a) * .44 * rad[i]); }
+        if (cil) for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - el / 2, dy = pts[i + 1] - .5, d = Math.hypot(dx, dy) || 1; L(c, [pts[i], pts[i + 1], pts[i] + dx / d * .07, pts[i + 1] + dy / d * .07], hsl(h2, 40, 45), .015); }
+        P(c, pts, hsl(h2, 45, 62, .85)); c.strokeStyle = hsl(h2, 50, 35); c.lineWidth = .02; c.stroke();
+        for (let i = 0; i < org.length; i += 3) E(c, org[i], org[i + 1], org[i + 2], org[i + 2] * .8, hsl((h2 + 60) % 360, 50, 40, .55));
+        E(c, el / 2, .5, .1, .09, hsl((h2 + 200) % 360, 40, 40, .6)); }; break; }
+    case 'creature': { const nl = [2, 4, 6][(r() * 3) | 0], ne = 1 + ((r() * 3) | 0), a = 1.2 + r() * 1, ry = .15 + r() * .08, kd = (r() - .5) * .2, tail = r() * .3 - .1, stripes = r() < .6;
+      o.ar = a; o.name = nm + ' (생물)'; o.size = sz('키'); o.fact = `다리 ${nl}개와 눈 ${ne}개를 가진 생물입니다. 이 우주의 어느 행성에 삽니다.`;
+      const col = hsl(h2, 30 + pr() * 30, 40 + pr() * 15), dk = hsl(h2, 35, 25);
+      o.draw = c => { const cx = a * .55, cy = .5, rx = a * .3;
+        for (let i = 0; i < nl; i++) { const x = cx - rx * .7 + (nl > 1 ? i / (nl - 1) : .5) * rx * 1.4; L(c, [x, cy - ry * .5, x + kd, (cy - ry) / 2, x + kd * .3, 0], i % 2 ? dk : col, .05); }
+        L(c, [cx + rx * .9, cy, a * .9, cy + tail, a * .98, cy + tail + .08], col, .05);
+        L(c, [cx - rx * .8, cy + ry * .3, a * .14, .78], col, .09);
+        E(c, cx, cy, rx, ry, col); E(c, a * .14, .8, .12, .09, col);
+        if (stripes) { c.save(); c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, 7); c.clip(); for (let x = cx - rx; x < cx + rx; x += .12) R(c, x, cy - ry, .04, ry * 2, dk); c.restore(); }
+        for (let i = 0; i < ne; i++) E(c, a * .08 + i * .045, .83 - (i % 2) * .03, .018, .018, '#111'); }; break; }
+    case 'tree': { const spiky = r() < .5, n = 4 + ((r() * 4) | 0), bl = []; o.ar = .8; o.name = nm + ' 나무'; o.size = sz('높이'); o.fact = '이 행성에서 자라는 커다란 식물입니다.';
+      for (let i = 0; i < n; i++) bl.push(.2 + pr() * .4, .6 + pr() * .3, .12 + pr() * .1);
+      o.draw = c => { P(c, [.35, 0, .45, 0, .42, .7, .38, .7], hsl((h2 + 30) % 360, 30, 30));
+        if (spiky) { const pts = []; for (let i = 0; i < 18; i++) { const ag = i / 18 * Math.PI * 2, rr = i % 2 ? .18 : .38; pts.push(.4 + Math.cos(ag) * rr, .72 + Math.sin(ag) * rr * .7); } P(c, pts, hsl(h2, 55, 42)); }
+        else for (let i = 0; i < bl.length; i += 3) E(c, bl[i], bl[i + 1], bl[i + 2], bl[i + 2], hsl(h2, 50, 35 + i));
+      }; break; }
+    case 'mountain': { const a = 2.2 + r() * 1.6, n = 12, ys = []; for (let i = 0; i <= n; i++) ys.push(Math.sin(i / n * Math.PI) * (.6 + pr() * .4)); const mx = Math.max(...ys); o.ar = a;
+      o.name = nm + ' 산'; o.size = sz('높이'); o.fact = '이 우주의 어느 행성에서 가장 높은 산입니다.';
+      o.draw = c => { const pts = [0, 0]; ys.forEach((y, i) => pts.push(i / n * a, y / mx)); pts.push(a, 0); c.save(); P(c, pts, hsl(h2, 25, 35)); c.clip();
+        P(c, [0, .72, a, .66, a, 1.1, 0, 1.1], hsl((h2 + 180) % 360, 40, 85)); c.restore(); }; break; }
+    case 'planet': { const ring = r() < .4, gas = r() < .5, nb = 6 + ((r() * 8) | 0), bands = [], blobs = []; o.ar = ring ? 1.8 : 1;
+      for (let i = 0; i < nb; i++) bands.push(hsl((h2 + pr() * 40) % 360, 35 + pr() * 30, 40 + pr() * 30));
+      for (let i = 0; i < 8; i++) blobs.push(pr(), pr(), .06 + pr() * .14);
+      o.name = nm + ' 행성'; o.size = sz('지름'); o.fact = (gas ? '가스로 된 커다란 행성입니다.' : '단단한 땅과 바다가 있는 행성입니다.') + (ring ? ' 둘레에 고리가 있습니다.' : '');
+      o.draw = c => { const cx = o.ar / 2, ringC = hsl((h2 + 30) % 360, 30, 75, .7);
+        if (ring) { c.beginPath(); c.ellipse(cx, .5, .86, .16, -.12, Math.PI, Math.PI * 2); c.strokeStyle = ringC; c.lineWidth = .07; c.stroke(); }
+        c.save(); c.beginPath(); c.arc(cx, .5, .5, 0, 7); c.clip();
+        if (gas) bands.forEach((b, i) => R(c, cx - .5, i / nb, 1, 1 / nb + .01, b));
+        else { R(c, cx - .5, 0, 1, 1, hsl((h2 + 180) % 360, 50, 40)); for (let i = 0; i < blobs.length; i += 3) E(c, cx - .5 + blobs[i], blobs[i + 1], blobs[i + 2] * 1.4, blobs[i + 2], hsl(h2, 40, 45)); }
+        const g = c.createRadialGradient(cx - .18, .68, .05, cx, .5, .55); g.addColorStop(0, 'rgba(255,255,255,.15)'); g.addColorStop(.7, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); R(c, cx - .5, 0, 1, 1, g);
+        c.restore();
+        if (ring) { c.beginPath(); c.ellipse(cx, .5, .86, .16, -.12, 0, Math.PI); c.strokeStyle = ringC; c.lineWidth = .07; c.stroke(); } }; break; }
+    case 'star': { const sc = STARCOL[(r() * STARCOL.length) | 0]; o.name = nm + ' 별'; o.size = sz('지름'); o.fact = `${sc[0]} 빛을 내는 별입니다.`;
+      o.draw = c => { glow(c, .5, .5, .66, sc[3] + '99'); sphere(c, .5, .5, .5, sc[1], sc[2], sc[3]); }; break; }
+    case 'system': { const n = 3 + ((r() * 7) | 0), orb = []; for (let i = 0; i < n; i++) orb.push([.06 + (i + pr() * .6) / n * .42, pr() * 7, hsl((pr() * 360) | 0, 50, 60)]);
+      const sc = STARCOL[(r() * STARCOL.length) | 0]; o.name = nm + ' 항성계'; o.size = sz('지름'); o.fact = `행성 ${n}개가 ${sc[0]} 별 하나를 돌고 있습니다.`;
+      o.draw = (c, px) => { orb.forEach(([rr, ag, col]) => { c.beginPath(); c.arc(.5, .5, rr, 0, 7); c.strokeStyle = 'rgba(160,190,230,.35)'; c.lineWidth = 1.1 * px; c.stroke(); E(c, .5 + Math.cos(ag) * rr, .5 + Math.sin(ag) * rr, 2.6 * px, 2.6 * px, col); });
+        E(c, .5, .5, 4 * px, 4 * px, sc[3]); }; break; }
+    case 'nebula': { const bl = []; for (let i = 0; i < 7; i++) bl.push([.25 + pr() * .5, .25 + pr() * .5, .15 + pr() * .3, (h2 + pr() * 120) % 360, .25 + pr() * .2]);
+      o.name = nm + ' 성운'; o.size = sz('지름'); o.fact = '새로운 별들이 태어나는 거대한 가스 구름입니다.';
+      o.draw = (c, px) => { c.save(); c.globalCompositeOperation = 'lighter'; bl.forEach(([x, y, rr, hh, a]) => { const g = c.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, hsl(hh, 70, 60, a)); g.addColorStop(1, hsl(hh, 70, 60, 0)); c.fillStyle = g; c.fillRect(x - rr, y - rr, rr * 2, rr * 2); }); c.restore();
+        for (let i = 0; i < 30; i++) E(c, .2 + SPOTS[(i * 3) % 180] * .6, .2 + SPOTS[(i * 3 + 1) % 180] * .6, .8 * px, .8 * px, '#fff'); }; break; }
+    case 'galaxy': { const spiral = r() < .65, rot = r() * 3, sq = .35 + r() * .65; o.name = nm + ' 은하'; o.size = sz('지름'); o.fact = spiral ? '별 수천억 개가 소용돌이처럼 모인 나선 은하입니다.' : '별들이 공처럼 둥글게 모인 타원 은하입니다.';
+      o.draw = (c, px) => { if (spiral) drawGalaxy(c, .5, .5, 1, rot, px, sq);
+        else { c.save(); c.translate(.5, .5); c.rotate(rot); c.scale(1, sq); const g = c.createRadialGradient(0, 0, 0, 0, 0, .5); g.addColorStop(0, 'rgba(255,235,200,.95)'); g.addColorStop(.3, 'rgba(255,200,150,.45)'); g.addColorStop(1, 'rgba(255,180,120,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, .5, 0, 7); c.fill(); c.restore(); } }; break; }
+    case 'universe': o.name = `쿼크 속 우주 ${LV}단계`; o.size = sz('지름');
+      o.fact = `바깥 우주에 있던 쿼크 하나의 안쪽입니다. 이 우주에도 은하와 별, 행성, 생물이 있습니다. 계속 작아지면 또 다른 쿼크 속 우주가 나옵니다.`;
+      o.draw = (c, px) => drawUniverseBody(c, px, hue); break;
+  }
+  return o;
+}
+function genLevel(LV) {
+  const r = rng(SEED * 31 + LV * 7919); const hue = (r() * 360) | 0, list = [];
+  const add = (kind, lo, hi) => list.push(makeObj(kind, Math.pow(10, lo + r() * (hi - lo)), r, LV, hue));
+  add('quark', -18.6, -18.2); add('particle', -15.2, -14.8); add('atom', -10.2, -9.8); add('molecule', -9.4, -8.6);
+  add('microbe', -5.8, -4.8); if (r() < .7) add('microbe', -4.4, -3.4);
+  add('creature', -2.6, -1.2); add('creature', -.6, 1.2); if (r() < .6) add('tree', 1.4, 2.2);
+  add('mountain', 3, 4.1); add('planet', 6.2, 7.2); if (r() < .7) add('planet', 7.5, 8.2);
+  add('star', 8.6, 9.6); if (r() < .7) add('star', 10, 11.6);
+  add('system', 12.3, 13.4); add('nebula', 16.4, 17.8); add('galaxy', 20.4, 21.6); add('universe', 26.2, 27.1);
+  list.hue = hue; return list;
+}
+
+// ===== 세계 단계·배치 =====
+let LV = 0, OBJ = REAL, ZMIN = 0, ZMAX = 0;
+const LEVELS = new Map();
+function getLevel(n) { if (n === 0) return REAL; if (!LEVELS.has(n)) { if (LEVELS.size > 40) LEVELS.clear(); LEVELS.set(n, genLevel(n)); } return LEVELS.get(n); }
 function layout() {
-  const asp = CW / CH;
-  let x = 0;
+  const asp = CW / CH; FH = CH < 500 ? .45 : TUNE.fillH;
   OBJ.forEach((o, i) => {
     o.w = o.h * o.ar;
     if (i === 0) o.x = o.w / 2;
     else { const p = OBJ[i - 1]; o.x = p.x + p.w / 2 + TUNE.gapK * Math.max(p.w, p.h) + o.w / 2; }
-    const usable = TUNE.baseline - 0.12;
-    o.fit = Math.log10(Math.max(o.h / Math.min(CH < 500 ? .45 : TUNE.fillH, usable), o.w / (asp * 0.82)));
+    o.fit = Math.log10(Math.max(o.h / Math.min(FH, TUNE.baseline - .12), o.w / (asp * 0.82)));
     if (i > 0 && o.fit < OBJ[i - 1].fit + .05) o.fit = OBJ[i - 1].fit + .05;
   });
   ZMIN = OBJ[0].fit - .4; ZMAX = OBJ[OBJ.length - 1].fit + .25;
   buildTicks();
+}
+function setLevel(n) {
+  LV = n; OBJ = getLevel(n); layout(); buildList(); lastKey = '';
+  $('bReal').style.display = LV > 0 ? '' : 'none';
+}
+function checkLevel() {
+  if (z < OBJ[0].fit) { const qf = OBJ[0].fit; setLevel(LV + 1); const d = OBJ[OBJ.length - 1].fit - qf; z += d; zt += d; }
+  else if (LV > 0 && z > OBJ[OBJ.length - 1].fit) { const uf = OBJ[OBJ.length - 1].fit; setLevel(LV - 1); const d = OBJ[0].fit - uf; z += d; zt += d; }
 }
 function camX(z) {
   if (z <= OBJ[0].fit) return OBJ[0].x;
@@ -529,17 +702,16 @@ function lerpCol(stops, z) {
     if (z <= z1) { const t = (z - z0) / (z1 - z0); return c0.map((v, k) => Math.round(v + (c1[k] - v) * t)); } }
   return stops[stops.length - 1][1];
 }
-const SKY_TOP = [[-7, [206, 216, 224]], [-3.2, [206, 216, 224]], [-1.6, [120, 176, 222]], [3.3, [92, 152, 210]], [4.6, [12, 22, 48]], [5.6, [3, 5, 12]]];
-const SKY_BOT = [[-7, [232, 238, 242]], [-3.2, [232, 238, 242]], [-1.6, [196, 222, 240]], [3.3, [176, 210, 236]], [4.6, [40, 70, 120]], [5.6, [5, 8, 16]]];
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const SKY_TOP = [[-15.8, [3, 5, 12]], [-12.6, [206, 216, 224]], [-3.2, [206, 216, 224]], [-1.6, [120, 176, 222]], [3.3, [92, 152, 210]], [4.6, [12, 22, 48]], [5.6, [3, 5, 12]]];
+const SKY_BOT = [[-15.8, [5, 8, 16]], [-12.6, [232, 238, 242]], [-3.2, [232, 238, 242]], [-1.6, [196, 222, 240]], [3.3, [176, 210, 236]], [4.6, [40, 70, 120]], [5.6, [5, 8, 16]]];
+const mix = (a, b, t) => a.map((v, k) => Math.round(v + (b[k] - v) * t));
 let z = 0, zt = 0, hits = [];
 function fmtLen(m) {
-  const pick = (v, u) => { const k = Math.pow(10, Math.floor(Math.log10(v))); const n = v / k; const nice = n >= 5 ? 5 : n >= 2 ? 2 : 1; return [nice * k, u]; };
-  const ly = m / LY;
-  let val, unit;
+  const pick = v => { const k = Math.pow(10, Math.floor(Math.log10(v))); const n = v / k; return (n >= 5 ? 5 : n >= 2 ? 2 : 1) * k; };
+  const ly = m / LY; let val, unit;
   if (m < 1e-12) [val, unit] = [m * 1e15, 'fm']; else if (m < 1e-9) [val, unit] = [m * 1e12, 'pm']; else if (m < 1e-6) [val, unit] = [m * 1e9, 'nm']; else if (m < 1e-3) [val, unit] = [m * 1e6, 'µm']; else if (m < 1e-2) [val, unit] = [m * 1e3, 'mm']; else if (m < 1) [val, unit] = [m * 100, 'cm'];
   else if (m < 1e3) [val, unit] = [m, 'm']; else if (ly < .05) [val, unit] = [m / 1e3, 'km']; else [val, unit] = [ly, '광년'];
-  const [nv] = pick(val); const factor = { 'fm': 1e-15, 'pm': 1e-12, 'nm': 1e-9, 'µm': 1e-6, 'mm': 1e-3, 'cm': 1e-2, 'm': 1, 'km': 1e3, '광년': LY }[unit];
+  const nv = pick(val); const factor = { 'fm': 1e-15, 'pm': 1e-12, 'nm': 1e-9, 'µm': 1e-6, 'mm': 1e-3, 'cm': 1e-2, 'm': 1, 'km': 1e3, '광년': LY }[unit];
   return [nv * factor, korNum(nv) + ' ' + unit];
 }
 function korNum(v) {
@@ -551,15 +723,18 @@ function trim(v) { return String(+v.toPrecision(3)).replace(/\.0+$/, ''); }
 function draw() {
   const V = Math.pow(10, z), s = CH / V, cx = camX(z), base = CH * TUNE.baseline;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const top = lerpCol(SKY_TOP, z), bot = lerpCol(SKY_BOT, z);
+  let top = lerpCol(SKY_TOP, z), bot = lerpCol(SKY_BOT, z);
+  if (LV > 0) { const tint = hslRgb(OBJ.hue, 55, 50), k = smooth(-15.8, -12.6, z) * (1 - smooth(4.4, 5.6, z)); top = mix(top, tint, .35 * k); bot = mix(bot, tint, .3 * k); }
   const g = ctx.createLinearGradient(0, 0, 0, base); g.addColorStop(0, `rgb(${top})`); g.addColorStop(1, `rgb(${bot})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
-  const sa = smooth(4.3, 5.6, z);
+  const sa = Math.max(smooth(4.3, 5.6, z), 1 - smooth(-15.8, -13.2, z));
   if (sa > 0) for (let i = 0; i < BG.length; i += 4) { ctx.globalAlpha = sa * (.35 + BG[i + 3] * .65); ctx.fillStyle = '#fff'; const r = BG[i + 2]; ctx.fillRect(BG[i] * CW, BG[i + 1] * CH, r, r); }
   ctx.globalAlpha = 1;
-  const ga = 1 - smooth(4.4, 5.3, z);
+  const ga = (1 - smooth(4.4, 5.3, z)) * smooth(-15.5, -13, z);
   if (ga > 0) { const gg = ctx.createLinearGradient(0, base, 0, CH); const mic = z < -2.2;
-    gg.addColorStop(0, mic ? 'rgba(120,128,136,' + ga + ')' : 'rgba(86,74,58,' + ga + ')'); gg.addColorStop(1, mic ? 'rgba(70,76,84,' + ga + ')' : 'rgba(48,40,32,' + ga + ')');
+    let c0 = mic ? [120, 128, 136] : [86, 74, 58], c1 = mic ? [70, 76, 84] : [48, 40, 32];
+    if (LV > 0) { const t = hslRgb((OBJ.hue + 30) % 360, 35, 30); c0 = mix(c0, t, .5); c1 = mix(c1, t, .5); }
+    gg.addColorStop(0, `rgba(${c0},${ga})`); gg.addColorStop(1, `rgba(${c1},${ga})`);
     ctx.fillStyle = gg; ctx.fillRect(0, base, CW, CH - base);
     ctx.fillStyle = `rgba(255,255,255,${.25 * ga})`; ctx.fillRect(0, base, CW, 1); }
   else { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(0, base, CW, 1); }
@@ -569,14 +744,13 @@ function draw() {
     const sh = o.h * s, sw = o.w * s, sx = CW / 2 + (o.x - o.w / 2 - cx) * s;
     if (sh < 0.35 && sw < 0.35) return; if (sx > CW || sx + sw < 0 || sh > 3e6) return;
     if (sh < 1.5 && sw < 1.5) { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(sx, base - Math.max(1, sh), Math.max(1, sw), Math.max(1, sh)); return; }
-    const u = o.h * s; // 단위 1 = u 픽셀
+    const u = o.h * s;
     ctx.save(); ctx.setTransform(DPR * u, 0, 0, -DPR * u, DPR * sx, DPR * base);
     try { o.draw(ctx, 1 / u); } catch (e) { console.error(o.name, e); }
     ctx.restore();
     hits.push([sx, base - sh, sw, sh, i]);
     if (sh > 14 || sw > 40) labels.push([i, sx, sw, sh]);
   });
-  // 이름표: 큰 것부터, 겹치면 작은 것 생략
   labels.sort((a, b) => b[3] - a[3]); const used = [];
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const [i, sx, sw, sh] of labels) {
@@ -587,7 +761,6 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.fillText(o.name, lx, base + 9);
     ctx.font = `600 ${fs * .82}px "Malgun Gothic",sans-serif`; ctx.fillStyle = '#e8b04a'; ctx.fillText(o.size, lx, base + 11 + fs * 1.15);
   }
-  // 자
   const [lm, lt] = fmtLen(V * 0.18); const lw = lm * s, rx = CW / 2 - lw / 2, ry = CH - 26;
   ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(rx, ry, lw, 2); ctx.fillRect(rx, ry - 5, 2, 7); ctx.fillRect(rx + lw - 2, ry - 5, 2, 7);
   ctx.font = '600 12px "Malgun Gothic",sans-serif'; ctx.textBaseline = 'bottom'; ctx.fillText(lt, CW / 2, ry - 4);
@@ -595,9 +768,10 @@ function draw() {
 
 // ===== 정보 칸·목록·막대 =====
 const $ = id => document.getElementById(id);
-let lastF = -1;
+let lastKey = '';
 function updateInfo() {
-  const f = focusIdx(z); if (f === lastF) return; lastF = f; const o = OBJ[f];
+  const f = focusIdx(z), key = LV + ':' + f; if (key === lastKey) return; lastKey = key; const o = OBJ[f];
+  $('info').querySelector('.lv').textContent = LV > 0 ? `상상의 세계 · 쿼크 속 우주 ${LV}단계` : '';
   $('info').querySelector('.nm').textContent = o.name; $('info').querySelector('.sz').textContent = o.size;
   $('info').querySelector('.fc').textContent = o.fact;
   let cmp = ''; if (f > 0) { const r = o.len / OBJ[f - 1].len; cmp = `앞의 ${OBJ[f - 1].name.replace(/ \(.*\)/, '')}보다 약 ${ratioTxt(r)}배`; }
@@ -611,26 +785,26 @@ function buildList() {
 }
 function buildTicks() {
   document.querySelectorAll('.tick').forEach(t => t.remove());
-  for (const [v, t] of [[-15, '1 fm'], [-12, '1 pm'], [-9, '1 nm'], [-6, '1 µm'], [-3, '1 mm'], [0, '1 m'], [3, '1 km'], [6, '1천 km'], [9, '100만 km'], [Math.log10(LY), '1 광년'], [Math.log10(LY) + 3, '1천 광년'], [Math.log10(LY) + 6, '100만 광년'], [Math.log10(LY) + 9, '10억 광년']]) {
+  for (const [v, t] of [[-18, '1 am'], [-15, '1 fm'], [-12, '1 pm'], [-9, '1 nm'], [-6, '1 µm'], [-3, '1 mm'], [0, '1 m'], [3, '1 km'], [6, '1천 km'], [9, '100만 km'], [Math.log10(LY), '1 광년'], [Math.log10(LY) + 3, '1천 광년'], [Math.log10(LY) + 6, '100만 광년'], [Math.log10(LY) + 9, '10억 광년']]) {
     if (v < ZMIN || v > ZMAX) continue; const d = document.createElement('div'); d.className = 'tick'; d.textContent = t; d.dataset.v = v; $('rail').appendChild(d); }
   placeTicks();
 }
 function railPos(v) { const r = $('track'); return r.offsetTop + (v - ZMIN) / (ZMAX - ZMIN) * r.offsetHeight; }
 function placeTicks() { document.querySelectorAll('.tick').forEach(t => t.style.top = railPos(+t.dataset.v) + 'px'); }
-function goTo(i) { tour = false; $('bTour').classList.remove('on'); zt = OBJ[i].fit; hideHelp(); }
+function goTo(i) { stopTour(); zt = OBJ[i].fit; hideHelp(); }
 
 // ===== 조작 =====
-let tour = false, helpShown = true;
+let tour = 0, helpShown = true;
 function hideHelp() { if (helpShown) { helpShown = false; $('help').style.opacity = 0; } }
-function clampZ(v) { return Math.max(ZMIN, Math.min(ZMAX, v)); }
+function clampZ(v) { return LV === 0 ? Math.min(ZMAX, v) : v; }
 cv.addEventListener('wheel', e => { e.preventDefault(); zt = clampZ(zt + e.deltaY * TUNE.wheel * (e.deltaMode ? 30 : 1)); stopTour(); hideHelp(); }, { passive: false });
-const ptrs = new Map(); let pinch0 = 0, drag0 = null, moved = 0;
+const ptrs = new Map(); let pinch0 = 0, moved = 0;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } drag0 = e.clientY; });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
 cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0 > 0) { zt = clampZ(zt - Math.log10(d / pinch0)); pinch0 = d; } moved += 10; }
   else { const dy = e.clientY - prev[1]; moved += Math.abs(dy); zt = clampZ(zt - dy * 3 / CH); }
-  stopTour(); hideHelp(); });
+  if (moved > 6) { stopTour(); hideHelp(); } });
 const endPtr = e => { if (ptrs.has(e.pointerId) && ptrs.size === 1 && moved < 6) clickAt(e.clientX, e.clientY); ptrs.delete(e.pointerId); pinch0 = 0; };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch0 = 0; });
 function clickAt(x, y) { for (let k = hits.length - 1; k >= 0; k--) { const [hx, hy, hw, hh, i] = hits[k]; if (x >= hx && x <= hx + hw && y >= hy - 4 && y <= hy + hh + 40) { if (hh < CH * 2) goTo(i); return; } } }
@@ -640,42 +814,52 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') { goTo(Math.min(OBJ.length - 1, focusIdx(zt) + 1)); e.preventDefault(); }
   if (e.key === 'ArrowLeft') { goTo(Math.max(0, focusIdx(zt) - 1)); e.preventDefault(); }
 });
-function railSet(e) { const r = $('track').getBoundingClientRect(); zt = clampZ(ZMIN + (e.clientY - r.top) / r.height * (ZMAX - ZMIN)); stopTour(); hideHelp(); }
+function railSet(e) { const r = $('track').getBoundingClientRect(); zt = clampZ(ZMIN + Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * (ZMAX - ZMIN)); stopTour(); hideHelp(); }
 $('hitTrack').addEventListener('pointerdown', e => { $('hitTrack').setPointerCapture(e.pointerId); railSet(e); $('hitTrack').onpointermove = railSet; });
 $('hitTrack').addEventListener('pointerup', () => { $('hitTrack').onpointermove = null; });
-function stopTour() { if (tour) { tour = false; $('bTour').classList.remove('on'); $('bTour').textContent = '자동 여행'; } }
-$('bTour').onclick = () => { tour = !tour; if (tour && zt > ZMAX - .3) { zt = z = ZMIN + .3; } $('bTour').classList.toggle('on', tour); $('bTour').textContent = tour ? '멈춤' : '자동 여행'; hideHelp(); };
+function setTour(t) { tour = t; $('bTour').classList.toggle('on', t === 1); $('bDive').classList.toggle('on', t === -1);
+  $('bTour').textContent = t === 1 ? '멈춤' : '자동 여행'; $('bDive').textContent = t === -1 ? '멈춤' : '쿼크 속으로'; }
+function stopTour() { if (tour) setTour(0); }
+$('bTour').onclick = () => { if (tour === 1) return setTour(0); if (LV === 0 && zt > ZMAX - .3) { setLevel(0); z = zt = ZMIN + .5; } setTour(1); hideHelp(); };
+$('bDive').onclick = () => { if (tour === -1) return setTour(0); setTour(-1); hideHelp(); };
 $('bList').onclick = () => $('list').classList.toggle('show');
-const START = OBJ.findIndex(o => o.name === '개미');
-$('bHome').onclick = () => { stopTour(); goTo(START); };
-$('bCopy').onclick = async () => { const url = location.href.split('#')[0] + '#' + zt.toFixed(2);
-  try { await navigator.clipboard.writeText(url); toast('지금 보는 크기의 링크를 복사했습니다'); } catch (e) { toast(url); } };
+const START = REAL.findIndex(o => o.name === '개미');
+$('bHome').onclick = () => { stopTour(); setLevel(0); z = zt = REAL[START].fit; };
+$('bReal').onclick = () => { stopTour(); setLevel(0); z = zt = REAL[REAL.findIndex(o => o.name === '양성자')].fit; };
+function hashStr() { return LV === 0 ? '#' + zt.toFixed(2) : `#${LV},${SEED},${zt.toFixed(2)}`; }
+$('bCopy').onclick = async () => { const url = location.href.split('#')[0] + hashStr();
+  try { await navigator.clipboard.writeText(url); toast(LV > 0 ? '이 쿼크 속 우주로 오는 링크를 복사했습니다' : '지금 보는 크기의 링크를 복사했습니다'); } catch (e) { toast(url); } };
 function toast(t) { const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 1800); }
 
 // ===== 크기·루프 =====
 function resize() {
   DPR = Math.min(2, devicePixelRatio || 1); CW = innerWidth; CH = innerHeight;
   cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR);
-  const keepF = OBJ[0].fit !== undefined ? z - OBJ[focusIdx(z)].fit : 0, keepI = OBJ[0].fit !== undefined ? focusIdx(z) : 0;
-  layout(); if (OBJ[0].fit !== undefined && last) { z = clampZ(OBJ[keepI].fit + keepF); zt = z; }
+  const had = OBJ[0].fit !== undefined && last, fi = had ? focusIdx(z) : 0, off = had ? z - OBJ[fi].fit : 0;
+  layout(); if (had) { z = OBJ[fi].fit + off; zt = z; }
 }
 addEventListener('resize', () => { resize(); placeTicks(); });
 let last = 0, hashT = 0;
 function loop(t) {
   try {
     const dt = Math.min(.05, last ? (t - last) / 1000 : .016); last = t;
-    if (tour) { zt = clampZ(zt + TUNE.tourSpeed * dt); if (zt >= ZMAX) stopTour(); }
+    if (tour === 1) { zt = clampZ(zt + TUNE.tourSpeed * dt); if (LV === 0 && zt >= ZMAX) stopTour(); }
+    if (tour === -1) zt -= TUNE.tourSpeed * 4 * dt;
     z += (zt - z) * Math.min(1, dt * TUNE.ease);
+    checkLevel();
     draw(); updateInfo();
-    $('knob').style.top = ((z - ZMIN) / (ZMAX - ZMIN) * 100) + '%';
-    if (t - hashT > 600) { hashT = t; const h = '#' + z.toFixed(2); if (location.hash !== h && Math.abs(z - zt) < .01) history.replaceState(null, '', h); }
+    $('knob').style.top = (Math.max(0, Math.min(1, (z - ZMIN) / (ZMAX - ZMIN))) * 100) + '%';
+    if (t - hashT > 600) { hashT = t; const h = hashStr(); if (location.hash !== h && Math.abs(z - zt) < .01) history.replaceState(null, '', h); }
   } catch (e) { console.error(e); }
   requestAnimationFrame(loop);
 }
 resize(); buildList();
-const hz = parseFloat(location.hash.slice(1));
-z = zt = isFinite(hz) ? clampZ(hz) : OBJ[START].fit;
-if (isFinite(hz)) hideHelp();
+(() => {
+  const hp = location.hash.slice(1).split(',').map(Number);
+  if (hp.length === 3 && hp.every(isFinite) && hp[0] > 0) { SEED = hp[1] | 0; setLevel(hp[0] | 0); z = zt = hp[2]; hideHelp(); }
+  else if (hp.length === 1 && location.hash.length > 1 && isFinite(hp[0])) { z = zt = clampZ(hp[0]); hideHelp(); }
+  else z = zt = REAL[START].fit;
+})();
 requestAnimationFrame(loop);
 </script>
 <script src="../track.js" defer></script>
