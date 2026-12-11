@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>개미부터 우주까지 — 실제 크기 비교</title>
+<meta name="description" content="대장균부터 관측 가능한 우주까지, 30가지를 실제 크기 그대로 이어서 비교합니다. 스크롤만 내리면 됩니다.">
+<meta property="og:title" content="개미부터 우주까지">
+<meta property="og:description" content="스크롤만 내리면 세균에서 우주 끝까지. 실제 크기 그대로 비교해 보세요.">
+<meta property="og:type" content="website">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#05070d;color:#eef2f7;
+  font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:ns-resize}
+.panel{position:fixed;background:rgba(10,14,24,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.12);border-radius:10px}
+#top{left:14px;top:14px;right:14px;display:flex;align-items:center;gap:10px;padding:9px 12px;flex-wrap:wrap}
+#top h1{font-size:17px;font-weight:800;letter-spacing:-.3px;margin-right:4px}
+#top .sub{font-size:12px;color:#9aa6b8;margin-right:auto}
+button{font:inherit;font-size:13px;font-weight:600;color:#eef2f7;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.16);border-radius:7px;padding:6px 11px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.16)}
+button.on{background:#e8b04a;color:#1a1305;border-color:#e8b04a}
+#info{left:14px;top:72px;width:min(380px,calc(100% - 92px));padding:12px 14px}
+#info .nm{font-size:19px;font-weight:800;letter-spacing:-.3px}
+#info .sz{font-size:14px;color:#e8b04a;font-weight:700;margin-top:2px}
+#info .fc{font-size:13px;line-height:1.55;color:#cfd7e3;margin-top:6px}
+#info .cmp{font-size:12px;color:#8f9bb0;margin-top:6px}
+#rail{right:14px;top:72px;bottom:14px;width:92px;padding:10px 0}
+#track{position:absolute;left:66px;top:14px;bottom:14px;width:3px;background:rgba(255,255,255,.18);border-radius:2px;cursor:pointer}
+#knob{position:absolute;left:-7px;width:17px;height:17px;margin-top:-8px;border-radius:50%;background:#e8b04a;border:2px solid #1a1305;pointer-events:none}
+.tick{position:absolute;right:36px;font-size:10px;color:#9aa6b8;transform:translateY(-50%);white-space:nowrap;pointer-events:none}
+.tick::after{content:"";position:absolute;right:-9px;top:50%;width:5px;height:1px;background:#9aa6b8}
+#hitTrack{position:absolute;left:0;right:0;top:14px;bottom:14px;cursor:pointer}
+#list{right:118px;top:72px;max-height:calc(100% - 90px);overflow:auto;padding:6px;display:none;width:250px}
+#list.show{display:block}
+#list div{padding:6px 9px;border-radius:6px;font-size:13px;display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+#list div:hover{background:rgba(255,255,255,.1)}
+#list div span{color:#9aa6b8;font-size:12px}
+#list div.cur{background:rgba(232,176,74,.18)}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);padding:8px 14px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+#help{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);font-size:12px;color:rgba(255,255,255,.75);
+  text-shadow:0 1px 3px #000;pointer-events:none;transition:opacity .6s}
+@media (max-width:640px){
+  #top h1{font-size:15px} #top .sub{display:none}
+  #top{gap:6px;padding:7px 9px} button{padding:5px 8px;font-size:12px}
+  #info{padding:9px 11px} #info .nm{font-size:16px} #info .fc{font-size:12px}
+  #rail{width:40px} #track{left:18px} .tick{display:none} #list{right:62px}
+  #help{bottom:52px}
+  #info{top:100px;width:calc(100% - 70px)} #info .cmp{display:none} #rail{top:100px}
+}
+</style>
+<script src="../mobile.js"></script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top" class="panel">
+  <h1>개미부터 우주까지</h1><span class="sub">모든 것을 실제 크기 그대로</span>
+  <button id="bTour">자동 여행</button>
+  <button id="bList">목록</button>
+  <button id="bHome">처음으로</button>
+  <button id="bCopy">링크 복사</button>
+</div>
+<div id="info" class="panel"><div class="nm"></div><div class="sz"></div><div class="fc"></div><div class="cmp"></div></div>
+<div id="rail" class="panel"><div id="track"><div id="knob"></div></div><div id="hitTrack"></div></div>
+<div id="list" class="panel"></div>
+<div id="toast" class="panel"></div>
+<div id="help">스크롤을 내리면 더 큰 것으로, 올리면 더 작은 것으로 갑니다</div>
+<script>
+'use strict';
+// ===== 조절값 =====
+const TUNE = {
+  fillH: 0.6,        // 가운데 물체가 화면 높이에서 차지하는 비율
+  baseline: 0.78,    // 바닥선 위치 (화면 위에서부터)
+  gapK: 0.55,        // 물체 사이 간격 (앞 물체 크기의 배수)
+  wheel: 0.0016,     // 휠 한 칸에 움직이는 정도
+  tourSpeed: 0.55,   // 자동 여행 속도 (초당 10배 단위)
+  ease: 7,           // 부드럽게 따라가는 정도
+};
+const LY = 9.4607e15;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let CW = 0, CH = 0, DPR = 1;
+
+// ---- 작은 그리기 도우미 (단위 좌표, y는 위로) ----
+function E(c, x, y, rx, ry, col, rot) { c.beginPath(); c.ellipse(x, y, Math.abs(rx), Math.abs(ry), rot || 0, 0, Math.PI * 2); c.fillStyle = col; c.fill(); }
+function P(c, pts, col, close = true) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); if (close) c.closePath(); if (col) { c.fillStyle = col; c.fill(); } }
+function L(c, pts, col, lw) { P(c, pts, null, false); c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); }
+function R(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+function T(c, s, x, y, px, col, align) { // 글씨는 화면 픽셀 크기로
+  const m = c.getTransform(); const p = m.transformPoint({ x, y });
+  if (px < 7 || p.x < -400 || p.x > CW * DPR + 400) return;
+  c.save(); c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.font = `600 ${px}px "Malgun Gothic",sans-serif`; c.fillStyle = col || '#fff'; c.textAlign = align || 'center'; c.textBaseline = 'middle';
+  c.fillText(s, p.x / DPR, p.y / DPR); c.restore();
+}
+function sphere(c, cx, cy, r, light, dark, mid) {
+  const g = c.createRadialGradient(cx - r * .38, cy + r * .38, r * .05, cx, cy, r);
+  g.addColorStop(0, light); g.addColorStop(.55, mid || light); g.addColorStop(1, dark);
+  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = g; c.fill();
+}
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function gauss(r) { return (r() + r() + r() + r() - 2) / 2; }
+
+// 미리 만든 점들 (은하·우주망·별)
+const GAL = (() => { const r = rng(7), a = []; for (let i = 0; i < 5200; i++) {
+  const arm = i % 4, d = Math.pow(r(), 0.75) * 0.48 + 0.02;
+  const ang = arm * Math.PI / 2 + Math.log(d / 0.02) * 2.3 + gauss(r) * 0.42;
+  const rr = d + gauss(r) * 0.018; a.push(0.5 + Math.cos(ang) * rr, 0.5 + Math.sin(ang) * rr, r()); } return a; })();
+const WEB = (() => { const r = rng(11), nodes = [], a = [];
+  for (let i = 0; i < 70; i++) nodes.push([r(), r()]);
+  for (let i = 0; i < 70; i++) { const n = nodes[i]; for (let k = 0; k < 90; k++) a.push(n[0] + gauss(r) * .014, n[1] + gauss(r) * .014);
+    const m = nodes[(i * 7 + 3) % 70], m2 = nodes[(i * 13 + 5) % 70];
+    for (const q of [m, m2]) { const dx = q[0] - n[0], dy = q[1] - n[1]; if (dx * dx + dy * dy > .09) continue;
+      for (let k = 0; k < 110; k++) { const t = r(); a.push(n[0] + dx * t + gauss(r) * .008, n[1] + dy * t + gauss(r) * .008); } } }
+  return a; })();
+const BG = (() => { const r = rng(3), a = []; for (let i = 0; i < 420; i++) a.push(r(), r(), r() * 1.3 + .3, r()); return a; })();
+const SPOTS = (() => { const r = rng(21), a = []; for (let i = 0; i < 60; i++) a.push(r(), r(), r()); return a; })();
+
+// ===== 물체들 (h: 높이 m, ar: 너비/높이, len: 비교용 길이 m) =====
+const OBJ = [
+ { name: '대장균', size: '길이 2 µm', len: 2e-6, h: 0.9e-6, ar: 3.6,
+   fact: '사람의 장 속에 사는 세균입니다. 꼬리처럼 생긴 편모를 돌려서 헤엄칩니다.',
+   draw(c, px) {
+     for (let k = 0; k < 4; k++) { const y0 = .35 + k * .1, pts = []; for (let i = 0; i <= 24; i++) { const x = 2.35 + i * .05; pts.push(x, y0 + Math.sin(i * .9 + k) * .06 + (x - 2.35) * (k - 1.5) * .12); } L(c, pts, '#5f7f4e', .025); }
+     c.beginPath(); c.roundRect(.1, .18, 2.3, .64, .32); const g = c.createLinearGradient(0, .82, 0, .18); g.addColorStop(0, '#a9cf8f'); g.addColorStop(1, '#5d8a4a'); c.fillStyle = g; c.fill();
+     c.strokeStyle = '#3f6332'; c.lineWidth = .03; c.stroke();
+     const r = rng(5); for (let i = 0; i < 14; i++) E(c, .4 + r() * 1.7, .32 + r() * .36, .04, .03, 'rgba(60,95,45,.55)');
+     L(c, [.5, .5, .9, .56, 1.3, .46, 1.7, .55, 2.0, .48], 'rgba(220,240,200,.6)', .03);
+   } },
+ { name: '적혈구', size: '지름 7.5 µm', len: 7.5e-6, h: 7.5e-6, ar: 1,
+   fact: '피를 붉게 만드는 세포입니다. 가운데가 오목한 원반 모양이고, 피 한 방울에 수억 개가 들어 있습니다.',
+   draw(c) {
+     const g = c.createRadialGradient(.5, .5, .05, .5, .5, .5); g.addColorStop(0, '#d9585a'); g.addColorStop(.3, '#c23a3e'); g.addColorStop(.75, '#a8232b'); g.addColorStop(1, '#7c1219');
+     c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill();
+     E(c, .47, .53, .2, .2, 'rgba(240,140,140,.35)');
+   } },
+ { name: '머리카락 굵기', size: '0.07 mm', len: 7e-5, h: 3.5e-4, ar: 0.2,
+   fact: '머리카락 한 가닥은 보통 0.05~0.1 mm입니다. 겉은 물고기 비늘 같은 얇은 층으로 덮여 있습니다.',
+   draw(c) {
+     const g = c.createLinearGradient(0, 0, .2, 0); g.addColorStop(0, '#2a1a10'); g.addColorStop(.45, '#6b4a33'); g.addColorStop(1, '#24160d');
+     R(c, 0, 0, .2, 1, g);
+     for (let y = .03; y < 1; y += .055) L(c, [0, y, .1, y + .025, .2, y], 'rgba(20,10,5,.6)', .008);
+   } },
+ { name: '모래알', size: '지름 0.5 mm', len: 5e-4, h: 5e-4, ar: 1.2,
+   fact: '지름 0.06~2 mm인 돌 알갱이를 모래라고 부릅니다. 대부분 석영이라는 광물입니다.',
+   draw(c) {
+     P(c, [.1, .05, .55, 0, 1.05, .08, 1.2, .45, 1.0, .9, .55, 1, .15, .82, 0, .4], '#c9a66e');
+     P(c, [.55, 1, 1.0, .9, 1.2, .45, .7, .55], '#e2c48f'); P(c, [.1, .05, .55, 0, .7, .55, 0, .4], '#a7834f');
+     P(c, [.15, .82, .55, 1, .7, .55, 0, .4], '#d8b77f'); E(c, .8, .78, .08, .05, 'rgba(255,250,230,.55)');
+   } },
+ { name: '개미', size: '길이 4 mm', len: 4e-3, h: 1.6e-3, ar: 2.6,
+   fact: '일개미 한 마리는 자기 몸무게의 수십 배를 들 수 있습니다.',
+   draw(c) {
+     const d = '#2a1810', m = '#3d2418';
+     for (const [a, b, e, f, g, h] of [[.95, .55, .78, .38, .55, 0], [1.1, .55, 1.12, .4, 1.05, 0], [1.25, .55, 1.4, .4, 1.8, 0]]) L(c, [a, b, e, f, g, h], d, .045);
+     E(c, 2.0, .55, .52, .33, m); E(c, 1.93, .64, .3, .14, 'rgba(255,220,190,.12)');
+     E(c, 1.45, .62, .09, .11, m); E(c, 1.1, .62, .34, .16, m, -.15); E(c, .52, .72, .27, .22, m);
+     L(c, [.32, .62, .2, .55, .27, .5], d, .04);
+     L(c, [.5, .9, .58, 1.0, .18, .96], d, .03);
+     for (const [a, b, e, f, g, h] of [[.98, .55, .9, .36, .7, 0], [1.13, .55, 1.2, .38, 1.22, 0], [1.28, .55, 1.5, .38, 1.95, 0]]) L(c, [a, b, e, f, g, h], m, .04);
+     E(c, .45, .76, .05, .045, '#120a06');
+   } },
+ { name: '500원 동전', size: '지름 26.5 mm', len: .0265, h: .0265, ar: 1,
+   fact: '우리나라에서 쓰는 동전 중 가장 큽니다. 테두리에 톱니 모양 홈이 있습니다.',
+   draw(c, px) {
+     sphere(c, .5, .5, .5, '#f1f3f5', '#8b9097', '#c9cdd2');
+     c.beginPath(); c.arc(.5, .5, .43, 0, 7); c.strokeStyle = 'rgba(90,95,102,.6)'; c.lineWidth = .012; c.stroke();
+     T(c, '500', .5, .5, Math.min(.28 / px, 900), 'rgba(80,86,94,.85)');
+   } },
+ { name: '고양이', size: '앉은키 약 30 cm', len: .3, h: .32, ar: .85,
+   fact: '고양이는 제자리에서 자기 키의 몇 배 높이까지 뛰어오를 수 있습니다.',
+   draw(c) {
+     const f = '#8c8476', d = '#5e574c';
+     L(c, [.62, .06, .78, .12, .82, .3, .74, .44], f, .07);
+     E(c, .42, .3, .26, .3, f); E(c, .42, .25, .14, .2, '#a39b8c');
+     for (let i = 0; i < 4; i++) L(c, [.2 + i * .1, .52, .25 + i * .1, .35], d, .03);
+     E(c, .32, .04, .08, .04, d); E(c, .5, .04, .08, .04, d);
+     E(c, .32, .7, .17, .15, f);
+     P(c, [.18, .76, .17, .96, .28, .84], f); P(c, [.46, .76, .47, .96, .36, .84], f);
+     P(c, [.2, .8, .2, .9, .26, .84], '#b58c7a'); P(c, [.44, .8, .44, .9, .38, .84], '#b58c7a');
+     E(c, .26, .72, .025, .02, '#2b3b20'); E(c, .38, .72, .025, .02, '#2b3b20');
+     E(c, .32, .65, .018, .012, '#6b4b44');
+   } },
+ { name: '사람', size: '키 1.7 m', len: 1.7, h: 1.7, ar: .32,
+   fact: '어른의 평균 키는 약 1.7 m입니다. 지금까지 가장 키가 컸던 사람은 2.72 m였습니다.',
+   draw(c) {
+     R(c, .095, .02, .06, .48, '#2f3a4e'); R(c, .165, .02, .06, .48, '#2f3a4e');
+     R(c, .085, 0, .075, .03, '#1d1d22'); R(c, .16, 0, .075, .03, '#1d1d22');
+     c.beginPath(); c.roundRect(.085, .48, .15, .35, .03); c.fillStyle = '#4f7a9a'; c.fill();
+     c.beginPath(); c.roundRect(.05, .52, .042, .3, .02); c.fill(); c.beginPath(); c.roundRect(.228, .52, .042, .3, .02); c.fill();
+     E(c, .071, .5, .02, .025, '#d8a988'); E(c, .249, .5, .02, .025, '#d8a988');
+     R(c, .145, .82, .03, .04, '#d8a988'); E(c, .16, .92, .058, .068, '#e0b493');
+     c.beginPath(); c.ellipse(.16, .945, .062, .055, 0, 0, Math.PI); c.fillStyle = '#2a1c14'; c.fill();
+   } },
+ { name: '기린', size: '키 5.5 m', len: 5.5, h: 5.5, ar: .85,
+   fact: '땅 위에서 가장 키가 큰 동물입니다. 목뼈 개수는 사람과 똑같이 7개입니다.',
+   draw(c) {
+     const y = '#d9a54e', b = '#8a5524';
+     for (const x of [.32, .38, .62, .7]) { R(c, x, 0, .035, .42, x === .38 || x === .7 ? '#c48f3f' : y); R(c, x - .003, 0, .04, .025, '#3a2a1a'); }
+     L(c, [.78, .5, .82, .3], b, .012);
+     P(c, [.28, .5, .38, .55, .2, .93, .12, .9], y);
+     E(c, .52, .48, .28, .11, y);
+     E(c, .12, .93, .075, .032, y, .35); R(c, .13, .96, .012, .04, b); R(c, .155, .955, .012, .04, b);
+     c.save(); c.beginPath(); c.ellipse(.52, .48, .28, .11, 0, 0, 7); c.moveTo(.28, .5); c.lineTo(.38, .55); c.lineTo(.2, .93); c.lineTo(.12, .9); c.clip();
+     const r = rng(9); for (let i = 0; i < 26; i++) { const cx = .15 + r() * .65, cy = .38 + r() * .55; P(c, [cx - .03, cy - .02, cx + .02, cy - .03, cx + .035, cy + .01, cx, cy + .03, cx - .03, cy + .02], b); }
+     c.restore(); E(c, .09, .94, .008, .008, '#1a120a');
+   } },
+ { name: '시내버스', size: '길이 11 m', len: 11, h: 3.2, ar: 3.5,
+   fact: '시내버스는 길이 약 11 m, 높이 약 3.2 m입니다. 50명 넘게 탈 수 있습니다.',
+   draw(c) {
+     c.beginPath(); c.roundRect(.05, .1, 3.4, .88, .08); c.fillStyle = '#2d6db0'; c.fill();
+     R(c, .05, .1, 3.4, .14, '#25578c');
+     for (let i = 0; i < 7; i++) R(c, .55 + i * .4, .52, .34, .36, '#9fc3dc');
+     R(c, .08, .45, .3, .45, '#9fc3dc'); R(c, .4, .12, .14, .76, '#7ea6c4'); R(c, 1.85, .12, .14, .76, '#7ea6c4');
+     for (const x of [.75, 2.8]) { E(c, x, .16, .17, .17, '#1c1c1f'); E(c, x, .16, .08, .08, '#8d929a'); }
+     R(c, 3.38, .25, .06, .1, '#f2d27a');
+   } },
+ { name: '대왕고래', size: '길이 30 m', len: 30, h: 5.5, ar: 5.5,
+   fact: '지금까지 알려진 동물 가운데 가장 큽니다. 무게는 150톤이 넘기도 합니다.',
+   draw(c) {
+     c.beginPath(); c.moveTo(.02, .42);
+     c.bezierCurveTo(.1, .8, .9, .9, 1.8, .88); c.bezierCurveTo(3, .84, 4.2, .62, 4.75, .52);
+     c.lineTo(5.42, .95); c.quadraticCurveTo(5.3, .55, 5.48, .1); c.lineTo(4.75, .44);
+     c.bezierCurveTo(4, .2, 2.8, .1, 1.6, .12); c.bezierCurveTo(.8, .14, .1, .2, .02, .42); c.closePath();
+     const g = c.createLinearGradient(0, .9, 0, .1); g.addColorStop(0, '#5a7790'); g.addColorStop(.6, '#46617a'); g.addColorStop(1, '#9fb2c0'); c.fillStyle = g; c.fill();
+     for (let i = 0; i < 9; i++) L(c, [.3 + i * .06, .25 - i * .005, 1.6 + i * .05, .18 + i * .012], 'rgba(220,230,240,.35)', .012);
+     P(c, [3.55, .73, 3.75, .82, 3.8, .7], '#46617a');
+     E(c, .9, .42, .035, .025, '#1c2733'); L(c, [.06, .44, .7, .38], 'rgba(30,40,55,.6)', .02);
+   } },
+ { name: '25층 아파트', size: '높이 약 75 m', len: 75, h: 75, ar: .45,
+   fact: '한 층 높이가 약 3 m라서 25층이면 약 75 m가 됩니다.',
+   draw(c) {
+     R(c, .02, 0, .41, .97, '#dcd6c9'); R(c, .02, .97, .41, .03, '#b9b2a3'); R(c, .15, .97, .12, .03, '#9a9385');
+     for (let f = 0; f < 25; f++) { const y = .015 + f * .0382; R(c, .02, y + .033, .41, .004, '#c3bcae');
+       for (let i = 0; i < 5; i++) R(c, .045 + i * .078, y + .008, .05, .022, f % 3 === 1 && i === 2 ? '#e8d9a6' : '#6f8696'); }
+     R(c, .02, 0, .41, .015, '#8e877a');
+   } },
+ { name: '남산서울타워', size: '높이 236.7 m', len: 236.7, h: 236.7, ar: .16,
+   fact: '타워만의 높이는 236.7 m입니다. 남산 위에 서 있어서 꼭대기는 바다 높이로 약 480 m입니다.',
+   draw(c) {
+     P(c, [.05, 0, .11, 0, .09, .6, .07, .6], '#e9ebee'); P(c, [.08, 0, .11, 0, .09, .6, .08, .6], '#c9ced5');
+     R(c, .035, .6, .09, .025, '#d4d8de'); R(c, .02, .625, .12, .05, '#7f8ea0'); R(c, .03, .675, .1, .03, '#d4d8de'); R(c, .045, .705, .07, .02, '#7f8ea0');
+     R(c, .071, .725, .018, .12, '#e9ebee');
+     for (let i = 0; i < 6; i++) R(c, .076, .845 + i * .026, .008, .026, i % 2 ? '#f4f4f4' : '#c8423a');
+   } },
+ { name: '롯데월드타워', size: '높이 555 m', len: 555, h: 555, ar: .16,
+   fact: '123층, 높이 555 m. 우리나라에서 가장 높은 건물입니다.',
+   draw(c) {
+     c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(.015, .6, .068, .95); c.lineTo(.092, .95); c.quadraticCurveTo(.145, .6, .16, 0); c.closePath();
+     const g = c.createLinearGradient(0, 0, .16, 0); g.addColorStop(0, '#c8d3dc'); g.addColorStop(.5, '#eef3f6'); g.addColorStop(1, '#93a4b2'); c.fillStyle = g; c.fill();
+     L(c, [.08, 0, .08, .95], 'rgba(90,110,125,.5)', .003);
+     for (let y = .05; y < .93; y += .06) { const w = .08 - .065 * Math.pow(y / .95, 2.2); L(c, [.08 - w, y, .08 + w, y], 'rgba(120,140,155,.25)', .002); }
+     L(c, [.068, .95, .072, 1], '#a9b6c1', .004); L(c, [.092, .95, .088, 1], '#a9b6c1', .004);
+   } },
+ { name: '부르즈 할리파', size: '높이 828 m', len: 828, h: 828, ar: .12,
+   fact: '아랍에미리트 두바이에 있는, 세계에서 가장 높은 건물입니다. 2010년에 문을 열었습니다.',
+   draw(c) {
+     const ws = [1, .84, .7, .58, .47, .37, .28, .21, .15, .1], ys = [0, .12, .24, .35, .45, .54, .62, .69, .75, .8];
+     for (let i = 0; i < ws.length; i++) { const w = .12 * ws[i], top = i + 1 < ys.length ? ys[i + 1] : .84;
+       const g = c.createLinearGradient(.06 - w / 2, 0, .06 + w / 2, 0); g.addColorStop(0, '#9aa7b3'); g.addColorStop(.45, '#e4e9ee'); g.addColorStop(1, '#7c8996');
+       R(c, .06 - w / 2, ys[i], w, top - ys[i], g); }
+     P(c, [.055, .84, .065, .84, .0605, 1], '#cdd5dc');
+   } },
+ { name: '한라산', size: '높이 1,947 m', len: 1947, h: 1947, ar: 6,
+   fact: '남한에서 가장 높은 산입니다. 꼭대기에 백록담이라는 화구호가 있습니다.',
+   draw(c) {
+     c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(1.2, .08, 2.2, .45, 2.8, .95); c.lineTo(2.9, .99); c.lineTo(3.0, .955); c.lineTo(3.1, .99); c.lineTo(3.2, .95);
+     c.bezierCurveTo(3.8, .45, 4.8, .08, 6, 0); c.closePath();
+     const g = c.createLinearGradient(0, 1, 0, 0); g.addColorStop(0, '#7f7a62'); g.addColorStop(.25, '#4f6b3d'); g.addColorStop(1, '#2f5a32'); c.fillStyle = g; c.fill();
+   } },
+ { name: '에베레스트', size: '높이 8,849 m', len: 8849, h: 8849, ar: 2.4,
+   fact: '세계에서 가장 높은 산입니다. 2020년에 다시 잰 높이가 8,849 m입니다.',
+   draw(c) {
+     const pts = [0, 0, .35, .3, .55, .42, .75, .62, .95, .7, 1.1, .88, 1.2, 1, 1.32, .86, 1.5, .8, 1.65, .66, 1.85, .55, 2.05, .3, 2.4, 0];
+     c.save(); P(c, pts); const g = c.createLinearGradient(0, 1, 0, 0); g.addColorStop(0, '#6d7684'); g.addColorStop(1, '#3d4552'); c.fillStyle = g; c.fill(); c.clip();
+     P(c, [0, .62, .5, .58, .8, .66, 1, .6, 1.2, .7, 1.45, .6, 1.7, .66, 2.4, .6, 2.4, 1.1, 0, 1.1], '#eef3f8');
+     P(c, [1.2, 1, 1.32, .86, 1.5, .8, 1.45, .6, 1.2, .7], '#c3ced9');
+     c.restore();
+   } },
+ { name: '제주도 (위에서 본 모양)', size: '동서 약 73 km', len: 73000, h: 31000, ar: 2.35,
+   fact: '우리나라에서 가장 큰 섬입니다. 동서로 약 73 km, 남북으로 약 31 km입니다.',
+   draw(c) {
+     R(c, 0, 0, 2.35, 1, '#2a5f86');
+     const pts = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; const r = 1 + Math.sin(a * 3 + 1) * .05 + Math.sin(a * 7) * .03;
+       pts.push(1.175 + Math.cos(a) * 1.07 * r, .5 + Math.sin(a) * .42 * r * (Math.cos(a) > .6 ? .8 : 1) + (Math.cos(a) > 0 ? .05 : 0) * Math.cos(a)); }
+     P(c, pts, '#d9c98f'); c.save(); c.scale(1, 1); for (let i = 0; i < pts.length; i += 2) { pts[i] = 1.175 + (pts[i] - 1.175) * .96; pts[i + 1] = .5 + (pts[i + 1] - .5) * .93; } P(c, pts, '#4e7d43'); c.restore();
+     const g = c.createRadialGradient(1.12, .48, .02, 1.12, .48, .4); g.addColorStop(0, '#6d6a55'); g.addColorStop(.4, '#3c6a36'); g.addColorStop(1, 'rgba(78,125,67,0)'); c.fillStyle = g; c.fillRect(.6, 0, 1.1, 1);
+   } },
+ { name: '우주가 시작되는 높이', size: '땅에서 100 km', len: 1e5, h: 1e5, ar: .3,
+   fact: '땅에서 100 km 위(카르만 선)부터를 보통 우주라고 합니다. 여객기는 약 11 km 높이로 납니다.',
+   draw(c, px) {
+     const g = c.createLinearGradient(0, 0, 0, 1); g.addColorStop(0, '#8cc4ec'); g.addColorStop(.12, '#4f8fc9'); g.addColorStop(.45, '#14305a'); g.addColorStop(.85, '#03060f'); g.addColorStop(1, '#000');
+     R(c, 0, 0, .3, 1, g);
+     c.setLineDash([.01, .008]); L(c, [0, 1, .3, 1], '#fff', .004); L(c, [0, .11, .3, .11], 'rgba(255,255,255,.7)', .003); c.setLineDash([]);
+     T(c, '여객기 11 km', .15, .14, Math.min(13, .03 / px), '#fff');
+   } },
+ { name: '달', size: '지름 3,474 km', len: 3.474e6, h: 3.474e6, ar: 1,
+   fact: '지구 지름의 약 4분의 1입니다. 언제나 같은 쪽 얼굴만 지구를 향합니다.',
+   draw(c) {
+     sphere(c, .5, .5, .5, '#e6e4df', '#4f4e4b', '#b4b1aa');
+     c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.clip();
+     for (const [x, y, r] of [[.35, .62, .13], [.55, .72, .08], [.62, .45, .1], [.3, .38, .07], [.7, .28, .06]]) E(c, x, y, r, r * .85, 'rgba(90,88,84,.35)');
+     for (let i = 0; i < 20; i++) { const s = SPOTS; E(c, s[i * 3], s[i * 3 + 1], .015 + s[i * 3 + 2] * .03, .015 + s[i * 3 + 2] * .03, 'rgba(60,58,55,.25)'); }
+     c.restore();
+   } },
+ { name: '지구', size: '지름 12,742 km', len: 1.2742e7, h: 1.2742e7, ar: 1,
+   fact: '우리가 사는 행성입니다. 한 바퀴 둘레는 약 4만 km입니다.',
+   draw(c) {
+     sphere(c, .5, .5, .5, '#4d9ad8', '#0b2347', '#2563a6');
+     c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.clip();
+     P(c, [.18, .78, .3, .86, .42, .8, .4, .66, .32, .56, .36, .44, .3, .3, .22, .34, .2, .5, .14, .62], '#5c8a4a');
+     P(c, [.55, .82, .7, .9, .86, .8, .82, .66, .7, .62, .64, .5, .7, .36, .62, .22, .54, .3, .56, .5, .5, .62], '#6b8f4e');
+     P(c, [.6, .5, .66, .44, .62, .36], '#a59565');
+     E(c, .5, .03, .3, .06, '#eef3f6'); E(c, .5, .98, .25, .05, '#eef3f6');
+     for (const [x, y, w] of [[.3, .7, .14], [.68, .55, .16], [.45, .25, .2], [.8, .3, .1]]) E(c, x, y, w, .025, 'rgba(255,255,255,.55)', -.2);
+     c.restore();
+     const g = c.createRadialGradient(.5, .5, .46, .5, .5, .52); g.addColorStop(0, 'rgba(120,180,255,0)'); g.addColorStop(1, 'rgba(120,180,255,.35)');
+     c.beginPath(); c.arc(.5, .5, .52, 0, 7); c.fillStyle = g; c.fill();
+   } },
+ { name: '목성', size: '지름 139,820 km', len: 1.3982e8, h: 1.3982e8, ar: 1,
+   fact: '태양계에서 가장 큰 행성입니다. 지구 약 11개를 나란히 놓은 너비입니다.',
+   draw(c) {
+     c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.clip();
+     const cols = ['#e3d2b4', '#b98a5e', '#efe2c8', '#a8744b', '#e8d6b6', '#c39a70', '#f0e4cc', '#b07c55', '#e2cfae', '#caa784'];
+     for (let i = 0; i < 10; i++) R(c, 0, i * .1, 1, .1, cols[i]);
+     E(c, .62, .32, .09, .05, '#b5543a');
+     const g = c.createRadialGradient(.32, .68, .05, .5, .5, .55); g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(.7, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); R(c, 0, 0, 1, 1, g);
+     c.restore();
+   } },
+ { name: '태양', size: '지름 약 139만 km', len: 1.3927e9, h: 1.3927e9, ar: 1,
+   fact: '지구 109개를 나란히 놓은 너비입니다. 태양계 전체 질량의 99.8%가 태양에 있습니다.',
+   draw(c) {
+     const g0 = c.createRadialGradient(.5, .5, .45, .5, .5, .62); g0.addColorStop(0, 'rgba(255,200,90,.6)'); g0.addColorStop(1, 'rgba(255,160,40,0)');
+     c.beginPath(); c.arc(.5, .5, .62, 0, 7); c.fillStyle = g0; c.fill();
+     const g = c.createRadialGradient(.5, .5, .05, .5, .5, .5); g.addColorStop(0, '#fff6d6'); g.addColorStop(.6, '#ffcc4d'); g.addColorStop(1, '#f08a1c');
+     c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill();
+     E(c, .62, .58, .02, .015, 'rgba(120,50,0,.5)'); E(c, .66, .56, .012, .01, 'rgba(120,50,0,.5)');
+   } },
+ { name: '베텔게우스', size: '지름 약 10억 km', len: 1.06e12, h: 1.06e12, ar: 1,
+   fact: '오리온자리의 붉은 초거성입니다. 태양 자리에 두면 화성 궤도를 넘어 목성 궤도 가까이까지 덮습니다. (크기는 추정값)',
+   draw(c) {
+     const g0 = c.createRadialGradient(.5, .5, .4, .5, .5, .6); g0.addColorStop(0, 'rgba(255,110,60,.45)'); g0.addColorStop(1, 'rgba(255,80,40,0)');
+     c.beginPath(); c.arc(.5, .5, .6, 0, 7); c.fillStyle = g0; c.fill();
+     sphere(c, .5, .5, .5, '#ffb070', '#8a2210', '#e0612c');
+     c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.clip();
+     for (let i = 0; i < 30; i++) { const s = SPOTS; E(c, s[i * 3] * .9 + .05, s[i * 3 + 1] * .9 + .05, .04 + s[i * 3 + 2] * .1, .04 + s[i * 3 + 2] * .08, i % 2 ? 'rgba(255,200,140,.15)' : 'rgba(110,20,5,.18)'); }
+     c.restore();
+   } },
+ { name: '태양계', size: '해왕성 궤도 지름 약 90억 km', len: 9.0e12, h: 9.0e12, ar: 1,
+   fact: '태양에서 가장 먼 행성 해왕성의 궤도까지입니다. 빛의 속도로 가로지르는 데도 8시간이 넘게 걸립니다.',
+   draw(c, px) {
+     const au = [.387, .723, 1, 1.524, 5.2, 9.58, 19.2, 30.07], col = ['#a9a39b', '#e6c98d', '#5c9ce0', '#d0643a', '#d9b98a', '#e4cf96', '#9fd6de', '#5577d6'], ang = [.4, 2.1, 3.7, 5.2, 1.0, 2.6, 4.4, 5.9];
+     for (let i = 0; i < 8; i++) { const r = au[i] / 30.07 * .5; c.beginPath(); c.arc(.5, .5, r, 0, 7); c.strokeStyle = 'rgba(160,190,230,.35)'; c.lineWidth = 1.1 * px; c.stroke();
+       E(c, .5 + Math.cos(ang[i]) * r, .5 + Math.sin(ang[i]) * r, 2.6 * px, 2.6 * px, col[i]); }
+     E(c, .5, .5, 4 * px, 4 * px, '#ffd560');
+     T(c, '해왕성', .5 + Math.cos(ang[7]) * .5, .5 + Math.sin(ang[7]) * .5 + 14 * px, 11, '#b9c8e8');
+   } },
+ { name: '가장 가까운 별까지', size: '4.24 광년', len: 4.24 * LY, h: 4.24 * LY / 10, ar: 10,
+   fact: '태양에서 가장 가까운 별은 프록시마 센타우리입니다. 1광년은 빛이 1년 동안 가는 거리로, 약 9조 4600억 km입니다.',
+   draw(c, px) {
+     c.setLineDash([6 * px, 6 * px]); L(c, [.2, .5, 9.8, .5], 'rgba(200,210,230,.5)', 1.2 * px); c.setLineDash([]);
+     E(c, .2, .5, 5 * px, 5 * px, '#ffd560'); E(c, 9.8, .5, 4 * px, 4 * px, '#ff6a45');
+     T(c, '태양', .2, .5 + 16 * px, 12, '#ffe7a0'); T(c, '프록시마 센타우리', 9.8, .5 + 16 * px, 12, '#ffb39f');
+   } },
+ { name: '오리온 대성운', size: '지름 약 24 광년', len: 24 * LY, h: 24 * LY, ar: 1,
+   fact: '새로운 별들이 태어나는 거대한 가스 구름입니다. 겨울밤 오리온자리에서 맨눈으로도 희미하게 보입니다.',
+   draw(c, px) {
+     c.save(); c.globalCompositeOperation = 'lighter';
+     const blobs = [[.5, .5, .45, '180,70,110', .4], [.42, .58, .3, '220,110,150', .4], [.58, .42, .28, '90,160,190', .35], [.5, .55, .14, '255,220,200', .55], [.35, .35, .2, '150,60,100', .3], [.68, .66, .2, '110,90,170', .3]];
+     for (const [x, y, r, rgb, a] of blobs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+     c.restore();
+     for (let i = 0; i < 40; i++) { const s = SPOTS[i % 60 * 3 + 2]; E(c, .2 + SPOTS[(i * 3) % 180] * .6, .2 + SPOTS[(i * 3 + 1) % 180] * .6, (.6 + s) * px, (.6 + s) * px, '#fff'); }
+   } },
+ { name: '우리은하', size: '지름 약 10만 광년', len: 1e5 * LY, h: 1e5 * LY, ar: 1,
+   fact: '별이 수천억 개 모인 은하입니다. 태양은 그중 하나이고, 중심에서 약 2만 6천 광년 떨어져 있습니다.',
+   draw(c, px) { drawGalaxy(c, .5, .5, 1, 0, px); E(c, .5 + .26 * Math.cos(-.6), .5 + .26 * Math.sin(-.6), 3 * px, 3 * px, '#ffd560'); T(c, '태양', .5 + .26 * Math.cos(-.6) + 22 * px, .5 + .26 * Math.sin(-.6), 11, '#ffe7a0'); } },
+ { name: '안드로메다 은하까지', size: '약 250만 광년', len: 2.5e6 * LY, h: 2.5e6 * LY / 9.46, ar: 10.3,
+   fact: '가장 가까운 큰 이웃 은하입니다. 우리은하와 안드로메다는 서로 가까워지고 있습니다.',
+   draw(c, px) {
+     c.setLineDash([6 * px, 6 * px]); L(c, [.6, .5, 9.2, .5], 'rgba(200,210,230,.45)', 1.2 * px); c.setLineDash([]);
+     drawGalaxy(c, .2, .5, .38, 0, px); drawGalaxy(c, 9.66, .5, .83, .6, px, .35);
+     T(c, '우리은하', .2, .5 + .3 + 10 * px, 12, '#cfe0ff'); T(c, '안드로메다', 9.66, .5 + .3 + 10 * px, 12, '#cfe0ff');
+   } },
+ { name: '관측 가능한 우주', size: '지름 약 930억 광년', len: 9.3e10 * LY, h: 9.3e10 * LY, ar: 1,
+   fact: '우리가 볼 수 있는 가장 먼 곳까지의 크기입니다. 실처럼 이어진 은하 무리가 그물처럼 퍼져 있습니다. 그 바깥에도 우주는 더 있을 수 있습니다.',
+   draw(c, px) {
+     c.save(); c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = '#05060c'; c.fill(); c.clip();
+     c.globalCompositeOperation = 'lighter';
+     for (let i = 0; i < WEB.length; i += 80) { const x = WEB[i], y = WEB[i + 1], g = c.createRadialGradient(x, y, 0, x, y, .06); g.addColorStop(0, 'rgba(120,140,255,.22)'); g.addColorStop(1, 'rgba(120,140,255,0)'); c.fillStyle = g; c.fillRect(x - .06, y - .06, .12, .12); }
+     c.globalCompositeOperation = 'source-over';
+     const d = Math.max(px * 1.2, .0015);
+     for (let i = 0; i < WEB.length; i += 2) { const x = WEB[i], y = WEB[i + 1]; c.fillStyle = i % 6 ? 'rgba(150,170,255,.55)' : 'rgba(255,220,180,.75)'; c.fillRect(x, y, d, d); }
+     c.restore();
+     const g = c.createRadialGradient(.5, .5, .44, .5, .5, .5); g.addColorStop(0, 'rgba(255,120,60,0)'); g.addColorStop(1, 'rgba(255,120,60,.5)');
+     c.beginPath(); c.arc(.5, .5, .5, 0, 7); c.fillStyle = g; c.fill();
+   } },
+];
+function drawGalaxy(c, cx, cy, size, rot, px, squash) {
+  const sq = squash || 1, cs = Math.cos(rot), sn = Math.sin(rot);
+  const g = c.createRadialGradient(cx, cy, 0, cx, cy, size * .5);
+  g.addColorStop(0, 'rgba(255,235,200,.95)'); g.addColorStop(.12, 'rgba(255,210,160,.45)'); g.addColorStop(.5, 'rgba(120,140,220,.12)'); g.addColorStop(1, 'rgba(80,100,200,0)');
+  c.save(); c.translate(cx, cy); c.rotate(rot); c.scale(1, sq); c.translate(-cx, -cy); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, size * .5, 0, 7); c.fill(); c.restore();
+  const d = Math.max(px * 1.1, size * .002);
+  for (let i = 0; i < GAL.length; i += 3) {
+    let x = (GAL[i] - .5) * size, y = (GAL[i + 1] - .5) * size * sq; const X = cx + x * cs - y * sn, Y = cy + x * sn + y * cs;
+    const b = GAL[i + 2]; c.fillStyle = b > .85 ? 'rgba(255,200,215,.8)' : b > .4 ? 'rgba(200,215,255,.6)' : 'rgba(255,240,210,.55)'; c.fillRect(X, Y, d, d);
+  }
+}
+
+// ===== 배치 =====
+let ZMIN = 0, ZMAX = 0;
+function layout() {
+  const asp = CW / CH;
+  let x = 0;
+  OBJ.forEach((o, i) => {
+    o.w = o.h * o.ar;
+    if (i === 0) o.x = o.w / 2;
+    else { const p = OBJ[i - 1]; o.x = p.x + p.w / 2 + TUNE.gapK * Math.max(p.w, p.h) + o.w / 2; }
+    const usable = TUNE.baseline - 0.12;
+    o.fit = Math.log10(Math.max(o.h / Math.min(TUNE.fillH, usable), o.w / (asp * 0.82)));
+    if (i > 0 && o.fit < OBJ[i - 1].fit + .05) o.fit = OBJ[i - 1].fit + .05;
+  });
+  ZMIN = OBJ[0].fit - .4; ZMAX = OBJ[OBJ.length - 1].fit + .25;
+  buildTicks();
+}
+function camX(z) {
+  if (z <= OBJ[0].fit) return OBJ[0].x;
+  for (let i = 0; i < OBJ.length - 1; i++) {
+    const a = OBJ[i], b = OBJ[i + 1];
+    if (z <= b.fit) { const t = (Math.pow(10, z) - Math.pow(10, a.fit)) / (Math.pow(10, b.fit) - Math.pow(10, a.fit)); return a.x + (b.x - a.x) * t; }
+  }
+  return OBJ[OBJ.length - 1].x;
+}
+function focusIdx(z) { let best = 0, bd = 1e9; OBJ.forEach((o, i) => { const d = Math.abs(o.fit - z); if (d < bd) { bd = d; best = i; } }); return best; }
+
+// ===== 그리기 =====
+function lerpCol(stops, z) {
+  if (z <= stops[0][0]) return stops[0][1];
+  for (let i = 0; i < stops.length - 1; i++) { const [z0, c0] = stops[i], [z1, c1] = stops[i + 1];
+    if (z <= z1) { const t = (z - z0) / (z1 - z0); return c0.map((v, k) => Math.round(v + (c1[k] - v) * t)); } }
+  return stops[stops.length - 1][1];
+}
+const SKY_TOP = [[-7, [206, 216, 224]], [-3.2, [206, 216, 224]], [-1.6, [120, 176, 222]], [3.3, [92, 152, 210]], [4.6, [12, 22, 48]], [5.6, [3, 5, 12]]];
+const SKY_BOT = [[-7, [232, 238, 242]], [-3.2, [232, 238, 242]], [-1.6, [196, 222, 240]], [3.3, [176, 210, 236]], [4.6, [40, 70, 120]], [5.6, [5, 8, 16]]];
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let z = 0, zt = 0, hits = [];
+function fmtLen(m) {
+  const pick = (v, u) => { const k = Math.pow(10, Math.floor(Math.log10(v))); const n = v / k; const nice = n >= 5 ? 5 : n >= 2 ? 2 : 1; return [nice * k, u]; };
+  const ly = m / LY;
+  let val, unit;
+  if (m < 1e-3) [val, unit] = [m * 1e6, 'µm']; else if (m < 1e-2) [val, unit] = [m * 1e3, 'mm']; else if (m < 1) [val, unit] = [m * 100, 'cm'];
+  else if (m < 1e3) [val, unit] = [m, 'm']; else if (ly < .05) [val, unit] = [m / 1e3, 'km']; else [val, unit] = [ly, '광년'];
+  const [nv] = pick(val); const factor = { 'µm': 1e-6, 'mm': 1e-3, 'cm': 1e-2, 'm': 1, 'km': 1e3, '광년': LY }[unit];
+  return [nv * factor, korNum(nv) + ' ' + unit];
+}
+function korNum(v) {
+  if (v >= 1e12) return trim(v / 1e12) + '조'; if (v >= 1e8) return trim(v / 1e8) + '억'; if (v >= 1e4) return trim(v / 1e4) + '만';
+  return v >= 1 ? Math.round(v).toLocaleString('ko-KR') : String(+v.toPrecision(2));
+}
+function trim(v) { return String(+v.toPrecision(3)).replace(/\.0+$/, ''); }
+
+function draw() {
+  const V = Math.pow(10, z), s = CH / V, cx = camX(z), base = CH * TUNE.baseline;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const top = lerpCol(SKY_TOP, z), bot = lerpCol(SKY_BOT, z);
+  const g = ctx.createLinearGradient(0, 0, 0, base); g.addColorStop(0, `rgb(${top})`); g.addColorStop(1, `rgb(${bot})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
+  const sa = smooth(4.3, 5.6, z);
+  if (sa > 0) for (let i = 0; i < BG.length; i += 4) { ctx.globalAlpha = sa * (.35 + BG[i + 3] * .65); ctx.fillStyle = '#fff'; const r = BG[i + 2]; ctx.fillRect(BG[i] * CW, BG[i + 1] * CH, r, r); }
+  ctx.globalAlpha = 1;
+  const ga = 1 - smooth(4.4, 5.3, z);
+  if (ga > 0) { const gg = ctx.createLinearGradient(0, base, 0, CH); const mic = z < -2.2;
+    gg.addColorStop(0, mic ? 'rgba(120,128,136,' + ga + ')' : 'rgba(86,74,58,' + ga + ')'); gg.addColorStop(1, mic ? 'rgba(70,76,84,' + ga + ')' : 'rgba(48,40,32,' + ga + ')');
+    ctx.fillStyle = gg; ctx.fillRect(0, base, CW, CH - base);
+    ctx.fillStyle = `rgba(255,255,255,${.25 * ga})`; ctx.fillRect(0, base, CW, 1); }
+  else { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(0, base, CW, 1); }
+
+  hits = []; const labels = [];
+  OBJ.forEach((o, i) => {
+    const sh = o.h * s, sw = o.w * s, sx = CW / 2 + (o.x - o.w / 2 - cx) * s;
+    if (sh < 0.35 && sw < 0.35) return; if (sx > CW || sx + sw < 0 || sh > 3e6) return;
+    if (sh < 1.5 && sw < 1.5) { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(sx, base - Math.max(1, sh), Math.max(1, sw), Math.max(1, sh)); return; }
+    const u = o.h * s; // 단위 1 = u 픽셀
+    ctx.save(); ctx.setTransform(DPR * u, 0, 0, -DPR * u, DPR * sx, DPR * base);
+    try { o.draw(ctx, 1 / u); } catch (e) { console.error(o.name, e); }
+    ctx.restore();
+    hits.push([sx, base - sh, sw, sh, i]);
+    if (sh > 14 || sw > 40) labels.push([i, sx, sw, sh]);
+  });
+  // 이름표: 큰 것부터, 겹치면 작은 것 생략
+  labels.sort((a, b) => b[3] - a[3]); const used = [];
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const [i, sx, sw, sh] of labels) {
+    const o = OBJ[i]; let lx = sx + sw / 2; lx = Math.max(Math.max(sx, 70), Math.min(Math.min(sx + sw, CW - 70), lx));
+    const fs = Math.max(11, Math.min(16, 10 + Math.log10(sh) * 2.4)); ctx.font = `700 ${fs}px "Malgun Gothic",sans-serif`;
+    const w = Math.max(ctx.measureText(o.name).width, ctx.measureText(o.size).width * .85) + 10, box = [lx - w / 2, base + 8, w, fs * 2.4];
+    if (used.some(b => box[0] < b[0] + b[2] && b[0] < box[0] + box[2])) continue; used.push(box);
+    ctx.fillStyle = '#fff'; ctx.fillText(o.name, lx, base + 9);
+    ctx.font = `600 ${fs * .82}px "Malgun Gothic",sans-serif`; ctx.fillStyle = '#e8b04a'; ctx.fillText(o.size, lx, base + 11 + fs * 1.15);
+  }
+  // 자
+  const [lm, lt] = fmtLen(V * 0.18); const lw = lm * s, rx = CW / 2 - lw / 2, ry = CH - 26;
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(rx, ry, lw, 2); ctx.fillRect(rx, ry - 5, 2, 7); ctx.fillRect(rx + lw - 2, ry - 5, 2, 7);
+  ctx.font = '600 12px "Malgun Gothic",sans-serif'; ctx.textBaseline = 'bottom'; ctx.fillText(lt, CW / 2, ry - 4);
+}
+
+// ===== 정보 칸·목록·막대 =====
+const $ = id => document.getElementById(id);
+let lastF = -1;
+function updateInfo() {
+  const f = focusIdx(z); if (f === lastF) return; lastF = f; const o = OBJ[f];
+  $('info').querySelector('.nm').textContent = o.name; $('info').querySelector('.sz').textContent = o.size;
+  $('info').querySelector('.fc').textContent = o.fact;
+  let cmp = ''; if (f > 0) { const r = o.len / OBJ[f - 1].len; cmp = `앞의 ${OBJ[f - 1].name.replace(/ \(.*\)/, '')}보다 약 ${ratioTxt(r)}배`; }
+  $('info').querySelector('.cmp').textContent = cmp;
+  document.querySelectorAll('#list div').forEach((d, i) => d.classList.toggle('cur', i === f));
+}
+function ratioTxt(r) { if (r < 10) return trim(+r.toFixed(1)); if (r < 1e4) return Math.round(r).toLocaleString('ko-KR'); return korNum(r); }
+function buildList() {
+  $('list').innerHTML = ''; OBJ.forEach((o, i) => { const d = document.createElement('div'); d.innerHTML = `<b></b><span></span>`;
+    d.firstChild.textContent = o.name.replace(/ \(.*\)/, ''); d.lastChild.textContent = o.size; d.onclick = () => { goTo(i); $('list').classList.remove('show'); }; $('list').appendChild(d); });
+}
+function buildTicks() {
+  document.querySelectorAll('.tick').forEach(t => t.remove());
+  for (const [v, t] of [[-6, '1 µm'], [-3, '1 mm'], [0, '1 m'], [3, '1 km'], [6, '1천 km'], [9, '100만 km'], [Math.log10(LY), '1 광년'], [Math.log10(LY) + 3, '1천 광년'], [Math.log10(LY) + 6, '100만 광년'], [Math.log10(LY) + 9, '10억 광년']]) {
+    if (v < ZMIN || v > ZMAX) continue; const d = document.createElement('div'); d.className = 'tick'; d.textContent = t; d.dataset.v = v; $('rail').appendChild(d); }
+  placeTicks();
+}
+function railPos(v) { const r = $('track'); return r.offsetTop + (v - ZMIN) / (ZMAX - ZMIN) * r.offsetHeight; }
+function placeTicks() { document.querySelectorAll('.tick').forEach(t => t.style.top = railPos(+t.dataset.v) + 'px'); }
+function goTo(i) { tour = false; $('bTour').classList.remove('on'); zt = OBJ[i].fit; hideHelp(); }
+
+// ===== 조작 =====
+let tour = false, helpShown = true;
+function hideHelp() { if (helpShown) { helpShown = false; $('help').style.opacity = 0; } }
+function clampZ(v) { return Math.max(ZMIN, Math.min(ZMAX, v)); }
+cv.addEventListener('wheel', e => { e.preventDefault(); zt = clampZ(zt + e.deltaY * TUNE.wheel * (e.deltaMode ? 30 : 1)); stopTour(); hideHelp(); }, { passive: false });
+const ptrs = new Map(); let pinch0 = 0, drag0 = null, moved = 0;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } drag0 = e.clientY; });
+cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0 > 0) { zt = clampZ(zt - Math.log10(d / pinch0)); pinch0 = d; } moved += 10; }
+  else { const dy = e.clientY - prev[1]; moved += Math.abs(dy); zt = clampZ(zt - dy * 3 / CH); }
+  stopTour(); hideHelp(); });
+const endPtr = e => { if (ptrs.has(e.pointerId) && ptrs.size === 1 && moved < 6) clickAt(e.clientX, e.clientY); ptrs.delete(e.pointerId); pinch0 = 0; };
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch0 = 0; });
+function clickAt(x, y) { for (let k = hits.length - 1; k >= 0; k--) { const [hx, hy, hw, hh, i] = hits[k]; if (x >= hx && x <= hx + hw && y >= hy - 4 && y <= hy + hh + 40) { if (hh < CH * 2) goTo(i); return; } } }
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === '-') { zt = clampZ(zt + .25); stopTour(); hideHelp(); e.preventDefault(); }
+  if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === '+' || e.key === '=') { zt = clampZ(zt - .25); stopTour(); hideHelp(); e.preventDefault(); }
+  if (e.key === 'ArrowRight') { goTo(Math.min(OBJ.length - 1, focusIdx(zt) + 1)); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { goTo(Math.max(0, focusIdx(zt) - 1)); e.preventDefault(); }
+});
+function railSet(e) { const r = $('track').getBoundingClientRect(); zt = clampZ(ZMIN + (e.clientY - r.top) / r.height * (ZMAX - ZMIN)); stopTour(); hideHelp(); }
+$('hitTrack').addEventListener('pointerdown', e => { $('hitTrack').setPointerCapture(e.pointerId); railSet(e); $('hitTrack').onpointermove = railSet; });
+$('hitTrack').addEventListener('pointerup', () => { $('hitTrack').onpointermove = null; });
+function stopTour() { if (tour) { tour = false; $('bTour').classList.remove('on'); $('bTour').textContent = '자동 여행'; } }
+$('bTour').onclick = () => { tour = !tour; if (tour && zt > ZMAX - .3) { zt = z = ZMIN + .3; } $('bTour').classList.toggle('on', tour); $('bTour').textContent = tour ? '멈춤' : '자동 여행'; hideHelp(); };
+$('bList').onclick = () => $('list').classList.toggle('show');
+$('bHome').onclick = () => { stopTour(); goTo(4); };
+$('bCopy').onclick = async () => { const url = location.href.split('#')[0] + '#' + zt.toFixed(2);
+  try { await navigator.clipboard.writeText(url); toast('지금 보는 크기의 링크를 복사했습니다'); } catch (e) { toast(url); } };
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 1800); }
+
+// ===== 크기·루프 =====
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); CW = innerWidth; CH = innerHeight;
+  cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR);
+  const keepF = OBJ[0].fit !== undefined ? z - OBJ[focusIdx(z)].fit : 0, keepI = OBJ[0].fit !== undefined ? focusIdx(z) : 4;
+  layout(); if (OBJ[0].fit !== undefined && last) { z = clampZ(OBJ[keepI].fit + keepF); zt = z; }
+}
+addEventListener('resize', () => { resize(); placeTicks(); });
+let last = 0, hashT = 0;
+function loop(t) {
+  try {
+    const dt = Math.min(.05, last ? (t - last) / 1000 : .016); last = t;
+    if (tour) { zt = clampZ(zt + TUNE.tourSpeed * dt); if (zt >= ZMAX) stopTour(); }
+    z += (zt - z) * Math.min(1, dt * TUNE.ease);
+    draw(); updateInfo();
+    $('knob').style.top = ((z - ZMIN) / (ZMAX - ZMIN) * 100) + '%';
+    if (t - hashT > 600) { hashT = t; const h = '#' + z.toFixed(2); if (location.hash !== h && Math.abs(z - zt) < .01) history.replaceState(null, '', h); }
+  } catch (e) { console.error(e); }
+  requestAnimationFrame(loop);
+}
+resize(); buildList();
+const hz = parseFloat(location.hash.slice(1));
+z = zt = isFinite(hz) ? clampZ(hz) : OBJ[4].fit;
+if (isFinite(hz)) hideHelp();
+requestAnimationFrame(loop);
+</script>
+<script src="../track.js" defer></script>
+</body>
+</html>
