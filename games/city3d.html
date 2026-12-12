@@ -361,7 +361,7 @@ const TUNE={
  dayLen:60,            // 1배속에서 하루가 몇 초
  speeds:[0,1,2.5,6],
  startMoney:2.5e8,
- roadCost:[0,3e5,9e5,0],bridgeMul:5,roadUp:[0,1500,3500,0],
+ roadCost:[0,3e5,9e5,0],bridgeMul:5,pipeCost:1.5e5,pipeUp:400,roadUp:[0,1500,3500,0],
  taxPer:{R:230,C:270,I:250,O:340}, // 세율 1%마다 한 사람(일자리) 하루 세금(원)
  pw:{R:.5,C:1.2,I:2.2,O:1.4,F:60},  // 전기 kW
  wa:{R:.22,C:.12,I:.3,O:.12,F:2},   // 물 톤/일 (하수도 같음)
@@ -418,6 +418,7 @@ const CATS=[
  {k:'pw',n:'전기'},{k:'wa',n:'물'},{k:'ga',n:'쓰레기'},{k:'sv',n:'소방·경찰'},{k:'he',n:'병원'},{k:'ed',n:'학교'},{k:'pk',n:'공원'},
  {k:'bull',n:'철거',items:[{t:'bull',n:'철거',d:'끌어서 도로·건물을 없앱니다',ms:0}]}];
 for(const c of CATS)if(!c.items){c.items=[];for(const k in FAC)if(FAC[k].cat===c.k)c.items.push({t:'fac',v:k,n:FAC[k].n,ms:FAC[k].ms})}
+CATS.find(c=>c.k==='wa').items.unshift({t:'pipe',n:'수도관',d:'도로 밑에 깝니다. 물과 하수가 수도관을 따라 흐릅니다.',ms:0});
 
 const PRE=['푸른','행복','하늘','새벽','바른','한빛','솔빛','다온','늘봄','초록','해오름','별빛','미소','은하','온누리','가람','아름','소담','도담','맑은','새봄','우리','한결','나래','두리','보람','햇살','금빛','청솔','동네'];
 const SHOP=[['편의점','#2e7d4f'],['분식','#d0533a'],['김밥','#e07b2a'],['미용실','#8c4fb0'],['세탁소','#2f6fb0'],['꽃집','#d0588a'],['빵집','#b5743a'],['카페','#5a3e2b'],['치킨','#e0a020'],['약국','#2a8a5e'],['문구점','#3a6fd0'],['정육점','#a8322a'],['과일가게','#5c9a2a'],['철물점','#5a6470'],['안경점','#2c4a7a'],['피자','#c0392b'],['반찬가게','#7a5a2a'],['국밥','#6b3a1f'],['반점','#b02a2a'],['떡집','#9a6a8a'],['마트','#1f6fb2'],['서점','#4a5a3a'],['태권도','#1a3a7a'],['수학학원','#2a5a8a'],['영어학원','#3a4a9a'],['치과','#3a8ab0'],['내과','#2a8a7a'],['PC방','#303848'],['노래방','#6a2a8a'],['헬스장','#2a2a2a']];
@@ -428,9 +429,9 @@ const CAR_COLS=['#e8e8e6','#e8e8e6','#1c1d20','#1c1d20','#9aa0a6','#9aa0a6','#5f
 
 // ================= 상태 =================
 let S=null;
-const G={ter:new Uint8Array(NN),road:new Uint8Array(NN),zone:new Uint8Array(NN),bid:new Int32Array(NN),tree:new Uint8Array(NN)};
+const G={ter:new Uint8Array(NN),road:new Uint8Array(NN),zone:new Uint8Array(NN),bid:new Int32Array(NN),tree:new Uint8Array(NN),pipe:new Uint8Array(NN)};
 const B=new Map(); // 건물 id → 건물
-const NET={comp:new Int32Array(NN).fill(-1),ext:-1,rdist:new Uint8Array(NN),dirty:true,cov:{fire:new Uint8Array(NN),police:new Uint8Array(NN),health:new Uint8Array(NN),edu:new Uint8Array(NN),park:new Float32Array(NN)},pol:new Float32Array(NN),traf:new Float32Array(NN),supply:{}};
+const NET={comp:new Int32Array(NN).fill(-1),wcomp:new Int32Array(NN).fill(-1),ext:-1,rdist:new Uint8Array(NN),dirty:true,cov:{fire:new Uint8Array(NN),police:new Uint8Array(NN),health:new Uint8Array(NN),edu:new Uint8Array(NN),park:new Float32Array(NN)},pol:new Float32Array(NN),traf:new Float32Array(NN),supply:{}};
 function newState(name,seed){return{v:1,name,seed,money:TUNE.startMoney,t:.375,speed:1,dayCycle:true,tax:{R:9,C:9,I:9,O:9},nid:1,b:[],cx:[],ms:0,log:[],
  dem:{R:80,C:30,I:40,O:0},stat:{pop:0,inc:0,exp:0,jobs:0,work:0},cxNum:{},cam:null}}
 
@@ -439,7 +440,7 @@ function vnoise(R){const P=new Float32Array(256);for(let i=0;i<256;i++)P[i]=R();
  return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
   return lerp(lerp(h(xi,yi),h(xi+1,yi),u),lerp(h(xi,yi+1),h(xi+1,yi+1),u),v)}}
 const HWJ=N/2;
-function genTerrain(seed){const R0=mulberry(seed);G.ter.fill(0);G.road.fill(0);G.zone.fill(0);G.bid.fill(0);G.tree.fill(0);
+function genTerrain(seed){const R0=mulberry(seed);G.ter.fill(0);G.road.fill(0);G.zone.fill(0);G.bid.fill(0);G.tree.fill(0);G.pipe.fill(0);
  const p1=R0()*6.28,p2=R0()*6.28,base=N*(.66+R0()*.1);
  for(let j=0;j<N;j++){const rx=base+Math.sin(j*.065+p1)*7+Math.sin(j*.021+p2)*5,w=3.4+Math.sin(j*.05+p2)*1.1;for(let i=0;i<N;i++)if(Math.abs(i+.5-rx)<w/2)G.ter[idx(i,j)]=1}
  // 호수 (가끔)
@@ -454,18 +455,21 @@ function recomputeNet(){const comp=NET.comp;comp.fill(-1);let c=0;const q=new In
  for(let s=0;s<NN;s++){if(!G.road[s]||comp[s]>=0)continue;let h=0,t=0;q[t++]=s;comp[s]=c;
   while(h<t){const k=q[h++],i=k%N,j=(k/N)|0;for(const[di,dj]of DIRS){const a=i+di,b=j+dj;if(!inb(a,b))continue;const kk=idx(a,b);if(G.road[kk]&&comp[kk]<0){comp[kk]=c;q[t++]=kk}}}c++}
  NET.ext=comp[idx(0,HWJ)];
+ // 수도관 (도로 밑) 덩어리
+ const wc=NET.wcomp;wc.fill(-1);c=0;for(let s=0;s<NN;s++){if(!(G.pipe[s]&&G.road[s])||wc[s]>=0)continue;let h=0,t=0;q[t++]=s;wc[s]=c;
+  while(h<t){const k=q[h++],i=k%N,j=(k/N)|0;for(const[di,dj]of DIRS){const a=i+di,b=j+dj;if(!inb(a,b))continue;const kk=idx(a,b);if(G.pipe[kk]&&G.road[kk]&&wc[kk]<0){wc[kk]=c;q[t++]=kk}}}c++}
  // 도로에서 몇 칸 떨어졌나
  const rd=NET.rdist;rd.fill(255);let h=0,t=0;for(let k=0;k<NN;k++)if(G.road[k]){rd[k]=0;q[t++]=k}
  while(h<t){const k=q[h++],i=k%N,j=(k/N)|0;if(rd[k]>=4)continue;for(const[di,dj]of DIRS){const a=i+di,b=j+dj;if(!inb(a,b))continue;const kk=idx(a,b);if(rd[kk]===255&&!G.ter[kk]){rd[kk]=rd[k]+1;q[t++]=kk}}}
  for(const b of B.values())findAccess(b);
  recomputeCoverage();NET.dirty=false}
 // 건물 → 가장 가까운 도로 칸
-function findAccess(b){let best=-1,bd=9,bdir=b.rot||0;const isF=b.k==='F'||b.k==='A';const maxD=isF?1:3;
+function findAccess(b){let best=-1,bd=9,bdir=b.rot||0,bp=-1,bdp=9;const isF=b.k==='F'||b.k==='A';const maxD=isF?1:3;
  const C=b.k==='A'?cxOf(b.cx):null,ri=C?C.i0:b.i,rj=C?C.j0:b.j,rw=C?C.W:b.w,rh=C?C.H:b.h,own=C?-C.id:b.id;
  for(let j=rj;j<rj+rh;j++)for(let i=ri;i<ri+rw;i++)for(let d=0;d<4;d++){const[di,dj]=DIRS[d];
-  for(let s=1;s<=maxD;s++){const a=i+di*s,c=j+dj*s;if(!inb(a,c))break;const k=idx(a,c);if(G.road[k]){if(s<bd){bd=s;best=k;bdir=d}break}
+  for(let s=1;s<=maxD;s++){const a=i+di*s,c=j+dj*s;if(!inb(a,c))break;const k=idx(a,c);if(G.road[k]){if(s<bd){bd=s;best=k;bdir=d}if(G.pipe[k]&&s<bdp){bdp=s;bp=k}break}
    if(G.ter[k])break;const o=G.bid[k];if(o===b.id||o===own||(C&&B.get(o)&&B.get(o).cx===C.id))continue;if(o&&isF)break}}
- b.ri=best;b.comp=best>=0?NET.comp[best]:-1;if(b.k!=='A'&&b.k!=='F'&&best>=0)b.rot=bdir;return best}
+ b.ri=best;b.comp=best>=0?NET.comp[best]:-1;b.wri=bp;b.wc=bp>=0?NET.wcomp[bp]:-1;if(b.k!=='A'&&b.k!=='F'&&best>=0)b.rot=bdir;return best}
 function recomputeCoverage(){const C=NET.cov;for(const k in C)C[k].fill(0);
  for(const b of B.values()){if(b.k!=='F')continue;const F=FAC[b.f];if(!F.cov||b.ri<0)continue;const ci=b.i+b.w/2,cj=b.j+b.h/2,r=F.r,M=C[F.cov];
   for(let j=Math.max(0,Math.floor(cj-r));j<Math.min(N,Math.ceil(cj+r));j++)for(let i=Math.max(0,Math.floor(ci-r));i<Math.min(N,Math.ceil(ci+r));i++){const d=Math.hypot(i+.5-ci,j+.5-cj);if(d>r)continue;const k=idx(i,j);
@@ -504,13 +508,14 @@ function simStep(dd){ // dd: 지난 날 수
   else{const p0=b.prog;b.prog=Math.min(1,b.prog+dd*2.4);if((p0<.5&&b.prog>=.5)||b.prog>=1){if(b.prog>=1)b.done=true;markDirtyRect(b.i,b.j,b.w,b.h)}}}
  if(growAcc<TUNE.growEvery)return;const gd=growAcc;growAcc=0;
  utilities();demand();grow(gd);occupancy(gd);happiness(gd);money(gd);milestones();warnings()}
-function utilities(){const sup={},need={};const get=(o,c)=>o[c]||(o[c]={pw:0,wa:0,se:0,ga:0});
+function utilities(){const sup={},need={},wsup={},wneed={};const get=(o,c)=>o[c]||(o[c]={pw:0,wa:0,se:0,ga:0});
  for(const b of S.b){if(b.comp<0||!b.done||b.k!=='F')continue;const F=FAC[b.f],s=get(sup,b.comp);let pw=F.pw||0;if(b.f==='solar'){const h=hour();pw*=h>6&&h<19?1:.35}
-  s.pw+=pw;s.wa+=F.wa||0;s.se+=F.se||0;if(F.ga&&!(F.store&&b.fill>=F.store))s.ga+=F.ga}
+  s.pw+=pw;if(b.wc>=0){const w=get(wsup,b.wc);w.wa+=F.wa||0;w.se+=F.se||0}if(F.ga&&!(F.store&&b.fill>=F.store))s.ga+=F.ga}
  const T=TUNE;const ord=S.b;for(const b of ord){b.pw=b.wa=b.se=b.ga=false;if(b.comp<0)continue;const s=get(sup,b.comp),n=get(need,b.comp);
   const kk=b.k==='A'?'R':b.k,m=b.k==='F'?1:Math.max(1,b.cap||capOf(b));if(b.k==='F'){b.pw=b.wa=b.se=b.ga=true;continue}
-  const pw=T.pw[kk]*m,wa=T.wa[kk]*m,ga=T.ga[kk]*m;n.pw+=pw;n.wa+=wa;n.ga+=ga;b.pw=n.pw<=s.pw;b.wa=n.wa<=s.wa;b.se=n.wa<=s.se;b.ga=n.ga<=s.ga}
- NET.supply={sup,need}}
+  const pw=T.pw[kk]*m,wa=T.wa[kk]*m,ga=T.ga[kk]*m;n.pw+=pw;n.ga+=ga;b.pw=n.pw<=s.pw;b.ga=n.ga<=s.ga;
+  if(b.wc>=0){const ws=get(wsup,b.wc),wn=get(wneed,b.wc);wn.wa+=wa;b.wa=wn.wa<=ws.wa;b.se=wn.wa<=ws.se}}
+ NET.supply={sup,need,wsup,wneed}}
 function cityTotals(){let pop=0,work=0,jobs=0,cJ=0,iJ=0,oJ=0,cC=0,iC=0,oC=0;
  for(const b of S.b){if(!b.done)continue;if(isHome(b))pop+=b.occ||0;else if(isJob(b)){jobs+=b.cap;work+=b.occ||0;if(b.k==='C'){cC+=b.cap;cJ+=b.occ}if(b.k==='I'){iC+=b.cap;iJ+=b.occ}if(b.k==='O'){oC+=b.cap;oJ+=b.occ}}}
  return{pop,work,jobs,cC,iC,oC,cJ,iJ,oJ}}
@@ -544,14 +549,14 @@ function happiness(gd){const C=NET.cov,tx=S.tax;
 function money(gd){const tx=S.tax,T=TUNE.taxPer;let inc=0,exp=0;
  for(const b of S.b){if(!b.done)continue;if(isHome(b))inc+=b.occ*T.R*tx.R;else if(b.k==='C')inc+=b.occ*T.C*tx.C;else if(b.k==='I')inc+=b.occ*T.I*tx.I;else if(b.k==='O')inc+=b.occ*T.O*tx.O;
   if(b.k==='F'){exp+=FAC[b.f].up;const F=FAC[b.f];if(F.store){const n=NET.supply.need&&NET.supply.need[b.comp];const sp=NET.supply.sup&&NET.supply.sup[b.comp];if(n&&sp&&sp.ga>0)b.fill=Math.min(F.store,(b.fill||0)+Math.min(F.ga,n.ga*F.ga/sp.ga)*gd)}}}
- let rc=0;for(let k=0;k<NN;k++)if(G.road[k])rc+=TUNE.roadUp[G.road[k]];exp+=rc;
+ let rc=0;for(let k=0;k<NN;k++)if(G.road[k]){rc+=TUNE.roadUp[G.road[k]];if(G.pipe[k])rc+=TUNE.pipeUp}exp+=rc;
  S.stat.inc=inc;S.stat.exp=exp;S.money+=(inc-exp)*gd}
 function milestones(){const nx=MS[S.ms+1];if(nx&&S.stat.pop>=nx.p){S.ms++;S.money+=nx.bonus;
  showToast(`인구 ${fmtN(nx.p)}명 — '${nx.n}'이 되었습니다`,'새로 지을 수 있음: '+nx.un+' · 축하금 '+wonS(nx.bonus));addLog(`'${nx.n}'이 되었습니다. 축하금 ${wonS(nx.bonus)}`,'big');buildCats();sfx('ms')}}
 function warnings(){const now=S.t;const w=(k,msg)=>{if(!warnT[k]||now-warnT[k]>1.5){warnT[k]=now;addLog(msg,'bad')}};
  let np=0,nw=0,ns=0,ng=0,acc=0;for(const b of S.b){if(!b.done||b.k==='F')continue;if(!b.pw)np++;if(!b.wa)nw++;if(!b.se)ns++;if(!b.ga)ng++;if(b.comp!==NET.ext)acc++}
- if(np)w('pw',`전기가 없는 건물이 ${np}채 있습니다. 발전기를 도로에 붙여 지으세요.`);if(nw)w('wa',`물이 안 나오는 건물이 ${nw}채 있습니다. 급수탑을 지으세요.`);
- if(ns)w('se',`하수를 못 버리는 건물이 ${ns}채 있습니다. 물가에 하수 배출구를 지으세요.`);if(ng&&S.stat.pop>60)w('ga',`쓰레기를 못 치우는 건물이 ${ng}채 있습니다.`);
+ if(np)w('pw',`전기가 없는 건물이 ${np}채 있습니다. 발전기를 도로에 붙여 지으세요.`);if(nw)w('wa',`물이 안 나오는 건물이 ${nw}채 있습니다. 도로 밑에 수도관을 깔고 급수탑과 이으세요.`);
+ if(ns)w('se',`하수를 못 버리는 건물이 ${ns}채 있습니다. 물가에 하수 배출구를 짓고 수도관으로 이으세요.`);if(ng&&S.stat.pop>60)w('ga',`쓰레기를 못 치우는 건물이 ${ng}채 있습니다.`);
  if(acc)w('acc',`고속도로와 이어지지 않은 건물이 ${acc}채 있습니다.`);
  for(const b of S.b)if(b.k==='F'&&FAC[b.f].store&&b.fill>=FAC[b.f].store)w('full'+b.id,`${FAC[b.f].n}가 가득 찼습니다. 새로 짓거나 소각장을 지으세요.`);
  if(S.money<0)w('money','돈이 모자랍니다. 세금을 올리거나 건물을 줄이세요.')}
@@ -571,6 +576,9 @@ function planRoad(cells,v){let cost=0,n=0;const ok=[];for(const[i,j]of cells){co
   cost+=roadCellCost(k,v);ok.push(k);n++}return{cost,ok,n}}
 function doRoad(cells,v){const P=planRoad(cells,v);if(!P.n)return;if(P.cost>S.money){flash('돈이 모자랍니다');return}
  S.money-=P.cost;for(const k of P.ok){G.road[k]=v;G.zone[k]=0;G.tree[k]=0;markDirtyCell(k)}NET.dirty=true;sfx('build');floatCost(cells[cells.length-1],P.cost)}
+function planPipe(cells){let cost=0;const ok=[];for(const[i,j]of cells){const k=idx(i,j);if(!G.road[k]||G.pipe[k]||G.road[k]===3)continue;cost+=TUNE.pipeCost*(G.ter[k]?2:1);ok.push(k)}return{cost,ok,n:ok.length}}
+function doPipe(cells){const P=planPipe(cells);if(!P.n){flash('수도관은 도로 밑에만 깔 수 있습니다');return}if(P.cost>S.money){flash('돈이 모자랍니다');return}
+ S.money-=P.cost;for(const k of P.ok){G.pipe[k]=1;markDirtyCell(k)}NET.dirty=true;sfx('build');floatCost(cells[cells.length-1],P.cost);ovlT=-9}
 function doZone(cells,v){let n=0;if(NET.dirty)recomputeNet();for(const[i,j]of cells){const k=idx(i,j);if(G.road[k]||G.ter[k])continue;if(v===0){if(G.zone[k]&&!G.bid[k]){G.zone[k]=0;markDirtyCell(k);n++}continue}
   if(NET.rdist[k]>3||G.bid[k]<0)continue;const bb=G.bid[k]&&B.get(G.bid[k]);if(bb){if(bb.k==='F'||bb.k==='A')continue;if(ZN[v].k!==bb.k){delB(bb)}}G.zone[k]=v;markDirtyCell(k);n++}if(n)sfx('zone')}
 function facOK(f,i,j){const F=FAC[f];let shore=false,road=false;
@@ -587,7 +595,7 @@ function doFac(f,i,j){const r=facOK(f,i,j);if(!r.ok){flash(r.why);return}const F
  if(f==='elem'||f==='mid'||f==='high')b.name=S.name.replace(/시$|군$|읍$/,'')+(S.b.filter(x=>x.f===f).length>1?['','','제2 ','제3 ','제4 '][Math.min(4,S.b.filter(x=>x.f===f).length)]:'')+F.n;
  NET.dirty=true;sfx('build');floatCost([i,j],F.cost);addLog(F.n+'를 지었습니다.','')}
 function doBull(cells){let n=0,ref=0;for(const[i,j]of cells){const k=idx(i,j);const o=G.bid[k]&&B.get(G.bid[k]);if(o){if(o.k==='F')ref+=FAC[o.f].cost*.3;delB(o);n++}
-  if(G.road[k]&&G.road[k]!==3){ref+=roadCellCost(k,G.road[k])*.3;G.road[k]=0;markDirtyCell(k);n++}if(G.tree[k]){G.tree[k]=0;markDirtyCell(k);n++}}
+  if(G.road[k]&&G.road[k]!==3){ref+=roadCellCost(k,G.road[k])*.3;G.road[k]=0;if(G.pipe[k]){ref+=TUNE.pipeCost*.3;G.pipe[k]=0}markDirtyCell(k);n++}if(G.tree[k]){G.tree[k]=0;markDirtyCell(k);n++}}
  if(n){S.money+=ref;NET.dirty=true;sfx('bull')}
  for(const C of S.cx.slice())if(!C.towers.some(id=>B.has(id)))removeCx(C)}
 // ---------- 아파트 단지 ----------
@@ -665,7 +673,7 @@ function roadCell(g,i,j){const k=idx(i,j),v=G.road[k],x=wx(i),z=wz(j),h=CS/2,br=
   if(di)g.bc(x+di*h-di*S1,0,z-h,x+di*h,.2,z+h,CC.side);else g.bc(x-h,0,z+dj*h-dj*S1,x+h,.2,z+dj*h,CC.side)}
  // 모퉁이 인도
  if(!br&&v!==3)for(const[sx,sz]of[[1,1],[1,-1],[-1,1],[-1,-1]]){const dx=sx>0?1:3,dz=sz>0?0:2;if(nb[dx]&&nb[dz]){const a=i+sx,b=j+sz;if(inb(a,b)&&G.road[idx(a,b)])continue;g.bc(x+sx*h-sx*S1,0,z+sz*h-sz*S1,x+sx*h,.2,z+sz*h,CC.side)}}
- const ly=y+.02;
+ const ly=y+.02;if(G.pipe[k]&&!br)g.disk(x+(cnt>=3?2.4:1.9),ly+.005,z-1.9,.42,10,hex('#2c2f33'));
  if(cnt>=3&&v!==3){// 횡단보도
   for(let d=0;d<4;d++){if(!nb[d])continue;const[di,dj]=DIRS[d];for(let s=-2;s<=2;s++){const o=s*1.15;if(di)g.flat(x+di*(h-1.9)-.6,z+o-.3,x+di*(h-1.9)+.6,z+o+.3,ly,CC.white);else g.flat(x+o-.3,z+dj*(h-1.9)-.6,x+o+.3,z+dj*(h-1.9)+.6,ly,CC.white)}}}
  else for(let d=0;d<4;d++){if(!nb[d]&&cnt>0)continue;const[di,dj]=DIRS[d];const seg=(o,w,col,dash)=>{
@@ -834,14 +842,17 @@ function buildOverlay(){const g=new Geo();if(!VIEW){OVL=null;return}const C=NET.
    case'hap':{if(G.road[k]||G.ter[k])return null;let h=52+(C.fire[k]?6:-4)+(C.police[k]?6:-4)+(C.health[k]?7:0)+(C.edu[k]?8:0)+Math.min(1,C.park[k])*12-Math.min(30,NET.pol[k]*22);return heat((h-30)/50)}}return null};
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=idx(i,j),x=wx(i),z=wz(j),h=CS/2;
   if(VIEW==='traf'){if(G.road[k]){const t=NET.traf[k]/(G.road[k]>=2?6:3);g.flat(x-h,z-h,x+h,z+h,.4,heat(1-t))}continue}
-  if(['pw','wa','se','ga'].includes(VIEW)){if(G.road[k]){const cp=NET.comp[k],s=NET.supply.sup&&NET.supply.sup[cp];g.flat(x-h+1.5,z-h+1.5,x+h-1.5,z+h-1.5,.4,s&&s[VIEW]>0?blue:grey)}continue}
+  if(VIEW==='wa'||VIEW==='se'){if(G.road[k]&&G.pipe[k]){const ws=NET.supply.wsup&&NET.supply.wsup[NET.wcomp[k]],on=ws&&ws[VIEW]>0,c=on?hex('#3f9fff'):hex('#7f8a96');
+    g.bc(x-.8,.3,z-.8,x+.8,.9,z+.8,c);for(const[di,dj]of DIRS){const a=i+di,b=j+dj;if(!inb(a,b)||!G.pipe[idx(a,b)]||!G.road[idx(a,b)])continue;if(di)g.bc(x+Math.min(0,di*h),.3,z-.6,x+Math.max(0,di*h),.9,z+.6,c);else g.bc(x-.6,.3,z+Math.min(0,dj*h),x+.6,.9,z+Math.max(0,dj*h),c)}}
+   else if(G.road[k])g.flat(x-h+.5,z-h+.5,x+h-.5,z+h-.5,.32,hex('#3a3f46'));continue}
+  if(['pw','ga'].includes(VIEW)){if(G.road[k]){const cp=NET.comp[k],s=NET.supply.sup&&NET.supply.sup[cp];g.flat(x-h+1.5,z-h+1.5,x+h-1.5,z+h-1.5,.4,s&&s[VIEW]>0?blue:grey)}continue}
   const c=cellCol(k);if(c&&!G.ter[k])g.flat(x-h,z-h,x+h,z+h,.4,c)}
  for(const b of S.b){if(!b.done&&b.k!=='A')continue;const x0=wx(b.i)-CS/2+.4,z0=wz(b.j)-CS/2+.4,x1=wx(b.i+b.w-1)+CS/2-.4,z1=wz(b.j+b.h-1)+CS/2-.4,y=(b.top||4)+.3;let c=null;
   if(['pw','wa','se','ga'].includes(VIEW))c=b.k==='F'?hex('#dfe3e8'):b[VIEW]?hex('#3fbf6a'):hex('#d64a3a');else if(VIEW==='hap')c=b.k==='F'?null:heat(((b.hap||50)-30)/50);
   else if(VIEW==='pol')c=b.k==='I'||(b.k==='F'&&FAC[b.f].pol)?hex('#7a3a2a'):null;else if(['fire','police','health','edu','park'].includes(VIEW)&&b.k==='F'&&FAC[b.f].cov===VIEW)c=hex('#ffffff');
   if(c)g.bc(x0,y-.3,z0,x1,y,z1,c)}
  OVL=upload(g,OVL)}
-const LEG={pw:'파란 길: 전기가 흐르는 도로<br>초록 지붕: 전기 있음 · 빨강: 없음<br>발전기는 도로에 붙여 지어야 전기가 도로를 따라 갑니다.',wa:'초록: 물 나옴 · 빨강: 안 나옴<br>급수탑·정수장이 붙은 도로를 따라 물이 갑니다.',se:'초록: 하수 처리됨 · 빨강: 안 됨<br>하수 배출구·처리장은 물가에 지어야 합니다.',ga:'초록: 쓰레기 수거됨 · 빨강: 안 됨',
+const LEG={pw:'파란 길: 전기가 흐르는 도로<br>초록 지붕: 전기 있음 · 빨강: 없음<br>발전기는 도로에 붙여 지어야 전기가 도로를 따라 갑니다.',wa:'파란 관: 물이 흐르는 수도관 · 회색 관: 물이 없는 수도관<br>초록 지붕: 물 나옴 · 빨강: 안 나옴<br>수도관은 도로 밑에 깔고, 급수탑·정수장을 수도관이 있는 도로에 붙여 지으세요.',se:'파란 관: 하수가 흐르는 수도관<br>초록: 하수 처리됨 · 빨강: 안 됨<br>하수 배출구·처리장은 물가에 짓고 수도관이 있는 도로에 붙이세요.',ga:'초록: 쓰레기 수거됨 · 빨강: 안 됨',
  pol:'노랑→갈색: 공기가 나쁨<br>공장·발전소·매립지 근처가 나빠집니다. 집은 멀리 두세요.',hap:'초록: 살기 좋음 · 빨강: 나쁨<br>병원·학교·공원·소방·경찰이 가까우면 좋아집니다.',traf:'초록: 잘 뚫림 · 빨강: 막힘<br>큰길을 깔거나 길을 여러 갈래로 만드세요.',
  fire:'파랑: 소방서가 닿는 곳',police:'파랑: 경찰서가 닿는 곳',health:'파랑: 보건소·병원이 닿는 곳',edu:'파랑이 진할수록 높은 학교까지 다닐 수 있습니다',park:'초록이 진할수록 공원이 가깝습니다'};
 
@@ -960,12 +971,13 @@ function floatCost(cell,cost){if(!cell)return;FLOATS.push({x:wx(cell[0]),y:6,z:w
 // ================= 도구 =================
 let TOOL=null,hover=null,drag=null,sel=null,flashT=0,flashMsg='';
 function toolCells(){if(!TOOL||!hover)return[];const a=drag?drag.a:hover;
- if(TOOL.t==='road')return linePath(a,hover);if(TOOL.t==='zone'||TOOL.t==='bull'||TOOL.t==='apt')return rectCells(a,hover);
+ if(TOOL.t==='road'||TOOL.t==='pipe')return linePath(a,hover);if(TOOL.t==='zone'||TOOL.t==='bull'||TOOL.t==='apt')return rectCells(a,hover);
  if(TOOL.t==='fac'){const F=FAC[TOOL.v];return[[hover[0]-Math.floor((F.w-1)/2),hover[1]-Math.floor((F.h-1)/2)]]}return[]}
 function ghostDL(tm){const sb=sel&&B.get(sel);if(sb){const x0=wx(sb.i)-CS/2,z0=wz(sb.j)-CS/2,x1=wx(sb.i+sb.w-1)+CS/2,z1=wz(sb.j+sb.h-1)+CS/2,c=[1,.85,.3],y=.35,e=1+.4*Math.sin(tm*5);
   put(M4.trs((x0+x1)/2,y,z0,0,x1-x0,.25,.5),c,MESH.cube,e,1);put(M4.trs((x0+x1)/2,y,z1,0,x1-x0,.25,.5),c,MESH.cube,e,1);put(M4.trs(x0,y,(z0+z1)/2,0,.5,.25,z1-z0),c,MESH.cube,e,1);put(M4.trs(x1,y,(z0+z1)/2,0,.5,.25,z1-z0),c,MESH.cube,e,1)}
  if(!TOOL||!hover)return;const cells=toolCells(),okC=[.35,.9,.5],noC=[.95,.35,.3];const cellBox=(i,j,c,y)=>put(M4.trs(wx(i),(y||.3)/2,wz(j),0,CS*.94,y||.3,CS*.94),c,MESH.cube,.55,1);
  if(TOOL.t==='road'){for(const[i,j]of cells){const k=idx(i,j);cellBox(i,j,G.bid[k]||G.road[k]===3?noC:G.ter[k]?[.4,.7,.95]:okC)}}
+ else if(TOOL.t==='pipe'){for(const[i,j]of cells){const k=idx(i,j);cellBox(i,j,!G.road[k]||G.road[k]===3?noC:G.pipe[k]?[.5,.55,.6]:[.3,.65,1],.2)}}
  else if(TOOL.t==='zone'){if(NET.dirty)recomputeNet();const zc=TOOL.v?hex(ZN[TOOL.v].c):[.85,.85,.85];for(const[i,j]of cells){const k=idx(i,j);if(G.road[k]||G.ter[k])continue;const ok=TOOL.v===0||(NET.rdist[k]<=3&&G.bid[k]>=0);cellBox(i,j,ok?zc:[.3,.3,.32],.2)}}
  else if(TOOL.t==='bull'){for(const[i,j]of cells){const k=idx(i,j);if(G.road[k]||G.bid[k]||G.tree[k])cellBox(i,j,noC,.5)}}
  else if(TOOL.t==='apt'){const r=aptCheck(cells);for(const[i,j]of cells)cellBox(i,j,r.ok?[.55,.75,.95]:noC,.15);if(r.ok){const P=APT_PAL[0];for(const t of aptLayout(r.i0,r.j0,r.W,r.H))put(M4.trs(wx(t.i)+(t.w-1)*CS/2,9,wz(t.j)+(t.h-1)*CS/2,0,28,18,11.5),hex(P.w),MESH.cube,.35,1)}}
@@ -974,15 +986,16 @@ function ghostDL(tm){const sb=sel&&B.get(sel);if(sb){const x0=wx(sb.i)-CS/2,z0=w
   if(F.r){const R=F.r*CS,n=64;for(let q=0;q<n;q++){const a=q/n*Math.PI*2;put(M4.trs(cx+Math.cos(a)*R,.5,cz+Math.sin(a)*R,-a,.8,1,R*Math.PI*2/n*.6),[.45,.75,1],MESH.cube,.8,1)}}}}
 function hintText(){if(flashT>0)return`<span class="bad">${esc(flashMsg)}</span>`;if(!TOOL)return'';const cells=toolCells();
  if(TOOL.t==='road'){const P=planRoad(cells,TOOL.v);return`${TOOL.n} ${P.n}칸 · ${won(P.cost)}`+(P.cost>S.money?' <span class="bad">돈이 모자랍니다</span>':'')+(drag?'':' · 끌어서 놓으세요')}
+ if(TOOL.t==='pipe'){const P=planPipe(cells);return`수도관 ${P.n}칸 · ${won(P.cost)}`+(P.cost>S.money?' <span class="bad">돈이 모자랍니다</span>':'')+(drag?'':' · 도로 위를 끌어서 까세요 (도로 밑에 묻힙니다)')}
  if(TOOL.t==='zone')return TOOL.v?`${ZN[TOOL.v].n}: 도로에서 3칸 안쪽만 칠해집니다`:'구역 지우기: 끌어서 고르세요';
  if(TOOL.t==='bull')return'철거: 끌어서 고르세요 (공공 건물·도로는 값의 30%를 돌려받습니다)';
  if(TOOL.t==='apt'){if(!drag)return'아파트 단지: 도로 옆 빈 땅을 끌어서 정하세요 (5×5칸 이상)';const r=aptCheck(cells);return r.ok?`${r.W}×${r.H}칸 · ${aptLayout(r.i0,r.j0,r.W,r.H).length}개 동이 지어집니다`:`<span class="bad">${esc(r.why)}</span>`}
  if(TOOL.t==='fac'){const F=FAC[TOOL.v],[i,j]=cells[0],r=facOK(TOOL.v,i,j);return`${F.n} · ${won(F.cost)} · 하루 유지비 ${wonS(F.up)}`+(r.ok?'':` <span class="bad">${esc(r.why)}</span>`)}return''}
 function flash(m){flashMsg=m;flashT=1.8;sfx('no')}
 function applyTool(){if(!TOOL||!hover)return;const cells=toolCells();
- if(TOOL.t==='road')doRoad(cells,TOOL.v);else if(TOOL.t==='zone')doZone(cells,TOOL.v);else if(TOOL.t==='bull')doBull(cells);else if(TOOL.t==='apt')doApt(cells);else if(TOOL.t==='fac'){const[i,j]=cells[0];doFac(TOOL.v,i,j)}
+ if(TOOL.t==='road')doRoad(cells,TOOL.v);else if(TOOL.t==='pipe')doPipe(cells);else if(TOOL.t==='zone')doZone(cells,TOOL.v);else if(TOOL.t==='bull')doBull(cells);else if(TOOL.t==='apt')doApt(cells);else if(TOOL.t==='fac'){const[i,j]=cells[0];doFac(TOOL.v,i,j)}
  if(VIEW)ovlT=-9}
-function setTool(t){TOOL=t;drag=null;$('#items').querySelectorAll('.it').forEach(e=>e.classList.toggle('on',!!t&&e._it===t));if(t)selectB(null)}
+let viewBeforePipe=null;function setTool(t){const wasP=TOOL&&TOOL.t==='pipe',isP=t&&t.t==='pipe';if(isP&&!wasP){viewBeforePipe=VIEW;setView('wa')}else if(!isP&&wasP){setView(viewBeforePipe||'');viewBeforePipe=null}TOOL=t;drag=null;$('#items').querySelectorAll('.it').forEach(e=>e.classList.toggle('on',!!t&&e._it===t));if(t)selectB(null)}
 
 // ================= 마우스 · 손가락 =================
 function pickCell(cx,cy){if(!cam.vp)return null;const r=cv.getBoundingClientRect(),nx=(cx-r.left)/r.width*2-1,ny=1-(cy-r.top)/r.height*2;const inv=invert(cam.vp);
@@ -1026,7 +1039,7 @@ function buildCats(){const el=$('#cats');el.innerHTML='';for(const c of CATS){co
 function openCat(k){openK=k;$('#cats').querySelectorAll('button[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k));const el=$('#items');if(!k){el.style.display='none';setTool(null);return}
  const C=CATS.find(c=>c.k===k);el.innerHTML='';el.style.display='flex';
  for(const it of C.items){const b=document.createElement('button');b.className='it';b._it=it;const lock=it.ms>S.ms;
-  const price=it.t==='road'?won(TUNE.roadCost[it.v])+' / 칸':it.t==='fac'?won(FAC[it.v].cost):it.d||'';
+  const price=it.t==='road'?won(TUNE.roadCost[it.v])+' / 칸':it.t==='pipe'?won(TUNE.pipeCost)+' / 칸':it.t==='fac'?won(FAC[it.v].cost):it.d||'';
   b.innerHTML=`<b>${esc(it.n)}</b><span class="${lock?'lock':''}">${lock?'인구 '+fmtN(MS[it.ms].p)+'명이 되면':esc(price)}</span>`;b.disabled=lock;
   b.title=it.t==='fac'?FAC[it.v].d:(it.d||'');b.onclick=()=>setTool(TOOL===it?null:it);if(TOOL===it)b.classList.add('on');el.appendChild(b)}
  if(C.items.length===1&&C.items[0].ms<=S.ms)setTool(C.items[0])}
@@ -1045,15 +1058,15 @@ const yes=(v,t)=>`<span class="${v?'ok':'no'}">${v?'있음':'없음'}</span>`;
 function renderInfo(){const el=$('#info');const b=sel&&B.get(sel);if(!b){el.style.display='none';return}el.style.display='block';const k=idx(b.i,b.j),C=NET.cov;let h='';
  const svc=()=>`<h4>시설</h4><div class="ln"><span>전기</span>${yes(b.pw)}</div><div class="ln"><span>물</span>${yes(b.wa)}</div><div class="ln"><span>하수도</span>${yes(b.se)}</div><div class="ln"><span>쓰레기 수거</span>${yes(b.ga)}</div>
   <div class="ln"><span>소방 · 경찰</span><span>${C.fire[k]?'소방 ○':'소방 ×'} · ${C.police[k]?'경찰 ○':'경찰 ×'}</span></div><div class="ln"><span>병원 · 학교 · 공원</span><span>${C.health[k]?'○':'×'} · ${C.edu[k]?'○':'×'} · ${C.park[k]>.05?'○':'×'}</span></div>
-  <div class="ln"><span>공기</span><span>${NET.pol[k]<.1?'맑음':NET.pol[k]<.4?'조금 나쁨':'나쁨'}</span></div>`+(b.comp!==NET.ext?'<div class="no">고속도로와 이어지지 않았습니다</div>':'');
+  <div class="ln"><span>공기</span><span>${NET.pol[k]<.1?'맑음':NET.pol[k]<.4?'조금 나쁨':'나쁨'}</span></div>`+(b.comp!==NET.ext?'<div class="no">고속도로와 이어지지 않았습니다</div>':'')+(b.wc<0?'<div class="no">집 앞 도로 밑에 수도관이 없습니다</div>':'');
  const hap=b.hap!==undefined?`<div class="ln"><span>살기 좋은 정도</span><b>${b.hap}점</b></div>`:'';
  if(b.k==='A'){const Cx=cxOf(b.cx);h=`<h3>${esc(Cx?Cx.name:'')} ${b.num}동</h3><div class="sub">아파트 · ${b.floors}층 · ${b.floors*4}세대</div>`+
   (b.done?`<div class="ln"><span>사는 사람</span><b>${fmtN(b.occ)} / ${fmtN(b.cap)}명</b></div>${hap}`:`<div class="ln"><span>공사</span><b>${Math.floor(b.bf||0)} / ${b.floors}층</b></div><div class="sub">${Cx&&Cx.cur===b.id?'지금 짓는 중입니다':'앞 동이 끝나면 짓습니다'}</div>`)+
   (Cx?`<h4>단지</h4><div class="ln"><span>동 수</span><span>${Cx.towers.length}개 동</span></div><div class="ln"><span>단지 전체 주민</span><span>${fmtN(Cx.towers.reduce((a,id)=>a+((B.get(id)||{}).occ||0),0))}명</span></div>`:'')+svc()+
   `<div class="row"><button onclick="renameCx()">단지 이름 바꾸기</button><button class="red" onclick="delSel()">이 동 철거</button></div>`}
  else if(b.k==='F'){const F=FAC[b.f],sp=NET.supply,s=sp.sup&&sp.sup[b.comp],n=sp.need&&sp.need[b.comp];h=`<h3>${esc(b.name||F.n)}</h3><div class="sub">${esc(F.d)}</div>`;
-  if(F.pw)h+=`<div class="ln"><span>이 도로망 전기</span><b>${fmtN(n?n.pw:0)} / ${fmtN(s?s.pw:0)} kW</b></div>`;if(F.wa)h+=`<div class="ln"><span>이 도로망 물</span><b>${fmtN(n?n.wa:0)} / ${fmtN(s?s.wa:0)} 톤</b></div>`;
-  if(F.se)h+=`<div class="ln"><span>이 도로망 하수</span><b>${fmtN(n?n.wa:0)} / ${fmtN(s?s.se:0)} 톤</b></div>`;if(F.ga)h+=`<div class="ln"><span>이 도로망 쓰레기</span><b>${fmtN(n?n.ga:0)} / ${fmtN(s?s.ga:0)} kg</b></div>`;
+  if(F.pw)h+=`<div class="ln"><span>이 도로망 전기</span><b>${fmtN(n?n.pw:0)} / ${fmtN(s?s.pw:0)} kW</b></div>`;const ws=sp.wsup&&sp.wsup[b.wc],wn=sp.wneed&&sp.wneed[b.wc];if((F.wa||F.se)&&b.wc<0)h+=`<div class="no">수도관이 있는 도로에 붙어 있지 않습니다</div>`;if(F.wa)h+=`<div class="ln"><span>이 수도관망 물</span><b>${fmtN(wn?wn.wa:0)} / ${fmtN(ws?ws.wa:0)} 톤</b></div>`;
+  if(F.se)h+=`<div class="ln"><span>이 수도관망 하수</span><b>${fmtN(wn?wn.wa:0)} / ${fmtN(ws?ws.se:0)} 톤</b></div>`;if(F.ga)h+=`<div class="ln"><span>이 도로망 쓰레기</span><b>${fmtN(n?n.ga:0)} / ${fmtN(s?s.ga:0)} kg</b></div>`;
   if(F.store)h+=`<div class="ln"><span>묻은 양</span><b>${fmtN((b.fill||0)/1000)} / ${fmtN(F.store/1000)} 톤</b></div>`;if(F.r)h+=`<div class="ln"><span>닿는 거리</span><span>${F.r}칸</span></div>`;if(F.job)h+=`<div class="ln"><span>일하는 사람</span><span>${b.occ} / ${b.cap}명</span></div>`;
   h+=`<div class="ln"><span>하루 유지비</span><span>${won(F.up)}</span></div>`+(b.ri<0?'<div class="no">도로에 붙어 있지 않습니다</div>':'')+`<div class="row"><button class="red" onclick="delSel()">철거 (${wonS(F.cost*.3)} 돌려받음)</button></div>`}
  else{const kn={R:['단독주택','2층 주택','빌라'],C:['작은 가게','상가 건물','상가 빌딩'],I:['작은 공장','공장','큰 공장'],O:['사무실','사무 빌딩','고층 사무 빌딩']}[b.k][b.lv-1];
@@ -1087,7 +1100,7 @@ function openGoals(){openModal(`<h2>도시 단계</h2><div style="color:#9fb0c0"
  MS.map((m,n)=>`<div class="ms ${n<=S.ms?'done':''}"><b>${n<=S.ms?'달성 · ':''}${m.n}</b> — 인구 ${fmtN(m.p)}명${m.bonus?' · 축하금 '+wonS(m.bonus):''}<small>${m.un}</small></div>`).join('')+`<div class="row" style="margin-top:12px;justify-content:flex-end"><button class="pri" onclick="closeModal()">닫기</button></div>`)}
 function openMenu(){openModal(`<h2>메뉴</h2><div class="row" style="margin:10px 0"><button class="pri" onclick="save();toastSave()">지금 저장</button><button class="red" onclick="if(confirm('지금 도시를 지우고 새로 시작할까요?')){localStorage.removeItem(SAVE_KEY);location.reload()}">새 도시</button></div>
  <h4>조작</h4><div>왼쪽 끌기: 화면 옮기기 (도구를 고르면 짓기)<br>오른쪽 끌기 또는 Q·E: 돌리기 · 휠 또는 Z·X: 가까이/멀리<br>W·A·S·D 또는 화살표: 옮기기 · 스페이스: 멈춤 · 1·2·3: 빠르기 · Esc: 도구 내려놓기</div>
- <h4>처음 순서</h4><div>1. 고속도로 끝에서 도로를 이어 깝니다.<br>2. 도로 옆에 주택·상업·공업 구역을 칠합니다.<br>3. 도로에 붙여 풍력 발전기와 급수탑을, 물가에 하수 배출구를 짓습니다.<br>4. 쓰레기 매립지를 짓습니다. 시민 블로그에서 사람들 말을 들어 보세요.</div>
+ <h4>처음 순서</h4><div>1. 고속도로 끝에서 도로를 이어 깝니다.<br>2. 도로 옆에 주택·상업·공업 구역을 칠합니다.<br>3. 도로에 붙여 풍력 발전기와 급수탑을, 물가에 하수 배출구를 짓습니다.<br>4. 도로 밑에 수도관을 깔아 급수탑·하수 배출구와 집을 잇습니다. (물 보기에서 관이 보입니다)<br>5. 쓰레기 매립지를 짓습니다. 시민 블로그에서 사람들 말을 들어 보세요.</div>
  <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="pri" onclick="closeModal()">닫기</button></div>`)}
 window.toastSave=()=>showToast('저장했습니다','');window.save=save;
 
@@ -1111,7 +1124,7 @@ const who=()=>pick(SUR)+pick(GIV);
 function whereOf(b){if(b.k==='A'){const C=cxOf(b.cx);return(C?C.name:'')+' '+b.num+'동'}return dongOf(b.i,b.j)}
 const TOPIC={
  pw:{n:'전기',t:['어제부터 집에 전기가 안 들어와요. 냉장고 음식이 다 상하겠어요.','전기가 끊겨서 밤에 손전등 켜고 있습니다. 발전소 좀 더 지어 주세요.','엘리베이터가 멈췄어요. 전기가 모자란 것 같아요.'],c:['저희 집도 그래요','우리 동네도 깜깜해요','빨리 고쳐 주세요']},
- wa:{n:'물',t:['수도꼭지를 틀어도 물이 안 나와요.','물이 안 나와서 씻지를 못했어요. 급수탑 좀 지어 주세요.'],c:['여기도 물 안 나와요','생수 사러 갑니다']},
+ wa:{n:'물',t:['수도꼭지를 틀어도 물이 안 나와요.','우리 집 앞 도로 밑에는 수도관이 없대요. 수도관 좀 깔아 주세요.','물이 안 나와서 씻지를 못했어요. 급수탑 좀 지어 주세요.'],c:['여기도 물 안 나와요','생수 사러 갑니다']},
  se:{n:'하수도',t:['화장실 물이 안 내려가요. 하수도 좀 고쳐 주세요.','하수구 냄새가 올라와요.'],c:['저희도요','냄새 때문에 창문을 닫았어요']},
  ga:{n:'쓰레기',t:['집 앞에 쓰레기가 산처럼 쌓였어요. 냄새가 너무 나요.','쓰레기차가 며칠째 안 와요.'],c:['고양이들이 쓰레기를 뒤져요','우리 골목도 그래요']},
  pol:{n:'공기',t:['공장 연기 때문에 창문을 못 열겠어요.','목이 칼칼해요. 집 근처에 공장이 너무 많아요.','빨래를 널면 까맣게 돼요.'],c:['아이들 건강이 걱정돼요','이사 가고 싶어요']},
@@ -1183,9 +1196,9 @@ window.startSurvey=startSurvey;window.mayorPost=mayorPost;window.blogGo=(i,j,id)
 const enc=u=>{let s='';for(let i=0;i<u.length;i++)s+=String.fromCharCode(48+u[i]);return s};
 const dec=(s,u)=>{for(let i=0;i<u.length;i++)u[i]=(s.charCodeAt(i)||48)-48};
 function save(){if(!S||startOpen)return;try{S.cam={tx:cam.tx,tz:cam.tz,yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist};
- const o={S,g:{ter:enc(G.ter),road:enc(G.road),zone:enc(G.zone),tree:enc(G.tree)}};localStorage.setItem(SAVE_KEY,JSON.stringify(o))}catch(e){console.warn(e)}}
+ const o={S,g:{ter:enc(G.ter),road:enc(G.road),zone:enc(G.zone),tree:enc(G.tree),pipe:enc(G.pipe)}};localStorage.setItem(SAVE_KEY,JSON.stringify(o))}catch(e){console.warn(e)}}
 function load(){try{const o=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(!o||!o.S||o.S.v!==1)return false;S=o.S;
- dec(o.g.ter,G.ter);dec(o.g.road,G.road);dec(o.g.zone,G.zone);dec(o.g.tree,G.tree);G.bid.fill(0);B.clear();
+ dec(o.g.ter,G.ter);dec(o.g.road,G.road);dec(o.g.zone,G.zone);dec(o.g.tree,G.tree);if(o.g.pipe)dec(o.g.pipe,G.pipe);else for(let k=0;k<NN;k++)G.pipe[k]=G.road[k]&&G.road[k]!==3?1:0;G.bid.fill(0);B.clear();
  for(const C of S.cx)for(let j=C.j0;j<C.j0+C.H;j++)for(let i=C.i0;i<C.i0+C.W;i++)G.bid[idx(i,j)]=-C.id;
  for(const b of S.b){B.set(b.id,b);for(let j=b.j;j<b.j+b.h;j++)for(let i=b.i;i<b.i+b.w;i++)G.bid[idx(i,j)]=b.id}
  if(!S.blog)S.blog=[];if(S.cam)Object.assign(cam,S.cam);return true}catch(e){console.warn(e);return false}}
