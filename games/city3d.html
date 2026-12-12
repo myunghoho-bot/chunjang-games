@@ -527,7 +527,7 @@ function utilities(){const sup={},need={},wsup={},wneed={};const get=(o,c)=>o[c]
  for(const b of S.b){if(b.comp<0||!b.done||b.k!=='F')continue;const F=FAC[b.f],s=get(sup,b.comp);let pw=F.pw||0;if(b.f==='solar'){const h=hour();pw*=h>6&&h<19?1:.35}
   s.pw+=pw;if(b.wc>=0){const w=get(wsup,b.wc);w.wa+=F.wa||0;w.se+=F.se||0}if(F.ga&&!(F.store&&b.fill>=F.store))s.ga+=F.ga}
  const T=TUNE;const ord=S.b;for(const b of ord){b.pw=b.wa=b.se=b.ga=false;if(b.comp<0)continue;const s=get(sup,b.comp),n=get(need,b.comp);
-  const kk=b.k==='A'?'R':b.k,m=b.k==='F'?1:Math.max(1,b.cap||capOf(b));if(b.k==='F'){b.pw=b.wa=b.se=b.ga=true;continue}
+  const kk=b.k==='A'?'R':b.k,m=b.k==='F'?1:b.k==='A'?Math.max(10,b.occ||0):Math.max(1,b.cap||capOf(b));if(b.k==='F'){b.pw=b.wa=b.se=b.ga=true;continue}if(!b.done){b.pw=b.wa=b.se=b.ga=true;continue}
   const pw=T.pw[kk]*m,wa=T.wa[kk]*m,ga=T.ga[kk]*m;n.pw+=pw;n.ga+=ga;b.pw=n.pw<=s.pw;b.ga=n.ga<=s.ga;
   if(b.wc>=0){const ws=get(wsup,b.wc),wn=get(wneed,b.wc);wn.wa+=wa;b.wa=wn.wa<=ws.wa;b.se=wn.wa<=ws.se}}
  NET.supply={sup,need,wsup,wneed}}
@@ -569,8 +569,8 @@ function money(gd){const tx=S.tax,T=TUNE.taxPer;let inc=0,exp=0;
 function milestones(){const nx=MS[S.ms+1];if(nx&&S.stat.pop>=nx.p){S.ms++;S.money+=nx.bonus;
  showToast(`인구 ${fmtN(nx.p)}명 — '${nx.n}'이 되었습니다`,'새로 지을 수 있음: '+nx.un+' · 축하금 '+wonS(nx.bonus));addLog(`'${nx.n}'이 되었습니다. 축하금 ${wonS(nx.bonus)}`,'big');buildCats();sfx('ms')}}
 function warnings(){const now=S.t;const w=(k,msg)=>{if(!warnT[k]||now-warnT[k]>1.5){warnT[k]=now;addLog(msg,'bad')}};
- let np=0,nw=0,ns=0,ng=0,acc=0;for(const b of S.b){if(!b.done||b.k==='F')continue;if(!b.pw)np++;if(!b.wa)nw++;if(!b.se)ns++;if(!b.ga)ng++;if(b.comp!==NET.ext)acc++}
- if(np)w('pw',`전기가 없는 건물이 ${np}채 있습니다. 발전기를 도로에 붙여 지으세요.`);if(nw)w('wa',`물이 안 나오는 건물이 ${nw}채 있습니다. 수도관을 깔아 급수탑과 이으세요.`);
+ let nwp=0,np=0,nw=0,ns=0,ng=0,acc=0;for(const b of S.b){if(!b.done||b.k==='F')continue;if(!b.pw)np++;if(!b.wa){nw++;if(b.wc<0)nwp++}if(!b.se)ns++;if(!b.ga)ng++;if(b.comp!==NET.ext)acc++}
+ if(np)w('pw',`전기가 없는 건물이 ${np}채 있습니다. 발전기를 도로에 붙여 지으세요.`);if(nw)w('wa',`물이 안 나오는 건물이 ${nw}채 있습니다. `+(nwp>=nw/2?'수도관을 깔아 급수탑과 이으세요.':'수도관은 이어졌는데 물이 모자랍니다. 급수탑을 수도관에 더 붙이세요.')+``);
  if(ns)w('se',`하수를 못 버리는 건물이 ${ns}채 있습니다. 물가에 하수 배출구를 짓고 수도관으로 이으세요.`);if(ng&&S.stat.pop>60)w('ga',`쓰레기를 못 치우는 건물이 ${ng}채 있습니다.`);
  if(acc)w('acc',`고속도로와 이어지지 않은 건물이 ${acc}채 있습니다.`);
  for(const b of S.b)if(b.k==='F'&&FAC[b.f].store&&b.fill>=FAC[b.f].store)w('full'+b.id,`${FAC[b.f].n}가 가득 찼습니다. 새로 짓거나 소각장을 지으세요.`);
@@ -1074,7 +1074,7 @@ const yes=(v,t)=>`<span class="${v?'ok':'no'}">${v?'있음':'없음'}</span>`;
 function renderInfo(){const el=$('#info');const b=sel&&B.get(sel);if(!b){el.style.display='none';return}el.style.display='block';const k=idx(b.i,b.j),C=NET.cov;let h='';
  const svc=()=>`<h4>시설</h4><div class="ln"><span>전기</span>${yes(b.pw)}</div><div class="ln"><span>물</span>${yes(b.wa)}</div><div class="ln"><span>하수도</span>${yes(b.se)}</div><div class="ln"><span>쓰레기 수거</span>${yes(b.ga)}</div>
   <div class="ln"><span>소방 · 경찰</span><span>${C.fire[k]?'소방 ○':'소방 ×'} · ${C.police[k]?'경찰 ○':'경찰 ×'}</span></div><div class="ln"><span>병원 · 학교 · 공원</span><span>${C.health[k]?'○':'×'} · ${C.edu[k]?'○':'×'} · ${C.park[k]>.05?'○':'×'}</span></div>
-  <div class="ln"><span>공기</span><span>${NET.pol[k]<.1?'맑음':NET.pol[k]<.4?'조금 나쁨':'나쁨'}</span></div>`+(b.comp!==NET.ext?'<div class="no">고속도로와 이어지지 않았습니다</div>':'')+(b.wc<0?'<div class="no">3칸 안 땅속에 수도관이 없습니다</div>':'');
+  <div class="ln"><span>공기</span><span>${NET.pol[k]<.1?'맑음':NET.pol[k]<.4?'조금 나쁨':'나쁨'}</span></div>`+(b.comp!==NET.ext?'<div class="no">고속도로와 이어지지 않았습니다</div>':'')+(b.wc<0?'<div class="no">3칸 안 땅속에 수도관이 없습니다</div>':b.done&&!b.wa?'<div class="no">수도관은 이어졌지만 물이 모자랍니다. 급수탑을 더 지으세요</div>':'');
  const hap=b.hap!==undefined?`<div class="ln"><span>살기 좋은 정도</span><b>${b.hap}점</b></div>`:'';
  if(b.k==='A'){const Cx=cxOf(b.cx);h=`<h3>${esc(Cx?Cx.name:'')} ${b.num}동</h3><div class="sub">아파트 · ${b.floors}층 · ${b.floors*4}세대</div>`+
   (b.done?`<div class="ln"><span>사는 사람</span><b>${fmtN(b.occ)} / ${fmtN(b.cap)}명</b></div>${hap}`:`<div class="ln"><span>공사</span><b>${Math.floor(b.bf||0)} / ${b.floors}층</b></div><div class="sub">${Cx&&Cx.cur===b.id?'지금 짓는 중입니다':'앞 동이 끝나면 짓습니다'}</div>`)+
