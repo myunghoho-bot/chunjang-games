@@ -326,10 +326,10 @@ const FS1 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uD1; uniform sampler2D uD2; uniform ivec2 uTS;
 uniform int uN; uniform mat3 uRot[16]; uniform mat3 uNRot[16]; uniform vec4 uCap[16];
-uniform float uGF[10]; uniform float uIce[16]; uniform float uFade[16]; uniform float uT; uniform int uMode; uniform float uUplift; uniform float uDetail;
+uniform float uGF[10]; uniform float uIce[16]; uniform float uFade[16]; uniform float uT; uniform int uMode; uniform float uUplift; uniform float uDetail; uniform sampler2D uCao; uniform float uCaoMix;
 ${COMMON}
 out vec4 o;
-void main(){
+void main0(){
   vec2 ll;
   if (!screenLL(gl_FragCoord.xy, ll)) { o = vec4(-9999., 0., 0., -1.); return; }
   vec3 p = llVec(ll);
@@ -398,6 +398,13 @@ void main(){
   }
   float pat = vnoise(bp * 7.0) * 0.6 + vnoise(bp * 19.0) * 0.3 + vnoise(bp * 47.0) * 0.1;
   o = vec4(s, uMode == 0 ? bIce : bAux, float(bid), uMode == 0 ? pat : bAux);
+}
+void main(){
+  main0();
+  if (uCaoMix > 0.0 && o.a > -0.5) {   // 18억 년 전: 추측 대륙이 공식 모델 대륙으로 천천히 바뀜
+    vec4 c = texelFetch(uCao, ivec2(gl_FragCoord.xy), 0);
+    o.r = mix(o.r, c.r, uCaoMix);
+  }
 }`;
 
 // 2단계: 색칠, 산 그림자, 경계선
@@ -405,7 +412,7 @@ const FS2 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uF; uniform sampler2D uD1;
 uniform int uMode; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
-uniform int uBound; uniform float uGreenSea; uniform float uHaze; uniform vec3 uPlantCol; uniform vec3 uW[17]; uniform float uMagma; uniform float uSea; uniform float uBarren; uniform float uTime;
+uniform int uBound; uniform float uBndA; uniform float uGreenSea; uniform float uHaze; uniform vec3 uPlantCol; uniform vec3 uW[17]; uniform float uMagma; uniform float uSea; uniform float uBarren; uniform float uTime;
 uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uCold; uniform float uHot; uniform float uDead; uniform int uRem;
 ${COMMON}
 out vec4 o;
@@ -581,7 +588,7 @@ void main(){
     }
     if (diff > 0.0) {
       float a = smoothstep(0.0, 3.0, diff);
-      if (uBound == 1 && uMagma < 0.5) col = mix(col, bsum / diff, 0.55 * a);
+      if (uBound == 1 && uMagma < 0.5) col = mix(col, bsum / diff, 0.55 * a * uBndA);
       bnd = a;
     }
   }
@@ -647,7 +654,19 @@ if (gl) {
 /* ================= 18억 년 전~지금: 공식 판 복원 모델(Cao 외 2024, CC BY 4.0) ================= */
 const CAO = { ready: false, loading: false, nv: 0 };
 function caoOn() { return !!(rnd.deep && sim.T >= DEEP_REAL && CAO.ready); }
-const DEEP_REAL = 2800;   // 46억 년 전부터 28억 년 지남 = 18억 년 전
+const DEEP_REAL = 2800, DEEP_XF = 150;   // 18억 년 전 앞 1억 5천만 년 동안 천천히 바뀜
+function caoMix() { return rnd.deep && sim.mode === 'random' && CAO.ready ? smooth(DEEP_REAL - DEEP_XF, DEEP_REAL, sim.T) : 0; }
+function caoFbo() {   // 섞을 때 공식 모델 대륙을 따로 그려 둘 곳
+  if (CAO.fW !== W || CAO.fH !== H) {
+    if (CAO.fTex) gl.deleteTexture(CAO.fTex);
+    const can32 = !!extCBF;
+    CAO.fTex = mkTex(W, H, false, can32 ? gl.RGBA32F : gl.RGBA16F, gl.RGBA, can32 ? gl.FLOAT : gl.HALF_FLOAT, null);
+    if (!CAO.fb) CAO.fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, CAO.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, CAO.fTex, 0);
+    CAO.fW = W; CAO.fH = H;
+  }
+  return CAO.fb;
+}   // 46억 년 전부터 28억 년 지남 = 18억 년 전
 const VS_CAO = `#version 300 es
 precision highp float; precision highp int; precision highp isampler2D;
 uniform isampler2D uV; uniform sampler2D uQ; uniform sampler2D uFeat; uniform sampler2D uPlate;
@@ -732,8 +751,8 @@ async function caoLoad() {
   CAO.depth = gl.createRenderbuffer(); CAO.dW = 0; CAO.dH = 0;
   CAO.ready = true;
 }
-function caoPass1(Tma) {   // Tma: 몇백만 년 전(양수)
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+function caoPass1(Tma, tgt) {   // Tma: 몇백만 년 전(양수)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, tgt || fbo);
   if (CAO.dW !== W || CAO.dH !== H) { gl.bindRenderbuffer(gl.RENDERBUFFER, CAO.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, W, H); CAO.dW = W; CAO.dH = H; }
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, CAO.depth);
   gl.viewport(0, 0, W, H);
@@ -1727,6 +1746,8 @@ function draw() {
       capBuf.set(pl.area > 0 ? [c[0], c[1], c[2], pl.cap] : [0, 0, 1, 2], (p - 1) * 4);
     }
   }
+  const xm = isE || real ? 0 : caoMix();
+  if (xm > 0) caoPass1(DEEP0 - DEEP_REAL, caoFbo());
   if (real) caoPass1(DEEP0 - T); else {
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.viewport(0, 0, W, H);
@@ -1746,7 +1767,10 @@ function draw() {
   gl.uniform1i(P1.u.uMode, isE ? 0 : 1);
   gl.uniform1f(P1.u.uUplift, isE ? 2600 : 2000);
   gl.uniform1f(P1.u.uDetail, 1);
+  gl.uniform1f(P1.u.uCaoMix, xm);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, xm > 0 ? CAO.fTex : null); gl.uniform1i(P1.u.uCao, 2);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.activeTexture(gl.TEXTURE0);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(P2.p); setView(P2);
@@ -1758,7 +1782,7 @@ function draw() {
   gl.uniform1i(P2.u.uShowAge, opt.age && !real ? 1 : 0);
   gl.uniform1i(P2.u.uGhost, isE && opt.ghost ? 1 : 0);
   gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0);
-  gl.uniform1i(P2.u.uBound, opt.bound && !real ? 1 : 0);
+  gl.uniform1i(P2.u.uBound, opt.bound && !real ? 1 : 0); gl.uniform1f(P2.u.uBndA, 1 - xm);
   { const e = rnd.deep && !isE ? earlyEarth(T) : { green: 0, haze: 0 }; gl.uniform1f(P2.u.uGreenSea, e.green); gl.uniform1f(P2.u.uHaze, e.haze); }
   gl.uniform3fv(P2.u.uPlantCol, isE || rnd.deep ? [0.2, 0.4, 0.2] : alienPlant());
   for (let i = 1; i <= 16; i++) {
@@ -1782,7 +1806,7 @@ function draw() {
 }
 function drawOverlay() {
   ctx.clearRect(0, 0, W, H);
-  drawArrows();
+  drawArrows(); ctx.globalAlpha = 1;
   if (rnd.deep && sim.mode === 'random' && rnd.impacts && rnd.impacts.length) {   // 운석 충돌: 번쩍 → 퍼지는 고리
     const now = performance.now();
     rnd.impacts = rnd.impacts.filter(m => now - m.t < 1600);
@@ -1839,7 +1863,7 @@ function drawOverlay() {
       ctx.fillStyle = `rgba(170,120,255,${0.10 * pulse})`; ctx.fillRect(0, 0, W, H);
     }
   }
-  if (sim.mode !== 'earth' && opt.names && rnd.started && !caoOn()) {
+  if (sim.mode !== 'earth' && opt.names && rnd.started && !caoOn() && caoMix() < 0.5) {
     for (let p = 1; p <= 16; p++) {
       const pl = rnd.plates[p];
       if (!pl.alive || !pl.cen || pl.area < 0.02 * TUNE.rndW * TUNE.rndH / PI * 2) continue;
@@ -1877,6 +1901,7 @@ function drawArrows() {
   if (!opt.arrow) return;
   if (sim.mode === 'random' && (!rnd.started || rndPhase(sim.T).magma > 0.6 || caoOn())) return;
   const step = 74 * DPR;
+  ctx.globalAlpha = 1 - (sim.mode === 'random' ? caoMix() : 0);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const wc = {};
   for (let sy = step * 0.6; sy < H - panelH() * DPR; sy += step) for (let sx = step * 0.5; sx < W; sx += step) {
