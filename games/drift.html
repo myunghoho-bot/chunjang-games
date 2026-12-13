@@ -1023,11 +1023,11 @@ function step(m){
       for (let i = 0; i < N; i++){ if (nP[i] !== from) continue; const d = V[i*3]*n[0] + V[i*3+1]*n[1] + V[i*3+2]*n[2]; if (d > 0) nP[i] = to; }
     }
   } else if (m.split){
-    const { from, to, n, c } = m.split; const S2 = 77;
+    const { from, to, n, c } = m.split; const S2 = 77, off = m.split.off || 0;
     for (let i = 0; i < N; i++){
       if (nP[i] !== from) continue;
       const x = V[i*3], y = V[i*3+1], z = V[i*3+2];
-      const d = x*n[0] + y*n[1] + z*n[2] + 0.12*(vn(x*4,y*4,z*4,S2)-0.5) + 0.05*(vn(x*11,y*11,z*11,S2+1)-0.5);
+      const d = x*n[0] + y*n[1] + z*n[2] - off + 0.12*(vn(x*4,y*4,z*4,S2)-0.5) + 0.05*(vn(x*11,y*11,z*11,S2+1)-0.5);   // off: 가운데가 아니라 한쪽으로 치우쳐 잘라 크고 작은 조각
       if (d > 0) nP[i] = to;
     }
   }
@@ -1368,16 +1368,26 @@ function rndUpdate(dtSim) {
         n0 = Math.hypot(t[0], t[1], t[2]) > 0.05 ? norm3(t) : norm3(cross(c, randAxis()));
         pl.ccen = c;
       }
-      split = { from: bp, to: free, n: qrot(pl.q, n0), c: c0 };
+      let off = 0;
+      if (breakNow) {   // 초대륙이 갈라질 때: 크고 작은 조각(작은 쪽 약 15~40%)
+        let totA = 0; for (let q2 = 1; q2 <= 16; q2++) if (rnd.plates[q2].alive) totA += rnd.plates[q2].area || 0;
+        const cr = Math.acos(Math.max(-1, 1 - 2 * pl.carea / (totA || 83443)));   // 대륙을 둥근 모자로 봤을 때 반지름(라디안)
+        off = Math.sin(Math.min(cr, 1.4)) * (0.2 + R01() * 0.4) * (R01() < 0.65 ? 1 : -1);
+      }
+      split = { from: bp, to: free, n: qrot(pl.q, n0), c: c0, off };
       const nb = rnd.plates[free];
       nb.alive = true; nb.lockTo = 0; nb.doom = undefined; nb.doomSaid = 0; nb.w = pl.w.slice(); nb.q = pl.q.slice(); nb.qTot = pl.qTot.slice(); nb.area = pl.area / 2; nb.carea = pl.carea / 2;
       nb.cen = pl.cen; nb.ccen = pl.ccen; nb.cap = pl.cap;
       nb.sep = { [bp]: sim.T + 60 }; pl.sep = pl.sep || {}; pl.sep[free] = sim.T + 60;
       for (let p = 1; p <= 16; p++) if (rnd.plates[p].lockTo === bp) { (nb.sep[p] = sim.T + 60); const o = rnd.plates[p]; o.sep = o.sep || {}; o.sep[free] = sim.T + 60; }
-      const a = norm3(cross(pl.ccen, n0));                   // 회전축: 새 판이 n0 쪽으로 멀어지게
+      let a = norm3(cross(pl.ccen, n0));                   // 회전축: 새 판이 n0 쪽으로 멀어지게
+      if (breakNow) {   // 조각마다 다른 방향: 똑바로 벌어지지 않고 비스듬히(±70도) 미끄러지며 갈라짐
+        const t = (R01() * 2 - 1) * 1.2, k = pl.ccen, ca = Math.cos(t), sa = Math.sin(t), kx = cross(k, a), kd = k[0]*a[0] + k[1]*a[1] + k[2]*a[2];
+        a = norm3(a.map((v, i) => v * ca + kx[i] * sa + k[i] * kd * (1 - ca)));
+      }
       const aw = qrot(pl.q, a);
-      const rate = (breakNow ? 0.8 + R01() * 0.5 : 0.45 + R01() * 0.4) * D2R;
-      if (breakNow) rnd.breakLeft--;
+      const rate = (breakNow ? (0.6 + R01() * 0.9) * (off > 0 ? 1.25 : 1) : 0.45 + R01() * 0.4) * D2R;   // 작은 조각은 더 빨리(인도처럼)
+      if (breakNow) { rnd.breakLeft--; (rnd.breaks = rnd.breaks || []).push({ from: bp, to: free, T: sim.T }); if (rnd.breaks.length > 30) rnd.breaks.shift(); }
       nb.wt = pl.w.map((c, i) => c + aw[i] * rate);
       nb.sepAxis = aw.slice(); nb.sepRate = rate;
       pl.wt = pl.w.map((c, i) => c - aw[i] * rate * 0.5);
