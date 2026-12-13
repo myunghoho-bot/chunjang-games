@@ -1257,15 +1257,14 @@ function onWorker(ev) {
       const bump = () => { const [s2, b2] = rnd.plates[ra].carea < rnd.plates[rb].carea ? [ra, rb] : [rb, ra];
         const S2 = rnd.plates[s2], B2 = rnd.plates[b2], as2 = S2.area || 1, ab2 = B2.area || 1;
         S2.lockTo = b2; S2.lockUntil = sim.T + 20 + R01() * 15;
-        B2.wt = B2.w.map((c, i) => (c * ab2 + S2.w[i] * as2) / (ab2 + as2)); B2.w = B2.wt.slice(); S2.w = B2.wt.slice(); S2.wt = B2.wt.slice(); };
-      if (rnd.phaseMode === 'disperse' && sim.T - (rnd.disperseSince || 0) < 60) { bump(); continue; }   // 갈라진 직후 6천만 년만 안 붙음, 그 뒤엔 부딪히면 붙음(인도-아시아처럼)
+        B2.wt = B2.w.map((c, i) => (c * ab2 + S2.w[i] * as2) / (ab2 + as2)); S2.wt = B2.wt.slice(); };   // 홱 바꾸지 않고 부드럽게 맞춤
       if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) {
         // 방금 갈라진 두 조각이 다시 부딪힘 → 붙지 않고 다시 밀어냄(겹쳐서 땅이 깎이지 않게)
         const xi = A.sepAxis && A.sep[b] > sim.T ? a : B.sepAxis && B.sep[a] > sim.T ? b : 0;
         if (xi) {
           const X = rnd.plates[xi]; let o = xi === a ? b : a, nn = 0; while (rnd.plates[o].lockTo && nn++ < 20) o = rnd.plates[o].lockTo;
           const O = rnd.plates[o];
-          X.wt = O.w.map((c, i) => c + X.sepAxis[i] * X.sepRate); X.fastUntil = sim.T + 3;
+          X.wt = O.w.map((c, i) => c + X.sepAxis[i] * X.sepRate);   // 튕기지 않게 천천히
         } else bump();
         continue;
       }
@@ -1276,7 +1275,7 @@ function onWorker(ev) {
       let rt = big, nn = 0; while (rnd.plates[rt].lockTo && nn++ < 20) rt = rnd.plates[rt].lockTo;
       const S = rnd.plates[small], R = rnd.plates[rt], as = S.area || 1, ar = R.area || 1;
       R.wt = R.w.map((c, i) => (c * ar + S.w[i] * as) / (ar + as));
-      R.w = R.wt.slice(); S.w = R.wt.slice(); S.wt = R.wt.slice();   // 닿는 순간 같이 움직임
+      S.wt = R.wt.slice();   // 작은 쪽이 빨리(1~2백만 년) 따라붙고 큰 쪽은 천천히 → 튕기거나 홱 꺾이지 않음
       if (sim.T > 3) addLog(`판 ${small}의 대륙이 판 ${big}의 대륙에 닿았습니다. 하나로 합쳐집니다.`);
     }
   }
