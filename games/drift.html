@@ -340,10 +340,19 @@ void main(){
     vec3 q = uRot[i] * p;
     if (dot(q, cap.xyz) < cap.w) continue;
     vec2 uv = vecUV(q);
-    ivec2 tc = ivec2(int(fract(uv.x) * float(uTS.x)) % uTS.x, clamp(int(uv.y * float(uTS.y)), 0, uTS.y - 1));
-    vec4 d2 = texelFetch(uD2, tc, 0);
-    int id = int(d2.r * 255.0 + 0.5);
-    if (id != i + 1) continue;
+    // 판 경계를 칸 계단 모양이 아니라 매끈하게: 둘레 4칸 중 이 판 칸의 비율(이중 선형)이 반 넘으면 이 판
+    vec2 tp = vec2(fract(uv.x) * float(uTS.x), uv.y * float(uTS.y)) - 0.5;
+    ivec2 t0 = ivec2(floor(tp)); vec2 fr = tp - floor(tp);
+    float cov = 0.0, bw = -1.0; vec4 d2 = vec4(0.0);
+    for (int k = 0; k < 4; k++) {
+      int dx = k & 1, dy = k >> 1;
+      ivec2 c = ivec2((t0.x + dx + uTS.x) % uTS.x, clamp(t0.y + dy, 0, uTS.y - 1));
+      vec4 dd = texelFetch(uD2, c, 0);
+      if (int(dd.r * 255.0 + 0.5) != i + 1) continue;
+      float wk = (dx == 1 ? fr.x : 1.0 - fr.x) * (dy == 1 ? fr.y : 1.0 - fr.y);
+      cov += wk; if (wk > bw) { bw = wk; d2 = dd; }
+    }
+    if (cov < 0.5) continue;
     vec4 d1 = texture(uD1, uv);
     float s, aux = 0., ice = 0.;
     float w = smoothstep(0.3, 0.7, d1.a);
@@ -546,20 +555,29 @@ void main(){
     col = mix(col, col * 0.55 + pcol * 0.5, 0.33);
   }
   float bnd = 0.0;
-  if ((uBound == 1 || uMagma > 0.01) && id > 0) {
-    ivec2 offs[4] = ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1));
-    for (int k = 0; k < 4; k++) {
+  if ((uBound == 1 || uMagma > 0.01) && id > 0 && id <= 16) {
+    // 둘레 8칸(2픽셀 거리)에서 다른 판이 몇 칸인지 → 부드럽고 끊기지 않는 선(빈틈=벌어지는 곳도 선)
+    ivec2 offs[8] = ivec2[8](ivec2(2, 0), ivec2(1, 1), ivec2(0, 2), ivec2(-1, 1), ivec2(-2, 0), ivec2(-1, -1), ivec2(0, -2), ivec2(1, -1));
+    float diff = 0.0; vec3 bsum = vec3(0.0);
+    vec3 p = llVec(ll);
+    for (int k = 0; k < 8; k++) {
       int j = int(F(pc + offs[k]).b + 0.5);
-      if (j == id || j <= 0) continue;
-      vec2 l2; if (!screenLL(gl_FragCoord.xy + vec2(offs[k]) * 2.0, l2)) continue;
-      vec3 p = llVec(ll), q = llVec(l2);
-      vec3 n = normalize(q - p + 1e-9);
-      vec3 rel = cross(uW[j], p) - cross(uW[id], p);     // 이웃 판이 이 판에 대해 움직이는 방향
-      float r = dot(rel, n) / (length(rel) + 1e-7);
-      vec3 bc = r > 0.35 ? vec3(1.0, 0.32, 0.22) : r < -0.35 ? vec3(0.32, 0.6, 1.0) : vec3(0.35, 0.95, 0.5);
-      if (uBound == 1 && uMagma < 0.5) col = mix(col, bc, 0.9);
-      bnd = 1.0;
-      break;
+      if (j == id || (j <= 0 && uMode == 0)) continue;   // 진짜 지구는 빈칸을 경계로 안 봄
+      diff += 1.0;
+      float r = 1.0;   // 빈틈(판이 없음) = 벌어지는 곳
+      if (j > 0 && j <= 16) {
+        vec2 l2; if (!screenLL(gl_FragCoord.xy + vec2(offs[k]), l2)) { diff -= 1.0; continue; }
+        vec3 n = normalize(llVec(l2) - p + 1e-9);
+        vec3 rel = cross(uW[j], p) - cross(uW[id], p);     // 이웃 판이 이 판에 대해 움직이는 방향
+        r = dot(rel, n) / (length(rel) + 1e-7);
+      }
+      vec3 bc = mix(vec3(0.45, 0.85, 0.55), vec3(0.95, 0.42, 0.32), smoothstep(0.15, 0.6, r));
+      bsum += mix(bc, vec3(0.42, 0.62, 0.95), smoothstep(-0.15, -0.6, r));
+    }
+    if (diff > 0.0) {
+      float a = smoothstep(0.0, 3.0, diff);
+      if (uBound == 1 && uMagma < 0.5) col = mix(col, bsum / diff, 0.55 * a);
+      bnd = a;
     }
   }
   // 마그마 바다: 처음엔 전부 녹아 있고, 식으면서 검은 껍질 사이로 빨간 틈이 빛남
