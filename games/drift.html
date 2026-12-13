@@ -1249,7 +1249,15 @@ function onWorker(ev) {
       const A = rnd.plates[a], B = rnd.plates[b];
       if (!A.alive || !B.alive) continue;
       if (rnd.magma && sim.T < 280) continue;
-      if (rnd.phaseMode === 'disperse') continue;   // 흩어지는 시기엔 붙지 않음   // 마그마·바다가 생기는 동안엔 작은 땅덩어리끼리 합치지 않음
+      const root = p => { let q = p, n = 0; while (rnd.plates[q].lockTo && n++ < 20) q = rnd.plates[q].lockTo; return q; };
+      const ra = root(a), rb = root(b);
+      if (ra === rb) continue;
+      // 흩어지는 시기·방금 갈라진 사이: 합치진 않지만 통과도 안 함 → 잠깐 같이 밀려 가다 다시 떨어짐
+      const bump = () => { const [s2, b2] = rnd.plates[ra].carea < rnd.plates[rb].carea ? [ra, rb] : [rb, ra];
+        const S2 = rnd.plates[s2], B2 = rnd.plates[b2], as2 = S2.area || 1, ab2 = B2.area || 1;
+        S2.lockTo = b2; S2.lockUntil = sim.T + 20 + R01() * 15;
+        B2.wt = B2.w.map((c, i) => (c * ab2 + S2.w[i] * as2) / (ab2 + as2)); B2.w = B2.wt.slice(); S2.w = B2.wt.slice(); S2.wt = B2.wt.slice(); };
+      if (rnd.phaseMode === 'disperse') { bump(); continue; }
       if ((A.sep && A.sep[b] > sim.T) || (B.sep && B.sep[a] > sim.T)) {
         // 방금 갈라진 두 조각이 다시 부딪힘 → 붙지 않고 다시 밀어냄(겹쳐서 땅이 깎이지 않게)
         const xi = A.sepAxis && A.sep[b] > sim.T ? a : B.sepAxis && B.sep[a] > sim.T ? b : 0;
@@ -1257,14 +1265,11 @@ function onWorker(ev) {
           const X = rnd.plates[xi]; let o = xi === a ? b : a, nn = 0; while (rnd.plates[o].lockTo && nn++ < 20) o = rnd.plates[o].lockTo;
           const O = rnd.plates[o];
           X.wt = O.w.map((c, i) => c + X.sepAxis[i] * X.sepRate); X.fastUntil = sim.T + 3;
-        }
+        } else bump();
         continue;
       }
-      const root = p => { let q = p, n = 0; while (rnd.plates[q].lockTo && n++ < 20) q = rnd.plates[q].lockTo; return q; };
-      if (root(a) === root(b)) continue;
-      let [small, big] = A.carea < B.carea ? [a, b] : [b, a];
-      if (rnd.plates[small].lockTo) [small, big] = [big, small];
-      if (rnd.plates[small].lockTo) continue;
+      // 둘 다 이미 다른 판에 붙어 있어도 맨 위 판끼리 붙임(전엔 건너뛰어서 판이 많으면 대륙이 통과함)
+      const [small, big] = rnd.plates[ra].carea < rnd.plates[rb].carea ? [ra, rb] : [rb, ra];
       rnd.plates[small].lockTo = big; rnd.plates[small].lockUntil = 1e9;
       // 두 판이 같이 움직이게: 넓이로 가중한 평균 빠르기(운동량처럼), 짧게 부드럽게 맞춤
       let rt = big, nn = 0; while (rnd.plates[rt].lockTo && nn++ < 20) rt = rnd.plates[rt].lockTo;
@@ -1326,7 +1331,7 @@ function rndUpdate(dtSim) {
       const B = rnd.plates[pl.lockTo];
       const d = Math.hypot(pl.w[0] - B.w[0], pl.w[1] - B.w[1], pl.w[2] - B.w[2]);
       const dq = 1 - Math.abs(qmul(pl.q, qconj(B.q))[0]);
-      if (d < 0.0004 && dq < 1e-6) merge.push([p, pl.lockTo]);
+      if (d < 0.0004 && dq < 1e-6 && pl.lockUntil > 1e8) merge.push([p, pl.lockTo]);   // 잠깐 밀린 것(lockUntil 짧음)은 합치지 않음
     }
   }
   // 쪼개기(초대륙이나 큰 대륙은 갈라짐)
