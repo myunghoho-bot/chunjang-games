@@ -825,11 +825,11 @@ function init(m){
   CW = new Float32Array(H); for (let y = 0; y < H; y++) CW[y] = Math.cos(Math.PI/2 - (y+0.5)/H*Math.PI);
   FINAL = 0; for (let i = 0; i < N; i++) if (f[i] > thr) FINAL += CW[(i / W) | 0];
   if (!MAGMA){
-    // 작은 대륙 조각 여럿으로 시작(붙으면서 커짐)
+    // 작은 대륙 조각 여럿으로 시작(목표 땅의 40%쯤, 붙고 자라면서 커짐)
     for (let i = 0; i < N; i++){ const x = V[i*3], y = V[i*3+1], z = V[i*3+2];
-      f[i] = fbm(x*4.5+5, y*4.5, z*4.5, S+41, 4) * 0.85 + fbm(x*11, y*11, z*11, S+43, 3) * 0.22; }
+      f[i] = fbm(x*6+5, y*6, z*6, S+41, 4) * 0.85 + fbm(x*14, y*14, z*14, S+43, 3) * 0.24; }
     const s2 = Float32Array.from(f).sort();
-    thr = s2[Math.floor(N * (1 - m.cont * 0.92))];
+    thr = s2[Math.floor(N * (1 - m.cont * 0.92 * 0.4))];
   }
   if (MAGMA){
     // 원시 땅덩어리: 작고 많은 섬(대륙 목표의 약 5분의 1)
@@ -849,8 +849,8 @@ function init(m){
       elev[i] = oceanDepth(age[i]);
     }
   }
-  // 처음 가장 큰 대륙이 전체 대륙의 40%대가 되게: 너무 크면 바다 골짜기로 자름
-  if (!MAGMA) for (let tries = 0; tries < 8; tries++) {
+  // 처음 가장 큰 조각이 전체 대륙의 20%를 안 넘게: 너무 크면 바다 골짜기로 자름
+  if (!MAGMA) for (let tries = 0; tries < 16; tries++) {
     const comps = []; const seen = new Uint8Array(N), st = new Int32Array(N); let tot = 0;
     for (let i = 0; i < N; i++){ if (!cont[i] || seen[i]) continue; let sp = 0; const cells = []; let a = 0; st[sp++] = i; seen[i] = 1;
       while (sp){ const j = st[--sp]; cells.push(j); const y = (j / W) | 0, x = j - y*W; a += Math.cos(Math.PI/2 - (y+0.5)/H*Math.PI);
@@ -858,7 +858,7 @@ function init(m){
         for (const k of nb) if (k >= 0 && !seen[k] && cont[k]){ seen[k] = 1; st[sp++] = k; } }
       comps.push({ cells, a }); tot += a; }
     comps.sort((p, q) => q.a - p.a);
-    if (!comps.length || comps[0].a / tot < 0.5) break;
+    if (!comps.length || comps[0].a / tot < 0.22) break;
     const B = comps[0];
     // 자를 방향(무작위)과 위치: 한쪽이 전체의 약 45%가 되게
     let cx = 0, cy = 0, cz = 0; for (const j of B.cells){ cx += V[j*3]; cy += V[j*3+1]; cz += V[j*3+2]; }
@@ -867,7 +867,7 @@ function init(m){
     let n = [c[1]*r[2]-c[2]*r[1], c[2]*r[0]-c[0]*r[2], c[0]*r[1]-c[1]*r[0]]; const nl = Math.hypot(...n) || 1; n = n.map(v => v / nl);
     const ds = B.cells.map(j => ({ j, d: V[j*3]*n[0] + V[j*3+1]*n[1] + V[j*3+2]*n[2] + 0.04*(vn(V[j*3]*5, V[j*3+1]*5, V[j*3+2]*5, 501+tries) - 0.5), w: Math.cos(Math.PI/2 - ((((j / W) | 0))+0.5)/H*Math.PI) }));
     ds.sort((p, q) => q.d - p.d);
-    const want = (0.42 + rnd() * 0.07) * tot; let acc = 0, cut = ds[ds.length - 1].d;
+    const want = (0.12 + rnd() * 0.06) * tot; let acc = 0, cut = ds[ds.length - 1].d;
     for (const e of ds){ acc += e.w; if (acc >= want){ cut = e.d; break; } }
     for (const e of ds) if (Math.abs(e.d - cut) < 0.03){ cont[e.j] = 0; age[e.j] = 8; elev[e.j] = oceanDepth(8); }
   }
@@ -1059,7 +1059,8 @@ function step(m){
   // 처음보다 대륙이 줄었을 때만, 모자란 만큼 대륙 가장자리에서 조금씩.
   STEP++;
   { let cc = 0; for (let i = 0; i < N; i++) if (cont[i]) cc += CW[(i / W) | 0];
-    const tgt = MAGMA ? Math.max(contTarget, FINAL * Math.min(1, 0.2 + 0.8 * Math.min(1, Math.max(0, ((m.T || 0) - 250) / 900)))) : contTarget;
+    const tgt = MAGMA ? Math.max(contTarget, FINAL * Math.min(1, 0.2 + 0.8 * Math.min(1, Math.max(0, ((m.T || 0) - 250) / 900))))
+                      : Math.max(contTarget, FINAL * Math.min(1, 0.4 + 0.6 * Math.min(1, (m.T || 0) / 700)));   // 대륙이 있는 행성도 처음엔 땅이 적고 7억 년에 걸쳐 늘어남
     if (cc < tgt){
       const q = Math.min(0.5, (tgt - cc) / tgt * 5) * Math.min(1, dt / 2);
       const thr = 1 - q;   // 매끈한 잡음이 이보다 크면 자람 → 칸이 하나씩이 아니라 덩어리로
