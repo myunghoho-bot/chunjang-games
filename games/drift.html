@@ -108,9 +108,11 @@ canvas{display:block}
   <button class="btn on" id="bArrow">방향</button>
   <button class="btn on" id="bGrid">경위선</button>
   <button class="btn" id="bKorea">한반도</button>
+  <button class="btn" id="bDeep" style="border-color:rgba(232,185,74,.7);color:#f3d58a" title="마그마 바다부터 2억 5천만 년 뒤까지, 전부 추측 모습">46억 년 전부터</button>
   <button class="btn" id="b3d" style="border-color:rgba(95,179,214,.7);color:#bfe6f7">3D 탐험</button>
 </div>
 <div id="legend"></div>
+<div id="deepFade" style="position:fixed;inset:0;z-index:20;pointer-events:none;background:#05070c;opacity:0;transition:opacity .9s;display:flex;align-items:center;justify-content:center;color:#e8edf5;font:15px 'Malgun Gothic',sans-serif;text-align:center;line-height:1.6"></div>
 <div id="side">
   <div id="rndSet">
     <h3>새 행성 만들기</h3>
@@ -1149,20 +1151,22 @@ const rnd = {
 function seededRand(seed) { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 let R01 = Math.random;
 function randAxis() { const u = R01() * 2 - 1, t = R01() * 2 * PI, r = Math.sqrt(1 - u * u); return [r * Math.cos(t), r * Math.sin(t), u]; }
-function newPlanet() {
+function newPlanet(deep) {
   if (rnd.worker) rnd.worker.terminate();
   rnd.worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
   rnd.worker.onmessage = onWorker;
-  rnd.seed = (Math.random() * 1e9) | 0; R01 = seededRand(rnd.seed ^ 0x5bd1e995);
+  rnd.deep = !!deep; rnd.deepNamed = 0;
+  rnd.seed = deep ? 46000017 + ((Math.random() * 6) | 0) : (Math.random() * 1e9) | 0; R01 = seededRand(rnd.seed ^ 0x5bd1e995);
   rnd.plates = [];
   for (let p = 0; p <= 16; p++) rnd.plates.push({ alive: false, w: [0, 0, 0], wt: [0, 0, 0], q: [1, 0, 0, 0], qTot: [1, 0, 0, 0], lockTo: 0, hue: (p * 0.618034 + 0.1) % 1, carea: 0, area: 0 });
-  const K = +$('sPlates').value; rnd.targetPlates = K;
+  const K = deep ? 12 : +$('sPlates').value; rnd.targetPlates = K;
   for (let p = 1; p <= K; p++) { const pl = rnd.plates[p]; pl.alive = true; }
   rnd.busy = true; rnd.started = false; rnd.snapT = 0; rnd.log = []; rnd.hist = []; rnd.merge = []; rnd.split = null;
-  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.life = pickLife(); rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.gatherSince = 0; rnd.breakLeft = 0; rnd.cycle = 0; rnd.phaseDone = {}; rnd.magma = $('sStart').value === 'magma'; rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
+  rnd.starDone = {}; rnd.flashT = 0; rnd.climSt = 0; rnd.climPh = [R01() * 6.28, R01() * 6.28, R01() * 6.28]; rnd.remnant = R01() < TUNE.nsChance ? 'ns' : 'wd'; rnd.life = pickLife(); rnd.lastDrift = 0; rnd.nextDrift = 20; rnd.phaseMode = 'gather'; rnd.superSince = 0; rnd.gatherSince = 0; rnd.breakLeft = 0; rnd.cycle = 0; rnd.phaseDone = {}; rnd.magma = deep || $('sStart').value === 'magma'; if (deep) { rnd.life = 10000; rnd.remnant = 'wd'; } rnd.nextSplitAt = 90 + R01() * 80; rnd.superOn = false; rnd.collide = {};
   sim.T = sim.Tt = 0;
-  rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: +$('sCont').value, hot: +$('sHot').value, magma: rnd.magma });
-  addLog('새 행성이 생겼습니다. 판 ' + K + '개. 모항성 수명은 약 ' + fmtElapsed(rnd.life).replace(' 년', '') + ' 년입니다.');
+  rnd.worker.postMessage({ type: 'init', W: TUNE.rndW, H: TUNE.rndH, seed: rnd.seed, nPlates: K, cont: deep ? 0.32 : +$('sCont').value, hot: deep ? 4 : +$('sHot').value, magma: rnd.magma });
+  if (deep) addLog('46억 년 전, 지구가 막 생겼습니다. 표면 전체가 녹은 마그마 바다입니다. (옛날 대륙 모양은 과학자들도 정확히 모르기 때문에, 이 보기는 처음부터 끝까지 전부 추측해서 만든 모습입니다. 실제 자료로 복원한 3억 년 전~2억 5천만 년 뒤 지구는 \'46억 년 전부터\'를 한 번 더 누르면 돌아가서 볼 수 있습니다.)');
+  else addLog('새 행성이 생겼습니다. 판 ' + K + '개. 모항성 수명은 약 ' + fmtElapsed(rnd.life).replace(' 년', '') + ' 년입니다.');
 }
 function gatherPull() { return rnd.phaseMode === 'gather' ? Math.min(1, Math.max(0, (sim.T - (rnd.gatherSince || 0)) / 250)) : 0; }   // 0→1, 2억5천만 년에 걸쳐
 function supThr() { return [0.42, 0.6, 0.78, 0.92, 0.97][Math.min(rnd.cycle || 0, 4)]; }
@@ -1204,8 +1208,10 @@ function addLog(txt) {
 }
 function renderLog() {
   if (sim.mode !== 'random') return;
-  $('log').innerHTML = rnd.log.slice(0, 14).map(([t, s]) => `<div><span>${fmtElapsed(t)}</span>${s}</div>`).join('');
+  $('log').innerHTML = rnd.log.slice(0, 14).map(([t, s]) => `<div><span>${rndWhen(t)}</span>${s}</div>`).join('');
 }
+const DEEP0 = 4600, DEEP_END = 4850;   // 46억 년 전부터 2억 5천만 년 뒤까지 전부 추측 모습
+function rndWhen(t) { return rnd.deep ? fmtYears(t - DEEP0) : fmtElapsed(t); }
 function fmtElapsed(T) {
   if (T < 1) return '0년';
   const eok = Math.floor(T / 100), man = Math.round((T - eok * 100) * 100);
@@ -1318,7 +1324,9 @@ function onWorker(ev) {
     addLog('대륙들이 다 흩어졌습니다. 다시 한곳으로 모이기 시작합니다.');
   }
   if (rnd.hist.length === 1) rnd.superOn = st.biggest > supThr();
-  else if (!rnd.superOn && st.biggest > supThr()) { rnd.superOn = true; addLog('초대륙이 생겼습니다. 대륙의 ' + Math.round(st.biggest * 100) + '%가 한 덩어리입니다.'); }
+  else if (!rnd.superOn && st.biggest > supThr()) { rnd.superOn = true;
+    if (rnd.deep && rnd.deepNamed < DEEP_SUPER.length) { const n = DEEP_SUPER[rnd.deepNamed++]; rnd.superName = n[0]; addLog(`초대륙 ${n[0]}이(가) 생겼습니다. 대륙의 ${Math.round(st.biggest * 100)}%가 한 덩어리입니다. (실제 지구에서는 ${n[1] > 0 ? '약 ' + n[1] + '억 년 전' : '약 ' + (-n[1]) + '억 년 뒤로 예상'})`); }
+    else addLog('초대륙이 생겼습니다. 대륙의 ' + Math.round(st.biggest * 100) + '%가 한 덩어리입니다.'); }
   if (rnd.superOn && st.biggest < supThr() * 0.65) { rnd.superOn = false; addLog('초대륙이 쪼개져 대륙들이 흩어집니다.'); }
   rnd.busy = false;
 }
@@ -1461,6 +1469,7 @@ function rndUpdate(dtSim) {
 
 function rndPhase(T) {
   if (!rnd.magma) return { magma: 0, sea: 1, barren: 0 };
+  if (rnd.deep) return { magma: 1 - smooth(0, 150, T), sea: smooth(110, 280, T), barren: 1 - smooth(4110, 4260, T) };   // 땅 식물은 4억 7천만 년 전부터
   return { magma: 1 - smooth(0, 150, T), sea: smooth(110, 280, T), barren: 1 - smooth(1300, 2100, T) };
 }
 const PHASE_EVENTS = [
@@ -1472,15 +1481,43 @@ const PHASE_EVENTS = [
   [1300, '바닷속 생명이 땅으로 올라오기 시작합니다.'],
   [2100, '식물이 땅을 덮었습니다.'],
 ];
+const DEEP_EVENTS = [   // [46억 년 전부터 지난 시간(백만 년), 글]
+  [50, '화성만 한 천체 테이아가 지구에 부딪힙니다. 튀어 나간 조각이 모여 달이 됩니다.'],
+  [130, '하늘의 수증기가 비가 되어 내립니다. 낮은 곳부터 바다가 생깁니다.'],
+  [280, '바다가 다 찼습니다. 작은 원시 땅덩어리들이 바다에 떠 있습니다.'],
+  [800, '바닷속에 첫 생명(세균)이 살았던 흔적이 남습니다.'],
+  [1100, '얕은 바다에서 남세균이 층층이 쌓은 바위(스트로마톨라이트)가 생깁니다.'],
+  [2200, '남세균이 만든 산소가 공기에 쌓이기 시작합니다(대산화 사건). 곧 긴 빙하기가 옵니다.'],
+  [2800, '세포 안에 핵이 있는 생물(진핵생물)이 나타납니다.'],
+  [3880, '눈덩이 지구: 적도까지 거의 다 얼음으로 덮입니다.'],
+  [3965, '눈덩이 지구가 끝나고 얼음이 녹습니다.'],
+  [4061, '캄브리아 대폭발: 바닷속에 온갖 동물이 한꺼번에 나타납니다.'],
+  [4130, '식물이 땅으로 올라오기 시작합니다.'],
+  [4225, '물고기가 네 다리로 땅에 올라옵니다.'],
+  [4348, '페름기 대멸종: 바다 생물의 대부분이 사라집니다.'],
+  [4370, '공룡이 나타납니다.'],
+  [4534, '큰 운석이 떨어져 공룡이 사라집니다. 포유류가 퍼집니다.'],
+  [4600, '지금입니다. (이 지도는 추측 모습이라 실제 지금 지구와 모양이 다릅니다.)'],
+  [4850, '2억 5천만 년 뒤입니다. 여기까지 추측해서 보여 줍니다.'],
+];
+const DEEP_SUPER = [['발바라', 36], ['우르', 30], ['케놀랜드', 27], ['컬럼비아(누나)', 18], ['로디니아', 11], ['파노티아', 6], ['판게아', 3], ['판게아 프록시마', -2.5]];
+function deepCheck() {
+  for (const e of DEEP_EVENTS) if (sim.T >= e[0] && !rnd.phaseDone['d' + e[0]]) { rnd.phaseDone['d' + e[0]] = 1; addLog(e[1]); }
+  if (sim.T >= DEEP_END && !rnd.deepDone) { rnd.deepDone = true; setPlaying(false); }
+}
 function phaseCheck() {
   if (!rnd.magma) return;
+  if (rnd.deep) { deepCheck(); return; }
   for (const e of PHASE_EVENTS) if (sim.T >= e[0] && !rnd.phaseDone[e[0]]) { rnd.phaseDone[e[0]] = 1; if (e[0] > 0) addLog(e[1]); }
 }
 function climAt(T) {
   const p = rnd.climPh || [0, 0, 0];
   const c = 0.55 * Math.sin(2 * PI * T / 95 + p[0]) + 0.4 * Math.sin(2 * PI * T / 240 + p[1]) + 0.25 * Math.sin(2 * PI * T / 37 + p[2]);
   const k = (1 - smooth(ST().lock - 50, ST().lock, T)) * rndPhase(T).sea;       // 조석 고정 뒤엔 별이 기후를 정함, 바다가 생기기 전엔 없음
-  return { cold: clamp((-c - 0.35) / 0.45, 0, 1) * k, hot: clamp((c - 0.35) / 0.45, 0, 1) * k };
+  let cold = clamp((-c - 0.35) / 0.45, 0, 1) * k, hot = clamp((c - 0.35) / 0.45, 0, 1) * k;
+  if (rnd.deep) { const sb = Math.max(smooth(2230, 2250, T) * (1 - smooth(2330, 2350, T)), smooth(3870, 3885, T) * (1 - smooth(3960, 3975, T)));   // 휴로니안 빙하기·눈덩이 지구
+    cold = Math.max(cold, sb); hot *= 1 - sb; }
+  return { cold, hot };
 }
 function climCheck() {
   const c = climAt(sim.T), st = rnd.climSt || 0;
@@ -1501,6 +1538,7 @@ function ST() { const L = rnd.life || 3160; return { death: L, eyeE: L - 60, eye
 function deadAt(T) { return smooth(ST().death, ST().death + 15, T); }
 function eyeAt(T) { return smooth(ST().eyeS, ST().eyeE, T) * (1 - deadAt(T)); }
 function starEvents() {
+  if (rnd.deep) return [];
   const ns = rnd.remnant === 'ns', d = ST().death;
   return [
     [2850, '행성이 한쪽 면만 모항성을 보게 됩니다(조석 고정). 낮 쪽과 밤 쪽이 정해집니다.'],
@@ -1521,6 +1559,7 @@ function starCheck() {
   }
 }
 function starText(T) {
+  if (rnd.deep) return '태양';
   const dd = deadAt(T);
   if (dd > 0.5) return rnd.remnant === 'ns' ? '모항성: 중성자별(펄서)' : '모항성: 백색 왜성';
   const e = smooth(ST().eyeS, ST().eyeE, T);
@@ -1596,7 +1635,7 @@ function draw() {
   gl.uniform1i(P2.u.uGhost, isE && opt.ghost ? 1 : 0);
   gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0);
   gl.uniform1i(P2.u.uBound, opt.bound ? 1 : 0);
-  gl.uniform3fv(P2.u.uPlantCol, isE ? [0.2, 0.4, 0.2] : alienPlant());
+  gl.uniform3fv(P2.u.uPlantCol, isE || rnd.deep ? [0.2, 0.4, 0.2] : alienPlant());
   for (let i = 1; i <= 16; i++) {
     const w = isE ? (i < 16 ? earthW(PLATES[i], T) : [0, 0, 0]) : (rnd.plates[i] && rnd.plates[i].alive ? rnd.plates[i].w : [0, 0, 0]);
     wBuf[i * 3] = w[0]; wBuf[i * 3 + 1] = w[1]; wBuf[i * 3 + 2] = w[2];
@@ -1736,7 +1775,8 @@ function tlLabel(t) {
   return s + (t < 0 ? ' 전' : ' 뒤');
 }
 const tl = $('tl'), tx = tl.getContext('2d');
-function tlRange() { return sim.mode === 'earth' ? [TUNE.earthStart, TUNE.earthEnd] : [Math.max(0, sim.T - 600), Math.max(600, sim.T + 30)]; }
+function tlRange() { return sim.mode === 'earth' ? [TUNE.earthStart, TUNE.earthEnd] : rnd.deep ? [0, DEEP_END] : [Math.max(0, sim.T - 600), Math.max(600, sim.T + 30)]; }
+const DEEP_EONS = [[0, 600, '하데스 누대', '#8a3b2e'], [600, 2100, '시생 누대', '#b5577a'], [2100, 4061, '원생 누대', '#c9708a'], [4061, 4348, '고생대', '#7fa66b'], [4348, 4534, '중생대', '#5fb2a6'], [4534, 4600, '신생대', '#e8c25a'], [4600, 4850, '미래', '#6c7a90']];
 function drawTL() {
   const r = tl.getBoundingClientRect(), d = DPR;
   if (tl.width !== Math.round(r.width * d)) { tl.width = Math.round(r.width * d); tl.height = Math.round(r.height * d); }
@@ -1757,6 +1797,16 @@ function drawTL() {
       const x = X(t); tx.fillRect(x - 0.5, by + bh + 8 * d, 1, 3 * d);
       if (t % 100 === 0 || w > 900 * d) tx.fillText(tlLabel(t), clamp(x, 22 * d, w - 26 * d), Math.min(by + bh + 17 * d, h - 6 * d));
     }
+  } else if (rnd.deep) {
+    const by = 6 * d, bh = 15 * d;
+    for (const p of DEEP_EONS) { const x0 = X(p[0]), x1 = X(p[1]); tx.fillStyle = p[3]; tx.globalAlpha = 0.55; tx.fillRect(x0, by, x1 - x0, bh); tx.globalAlpha = 1;
+      if (x1 - x0 > 60 * d) { tx.fillStyle = 'rgba(10,14,24,.9)'; tx.textAlign = 'center'; tx.fillText(p[2], (x0 + x1) / 2, by + bh / 2 + 0.5); } }
+    for (const e of DEEP_EVENTS) { tx.fillStyle = 'rgba(232,185,74,.85)'; tx.fillRect(X(e[0]) - d, by + bh + 2 * d, 2 * d, 5 * d); }
+    tx.beginPath(); let first = true;   // 가장 큰 대륙 비율(얇게)
+    for (const [t, v] of rnd.hist) { const x = X(t), y = by + bh - bh * v; if (first) { tx.moveTo(x, y); first = false; } else tx.lineTo(x, y); }
+    tx.strokeStyle = 'rgba(255,255,255,.55)'; tx.lineWidth = 1.2 * d; tx.stroke();
+    tx.fillStyle = '#8c9bb2'; tx.textAlign = 'center';
+    for (let t = 0; t <= DEEP_END; t += 500) { if (t === 4500) t = 4600; const x = X(t); tx.fillRect(x - 0.5, by + bh + 8 * d, 1, 3 * d); tx.fillText(t === DEEP0 ? '지금' : (Math.abs(DEEP0 - t) / 100) + (t < DEEP0 ? '억 전' : '억 뒤'), clamp(x, 22 * d, w - 26 * d), Math.min(by + bh + 17 * d, h - 6 * d)); }
   } else {
     // 가장 큰 대륙 비율 그래프(초대륙이 생겼다 쪼개지는 것)
     const gy0 = 4 * d, gh = h - 20 * d;
@@ -1794,8 +1844,16 @@ function updateInfo() {
       $('eventBox').innerHTML = ev ? `<div class="ev"><span class="when">${fmtYears(ev[0])}</span>${ev[1]}</div>` : '';
     }
   } else {
-    $('timeTxt').textContent = fmtElapsed(T) + ' 지남';
+    $('timeTxt').textContent = rnd.deep ? fmtYears(T - DEEP0) : fmtElapsed(T) + ' 지남';
     const st = rnd.stat;
+    if (rnd.deep) {
+      const eon = DEEP_EONS.find(e => T >= e[0] && T < e[1]) || DEEP_EONS[DEEP_EONS.length - 1];
+      const ph = rnd.phaseMode === 'disperse' ? '대륙이 흩어지는 시기' : rnd.phaseMode === 'hold' ? '초대륙 ' + (rnd.superName || '') + ' 시기' : '대륙이 모이는 시기';
+      $('periodTxt').innerHTML = `<i style="background:${eon[3]}"></i>${eon[2]} · ${rndPhase(T).magma > 0.5 ? '마그마 바다' : st ? '가장 큰 대륙 ' + Math.round(st.biggest * 100) + '% · ' + ph : ''}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''} · 추측 모습`;
+      const l = rnd.log[0], key = l ? l[0] + l[1] : '';
+      if (key !== lastEv) { lastEv = key; $('eventBox').innerHTML = l ? `<div class="ev"><span class="when">${rndWhen(l[0])}</span>${l[1]}</div>` : ''; }
+      return;
+    }
     const alive = rnd.plates.filter(p => p.alive).length;
     $('periodTxt').innerHTML = st ? `판 ${alive}개 · 가장 큰 대륙 ${Math.round(st.biggest * 100)}% · ${rnd.superOn ? '초대륙 있음' : '대륙이 흩어져 있음'} · ${rnd.phaseMode === 'disperse' ? '흩어지는 시기' : rnd.phaseMode === 'hold' ? '초대륙 시기' : '모이는 시기'} · ${starText(T)}${rnd.climSt === -1 ? ' · 빙하기' : rnd.climSt === 1 ? ' · 온난기' : ''}${eyeAt(T) > 0.99 ? ' · 눈알 행성' : deadAt(T) > 0.9 ? ' · 얼어붙은 행성' : T > ST().lock ? ' · 조석 고정' : ''}` : '행성을 만드는 중입니다';
     const l = rnd.log[0];
@@ -1911,7 +1969,28 @@ document.querySelectorAll('#projSeg button').forEach(b => b.onclick = () => {
 });
 const toggles = { bNames: 'names', bPlates: 'plates', bGhost: 'ghost', bAge: 'age', bGrid: 'grid', bKorea: 'korea', bBound: 'bound', bArrow: 'arrow' };
 for (const id in toggles) $(id).onclick = () => { opt[toggles[id]] = !opt[toggles[id]]; $(id).classList.toggle('on', opt[toggles[id]]); updateLegend(); };
-function setMode(m) {
+function endDeep() { if (rnd.deep) { if (rnd.worker) rnd.worker.terminate(); rnd.worker = null; rnd.deep = false; rndT = 0; } }
+function deepUI(on) {
+  $('rndSet').style.display = on ? 'none' : ''; $('b3d').style.display = on ? 'none' : '';
+  $('bDeep').classList.toggle('on', on);
+}
+function startDeep() {
+  if (sim.mode === 'earth') earthT = sim.T;
+  setMode('random', true); newPlanet(true); deepUI(true);
+  document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === 'earth'));
+  $('bDeep').style.display = '';
+  sim.spdIdx = 4; document.querySelectorAll('#spdSeg button').forEach(x => x.classList.toggle('on', +x.dataset.s === 4));
+  setPlaying(true);
+}
+function deepToEarth() {   // 3억 년 전: 실제 자료로 복원한 판게아 지도로 넘어감
+  const f = $('deepFade');
+  f.innerHTML = '3억 년 전<br><span style="font-size:13px;color:#aab6c8">여기부터는 암석·화석 자료로 복원한 실제 지구 모습입니다</span>';
+  f.style.opacity = '1';
+  setTimeout(() => { endDeep(); deepUI(false); earthT = TUNE.earthStart; setMode('earth'); setPlaying(true);
+    setTimeout(() => { f.style.opacity = '0'; }, 900); }, 950);
+}
+function setMode(m, keepDeep) {
+  if (!keepDeep) { if (rnd.deep) { endDeep(); deepUI(false); } }
   sim.mode = m; lastEv = null;
   document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === m));
   const isE = m === 'earth';
@@ -1923,13 +2002,15 @@ function setMode(m) {
   if (isE) { sim.T = sim.Tt = earthT; sim.dir = 1; $('bBack').classList.remove('on'); }
   else {
     earthT = sim.T;
-    if (!rnd.worker) newPlanet(); else { sim.T = sim.Tt = rndT; }
+    if (keepDeep) {} else if (!rnd.worker) newPlanet(); else { sim.T = sim.Tt = rndT; }
     renderLog();
   }
+  $('bDeep').style.display = isE ? '' : 'none';
   updateLegend();
 }
 let earthT = TUNE.earthStart, rndT = 0;
-document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { if (sim.mode === 'random') rndT = sim.T; setMode(b.dataset.m); });
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { if (sim.mode === 'random' && !rnd.deep) rndT = sim.T; setMode(b.dataset.m); });
+$('bDeep').onclick = () => { if (rnd.deep) setMode('earth'); else startDeep(); };
 $('bNew').onclick = () => { newPlanet(); setPlaying(true); };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'SELECT') return;
