@@ -403,7 +403,11 @@ void main(){
   main0();
   if (uCaoMix > 0.0 && o.a > -0.5) {   // 18억 년 전: 추측 대륙이 공식 모델 대륙으로 천천히 바뀜
     vec4 c = texelFetch(uCao, ivec2(gl_FragCoord.xy), 0);
-    o.r = mix(o.r, c.r, uCaoMix);
+    // 해안선이 조금씩 움직이며 모양이 바뀜(사라졌다 나타나지 않음)
+    float a = o.r, b = c.r, k = uCaoMix;
+    float m = mix(clamp(a, -800.0, 800.0), clamp(b, -800.0, 800.0), k);
+    float land = mix(max(a, 0.0), max(b, 0.0), k), sea = mix(min(a, 0.0), min(b, 0.0), k);
+    o.r = m > 0.0 ? max(land, m) : min(sea, m);
   }
 }`;
 
@@ -654,7 +658,7 @@ if (gl) {
 /* ================= 18억 년 전~지금: 공식 판 복원 모델(Cao 외 2024, CC BY 4.0) ================= */
 const CAO = { ready: false, loading: false, nv: 0 };
 function caoOn() { return !!(rnd.deep && sim.T >= DEEP_REAL && CAO.ready); }
-const DEEP_REAL = 2800, DEEP_XF = 150;   // 18억 년 전 앞 1억 5천만 년 동안 천천히 바뀜
+const DEEP_REAL = 2800, DEEP_XF = 300;   // 18억 년 전 앞 1억 5천만 년 동안 천천히 바뀜
 function caoMix() { return rnd.deep && sim.mode === 'random' && CAO.ready ? smooth(DEEP_REAL - DEEP_XF, DEEP_REAL, sim.T) : 0; }
 function caoFB(key) {   // 공식 모델용 따로 그릴 곳(key별)
   const k = CAO[key] || (CAO[key] = {});
@@ -686,34 +690,58 @@ uniform sampler2D uSrc; uniform float uT;
 ${COMMON}
 out vec4 o;
 float fbm3(vec3 p){ return vnoise(p) * 0.5 + vnoise(p * 2.1) * 0.27 + vnoise(p * 4.3) * 0.15 + vnoise(p * 8.7) * 0.08; }
-void main(){   // 대륙 조각 사이 좁은 바다를 산맥(부딪힌 자리)으로 메워 초대륙처럼 붙어 보이게
-  ivec2 ip = ivec2(gl_FragCoord.xy);
+float isL(ivec2 q, ivec2 sz){ return texelFetch(uSrc, clamp(q, ivec2(0), sz - 1), 0).r > 0.0 ? 1.0 : 0.0; }
+void main(){
+  ivec2 ip = ivec2(gl_FragCoord.xy), sz = textureSize(uSrc, 0);
   vec4 c = texelFetch(uSrc, ip, 0); o = c;
-  if (c.a < -0.5 || c.r > 0.0) return;
+  if (c.a < -0.5) return;
   vec2 ll; if (!screenLL(gl_FragCoord.xy, ll)) return;
-  float kmPx = 6371.0 / uView.z * (uProj == 0 ? cos(ll.y) : 1.0);
-  float Rk = 600.0 * smoothstep(40.0, 200.0, uT), Rp = min(Rk / kmPx, 220.0);   // 지금에 가까우면 진짜 바다(홍해 등)는 안 메움
-  if (Rp < 1.5) return;
-  ivec2 sz = textureSize(uSrc, 0);
-  float best = 1e9;
-  for (int i = 0; i < 8; i++) {
-    float a = float(i) * 0.3926991;
-    vec2 d = vec2(cos(a), sin(a));
-    float da = 1e9, db = 1e9;
-    for (int k = 1; k <= 12; k++) {
-      float t = Rp * float(k) / 12.0;
-      ivec2 qa = clamp(ip + ivec2(d * t), ivec2(0), sz - 1), qb = clamp(ip - ivec2(d * t), ivec2(0), sz - 1);
-      if (da > 1e8 && texelFetch(uSrc, qa, 0).r > 0.0) da = t;
-      if (db > 1e8 && texelFetch(uSrc, qb, 0).r > 0.0) db = t;
-    }
-    if (da < 1e8 && db < 1e8) best = min(best, (da + db) * kmPx);
-  }
-  if (best > 2.0 * Rk) return;
   vec3 p = llVec(ll);
-  float w = 1.0 - best / (2.0 * Rk);   // 좁을수록 높은 산
+  float kmPx = 6371.0 / uView.z * (uProj == 0 ? cos(ll.y) : 1.0);
+  float far = smoothstep(40.0, 200.0, uT);   // 지금에 가까우면 진짜 해안 그대로
+  // 1) 부드러운 해안선: 둘레 250 km 안 땅 비율(뾰족한 끝·좁은 틈이 둥글게)
+  float Rs = 260.0 * far / kmPx, frac = isL(ip, sz), hs = 0.0, hw = 0.0;
+  if (Rs > 1.2) {
+    float acc = 0.0, wsum = 0.0;
+    for (int ri = 1; ri <= 3; ri++) for (int i = 0; i < 12; i++) {
+      float rr = Rs * float(ri) / 3.0, a = float(i) * 0.5235988 + float(ri) * 0.37;
+      float w = 1.0 - float(ri) * 0.22;
+      float h = texelFetch(uSrc, clamp(ip + ivec2(round(vec2(cos(a), sin(a)) * rr)), ivec2(0), sz - 1), 0).r;
+      if (h > 0.0) { acc += w; hs += h * w; hw += w; }
+      wsum += w;
+    }
+    frac = mix(frac, acc / wsum, 0.85);
+  }
+  float f = frac - 0.5 + (fbm3(p * 26.0) - 0.5) * 0.22 * far;   // 해안이 살짝만 구불구불
+  // 2) 조각 사이 좁은 바다(600 km 안)는 산맥으로 메움
+  float gap = 0.0;
+  float Rk = 600.0 * far, Rp = min(Rk / kmPx, 220.0);
+  if (c.r <= 0.0 && Rp >= 1.5) {
+    float best = 1e9;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.3926991; vec2 d = vec2(cos(a), sin(a));
+      float da = 1e9, db = 1e9;
+      for (int k = 1; k <= 12; k++) {
+        float t = Rp * float(k) / 12.0;
+        if (da > 1e8 && isL(ip + ivec2(d * t), sz) > 0.5) da = t;
+        if (db > 1e8 && isL(ip - ivec2(d * t), sz) > 0.5) db = t;
+      }
+      if (da < 1e8 && db < 1e8) best = min(best, (da + db) * kmPx);
+    }
+    if (best < 2.0 * Rk) gap = 1.0 - best / (2.0 * Rk);
+  }
+  if (gap > 0.08) f = max(f, 0.05 + gap * 0.3);
   float r = 1.0 - abs(fbm3(p * 9.0 + 17.0) * 2.0 - 1.0);
-  float e = 80.0 + w * 900.0 + pow(r, 2.5) * 2600.0 * smoothstep(0.1, 0.6, w) + (fbm3(p * 30.0) - 0.45) * 300.0;
-  o = vec4(max(c.r, mix(-200.0, e, smoothstep(0.0, 0.12, w))), c.g, c.b, c.a);
+  float e;
+  if (f > 0.0) {   // 땅
+    float base = c.r > 0.0 ? c.r : (hw > 0.0 ? hs / hw * 0.8 : 90.0) + (fbm3(p * 30.0) - 0.45) * 260.0
+               + (gap > 0.0 ? gap * 900.0 + pow(r, 2.5) * 2600.0 * smoothstep(0.1, 0.6, gap) : 0.0);
+    e = mix(20.0 + (fbm3(p * 40.0) - 0.4) * 80.0, base, smoothstep(0.0, 0.18, f));   // 해안 가까이는 낮은 평야
+  } else {         // 바다: 해안 가까이는 얕은 대륙붕, 멀어지면 깊은 바다
+    float deep = c.r <= 0.0 ? min(c.r, -900.0) : -4300.0;
+    e = mix(deep, mix(-260.0, -30.0, smoothstep(-0.25, 0.0, f)), smoothstep(-0.5, -0.25, f));
+  }
+  o = vec4(mix(c.r, e, far), c.g, c.b, c.a);
 }`;
 const VS_CAO = `#version 300 es
 precision highp float; precision highp int; precision highp isampler2D;
@@ -757,7 +785,7 @@ float fbm3(vec3 p){ return vnoise(p) * 0.5 + vnoise(p * 2.1) * 0.27 + vnoise(p *
 void main(){
   vec3 p0 = normalize(vP0);
   // 우리 게임식 땅: 해안까지 거리 + 들쭉날쭉한 해안 + 얕은 바다 + 평야·언덕 + 산줄기 (무늬는 판에 붙어 같이 움직임)
-  float dd = vDist + (fbm3(p0 * 22.0) - 0.5) * 230.0 + (vnoise(p0 * 90.0) - 0.5) * 50.0;
+  float dd = vDist + (fbm3(p0 * 22.0) - 0.5) * 120.0;
   // 넓은 대륙붕(얕은 바다) → 해안 평야 → 안쪽 고원·분지 → 산맥(옛날 충돌대처럼 띠 모양)
   float shelf = mix(-260.0, -30.0, smoothstep(0.0, 140.0, dd));
   float r = 1.0 - abs(fbm3(p0 * 7.0 + 3.0) * 2.0 - 1.0), r2 = 1.0 - abs(fbm3(p0 * 19.0 + 11.0) * 2.0 - 1.0);
