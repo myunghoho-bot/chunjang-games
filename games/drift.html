@@ -111,6 +111,7 @@ body.noSide #side, body.noLegend #legend{display:none!important}
   <button class="btn on" id="bArrow">방향</button>
   <button class="btn on" id="bGrid">경위선</button>
   <button class="btn" id="bKorea">한반도</button>
+  <button class="btn" id="bSimple" title="땅은 황토색, 바다는 파란색 두 색으로만 보기">단순 지도</button>
   <button class="btn on" id="bPanels" title="오른쪽 '일어난 일'·왼쪽 설명 칸 끄고 켜기">상태창</button>
   <button class="btn" id="bDeep" style="border-color:rgba(232,185,74,.7);color:#f3d58a" title="마그마 바다부터 지금까지: 18억 년 전까지는 추측, 그 뒤는 공식 판 복원 모델(Cao 외 2024)">46억 년 전부터</button>
   <button class="btn" id="b3d" style="border-color:rgba(95,179,214,.7);color:#bfe6f7">3D 탐험</button>
@@ -420,7 +421,7 @@ void main(){
 const FS2 = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uF; uniform sampler2D uD1;
-uniform int uMode; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
+uniform int uMode; uniform int uSimple; uniform float uGlac; uniform int uShowPlates; uniform int uShowAge; uniform int uGhost; uniform int uGrid;
 uniform int uBound; uniform float uBndA; uniform float uGreenSea; uniform float uHaze; uniform vec3 uPlantCol; uniform vec3 uW[17]; uniform float uMagma; uniform float uSea; uniform float uBarren; uniform float uTime;
 uniform float uExag; uniform float uPlateHue[17]; uniform float uWarm; uniform float uEye; uniform float uLock; uniform float uCold; uniform float uHot; uniform float uDead; uniform int uRem;
 ${COMMON}
@@ -475,6 +476,7 @@ void main(){
   if (!screenLL(gl_FragCoord.xy, ll)) { o = vec4(0.027, 0.043, 0.078, 1.0); return; }
   vec4 f = F(pc);
   float e = f.r;
+  if (uSimple == 1) { o = vec4(e > -9000. && e > 0. ? vec3(0.588, 0.549, 0.431) : vec3(0.157, 0.235, 0.471), 1.0); return; }   // 단순 지도: 땅·바다 두 색
   float eL = F(pc + ivec2(-1, 0)).r, eR = F(pc + ivec2(1, 0)).r, eD = F(pc + ivec2(0, -1)).r, eU = F(pc + ivec2(0, 1)).r;
   if (eL < -9000.) eL = e; if (eR < -9000.) eR = e; if (eD < -9000.) eD = e; if (eU < -9000.) eU = e;
   float lat = ll.y * 57.29578;
@@ -716,6 +718,12 @@ function vidUpdate() {   // 지금 시각의 땅 지도: 앞뒤 장면 사이를
     for (let x = 0; x < w; x++) { let u = 0, v = 0;
       if (F) { const q = oF + (gy * FW + Math.min(FW - 1, (x * FW / w) | 0)) * 2; u = F[q] / 4; v = F[q + 1] / 4; }
       SD[y * w + x] = (vidSamp(S, oA, w, h, x - k * u, y - k * v) * (1 - k) + vidSamp(S, oB, w, h, x + (1 - k) * u, y + (1 - k) * v) * k) / 8; } }
+  // 북중국 땅덩어리(한반도가 들어 있는 땅): 학술 모델 위치에 영상 지도 땅이 없으면 작게 그려 넣음
+  VID.ncb = null;
+  { const LA = VID.labels[i] || [], LB = VID.labels[i + 1] || [], a = LA.find(x => x[3] === 2), b = LB.find(x => x[3] === 2);
+    if (a && b) { const la = a[1] + (b[1] - a[1]) * k, lo = a[2] + (((b[2] - a[2] + 540) % 360) - 180) * k;
+      const gx = (lo + 180) / 360 * w - 0.5, gy = (90 - la) / 180 * h - 0.5;
+      if (vidSamp(SD, 0, w, h, gx, gy) < 0.5) VID.ncb = [la * PI / 180, lo * PI / 180]; } }
   // 2) 게임 칸(512×256)으로 부드럽게 늘리고 높이로
   const GW = TUNE.rndW, GH = TUNE.rndH, hf = VID.hf, h1 = toHalf(1), sx = w / GW, sy = h / GH;
   // 옛 화산섬: 마그마가 식은 뒤(44억 년 전쯤) 생겨 떠다니다가, 영상 속 섬이 나오면(36억~31억 년 전) 사라짐
@@ -728,6 +736,10 @@ function vidUpdate() {   // 지금 시각의 땅 지도: 앞뒤 장면 사이를
       let e;
       if (sd > 0) e = 160 + Math.min(sd, 10) * 70 + Math.max(0, nz) * 900 * Math.min(1, sd / 6) + nz * 120;
       else e = -120 + Math.max(sd, -1.5) * 120 - Math.min(1, Math.max(0, (-sd - 1.5) / 4)) * 4300 + nz * 200;
+      if (VID.ncb) { const la = (0.5 - (y + 0.5) / GH) * PI, lo = ((x + 0.5) / GW * 2 - 1) * PI, c = VID.ncb;
+        const dd = Math.acos(Math.min(1, Math.sin(la) * Math.sin(c[0]) + Math.cos(la) * Math.cos(c[0]) * Math.cos(lo - c[1]))) * 180 / PI;
+        const rr = 6.5 + 2.2 * VID.noise[y * GW + x];            // 반지름 약 6~7도(지름 1,400km쯤), 가장자리는 울퉁불퉁
+        if (dd < rr) e = Math.max(e, 160 + (rr - dd) * 90 + Math.max(0, nz) * 500); else if (dd < rr + 2.5) e = Math.max(e, -60 - (dd - rr) * 400); }
       if (ew > 0.01) { const ni = VID.isl[y * GW + (x + off) % GW]; if (ni > thr) e = Math.max(e, 160 + (ni - thr) / (VID.islTop - VID.islThr) * 2600); else if (ni > thr - 0.05) e = Math.max(e, -60 - (thr - ni) * 4000); }
       const j = (y * GW + x) * 4; hf[j] = toHalf(e); hf[j + 1] = toHalf(60); hf[j + 3] = h1;
     }
@@ -959,7 +971,7 @@ function mkTex(w, h, linear, internal, format, type, data) {
 /* ---------- 화면 상태 ---------- */
 const view = { lon0: 0, y: 0, zoom: 1, proj: 0, tz: 1, tlon: 0, ty: 0 };
 const PCLOSE = '<button class="pclose" data-close="legend" title="설명 칸 닫기">×</button>';
-const opt = { names: true, plates: false, ghost: false, age: false, grid: true, korea: false, bound: true, arrow: true };
+const opt = { names: true, plates: false, ghost: false, age: false, grid: true, korea: false, bound: true, arrow: true, simple: false };
 let W = 0, H = 0, DPR = 1, fbo = null, fboTex = null, fboW = 0, fboH = 0;
 function panelH() { return $('bottom').offsetHeight; }
 function resize() {
@@ -1974,7 +1986,7 @@ function draw() {
   gl.uniform1i(P2.u.uShowPlates, opt.plates ? 1 : 0);
   gl.uniform1i(P2.u.uShowAge, opt.age && !real ? 1 : 0);
   gl.uniform1i(P2.u.uGhost, isE && opt.ghost ? 1 : 0);
-  gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0);
+  gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0); gl.uniform1i(P2.u.uSimple, opt.simple ? 1 : 0);
   gl.uniform1i(P2.u.uBound, opt.bound && !real && !vidOn() ? 1 : 0); gl.uniform1f(P2.u.uBndA, 1 - xm);
   { const e = rnd.deep && !isE ? earlyEarth(T) : { green: 0, haze: 0 }; gl.uniform1f(P2.u.uGreenSea, e.green); gl.uniform1f(P2.u.uHaze, e.haze); }
   gl.uniform3fv(P2.u.uPlantCol, isE || rnd.deep ? [0.2, 0.4, 0.2] : alienPlant());
@@ -2000,7 +2012,7 @@ function draw() {
 function drawOverlay() {
   ctx.clearRect(0, 0, W, H);
   drawArrows(); ctx.globalAlpha = 1;
-  if (rnd.deep && sim.mode === 'random' && rnd.impacts && rnd.impacts.length) {   // 운석 충돌: 번쩍 → 퍼지는 고리
+  if (!opt.simple && rnd.deep && sim.mode === 'random' && rnd.impacts && rnd.impacts.length) {   // 운석 충돌: 번쩍 → 퍼지는 고리
     const now = performance.now();
     rnd.impacts = rnd.impacts.filter(m => now - m.t < 1600);
     for (const m of rnd.impacts) { const p = project(m.lat, m.lon); if (!p) continue; const a = (now - m.t) / 1600, rr = (6 + 40 * a) * m.r * DPR;
@@ -2032,8 +2044,8 @@ function drawOverlay() {
         ctx.textAlign = 'left'; ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(5,10,20,.8)';
         const t = `한반도${ma > 650 ? '(추정)' : ''}  위도 ${Math.abs(q[0]).toFixed(0)}° ${q[0] >= 0 ? '북' : '남'}`;
         ctx.strokeText(t, p[0] + 14 * DPR, p[1]); ctx.fillStyle = '#ffd2c4'; ctx.fillText(t, p[0] + 14 * DPR, p[1]); ctx.textAlign = 'center';
-      } else if (ma > 2500) {
-        const t = '한반도: 아직 땅이 없음 (한반도에서 가장 오래된 바위는 약 25억~29억 년 전)';
+      } else if (ma > 1800) {
+        const t = ma > 2900 ? '한반도: 아직 땅이 없음 (한반도에서 가장 오래된 바위는 약 25억~29억 년 전)' : '한반도: 18억 년 전보다 옛날 위치는 학술 판 복원 모델에 없음';
         ctx.textAlign = 'left'; ctx.strokeText(t, 12 * DPR, 70 * DPR); ctx.fillStyle = '#ffd2c4'; ctx.fillText(t, 12 * DPR, 70 * DPR); ctx.textAlign = 'center';
       }
     }
@@ -2351,7 +2363,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   document.body.classList.add(b.dataset.close === 'side' ? 'noSide' : 'noLegend'); panelsSync(); e.stopPropagation(); });
 $('bPanels').onclick = () => { const B = document.body.classList, anyOn = !B.contains('noSide') || !B.contains('noLegend');
   B.toggle('noSide', anyOn); B.toggle('noLegend', anyOn); panelsSync(); };
-const toggles = { bNames: 'names', bPlates: 'plates', bGhost: 'ghost', bAge: 'age', bGrid: 'grid', bKorea: 'korea', bBound: 'bound', bArrow: 'arrow' };
+const toggles = { bNames: 'names', bPlates: 'plates', bGhost: 'ghost', bAge: 'age', bGrid: 'grid', bKorea: 'korea', bBound: 'bound', bArrow: 'arrow', bSimple: 'simple' };
 for (const id in toggles) $(id).onclick = () => { opt[toggles[id]] = !opt[toggles[id]]; $(id).classList.toggle('on', opt[toggles[id]]); updateLegend(); };
 function endDeep() { if (rnd.deep) { if (rnd.worker) rnd.worker.terminate(); rnd.worker = null; rnd.deep = false; rndT = 0; } }
 function deepUI(on) {
