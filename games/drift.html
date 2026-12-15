@@ -622,6 +622,15 @@ void main(){
     if (e <= 0.0) col = lum > 0.78 ? vec3(0.88, 0.91, 0.95) : vec3(0.157, 0.235, 0.471);
     else if (lum > 0.78 && col.b > col.r * 0.9) col = vec3(0.88, 0.91, 0.95);
     else col = (col.g - col.r > -0.02 && col.g > col.b) ? vec3(0.333, 0.478, 0.275) : vec3(0.588, 0.549, 0.431);
+    // 너무 밋밋하지 않게: 바다 깊이 두 단계, 땅 산 그림자 살짝, 높은 산은 갈색, 해안선
+    if (e <= 0.0 && col.b > 0.4 && col.r < 0.3) col = mix(vec3(0.28, 0.45, 0.66), vec3(0.13, 0.21, 0.43), smoothstep(80.0, 2200.0, -e));
+    if (e > 0.0 && col.r < 0.8) {
+      col = mix(col, vec3(0.46, 0.38, 0.30), smoothstep(1400.0, 3200.0, e) * 0.75);
+      float sh = clamp(dot(nrm, normalize(vec3(-0.6, 0.6, 0.55))), 0.0, 1.0);
+      col *= 0.86 + 0.24 * sh;
+    }
+    float coast = step(0.0, e) != step(0.0, min(min(eL, eR), min(eD, eU))) || step(0.0, e) != step(0.0, max(max(eL, eR), max(eD, eU))) ? 1.0 : 0.0;
+    col = mix(col, vec3(0.10, 0.14, 0.20), coast * 0.55);
   }
   // 지금 해안선
   if (uGhost == 1) {
