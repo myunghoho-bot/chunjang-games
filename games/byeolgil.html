@@ -113,6 +113,9 @@ function buildUniverse(){
     m.gm = 35*m.r*m.r;
     p.moons.push(m); moons.push(m);
   }
+  // 중력 영향 범위: 이 선 안에서만 그 천체가 배를 끌어당김(진짜 행성 '영향권' 공식)
+  for(const p of planets) p.soi=Math.max(p.r*2.5, p.orbit*Math.pow(p.gm/p.star.gm,0.4));
+  for(const m of moons) m.soi=Math.max(m.r*2.5, m.orbit*Math.pow(m.gm/m.planet.gm,0.4));
 }
 function updateBodies(t){
   for(const p of planets){
@@ -228,7 +231,7 @@ function step(dt){
   // 중력 (자동 비행 중에는 끔)
   if(!auto) for(const b of bodies){
     const ex=b.x-ship.x, ey=b.y-ship.y, d2=ex*ex+ey*ey, d=Math.sqrt(d2);
-    if(d>b.r*60) continue;
+    if(d>(b.soi||b.r*60)) continue;
     const g=b.gm/Math.max(d2,b.r*b.r); ax+=ex/d*g; ay+=ey/d*g;
   }
   ship.vx+=ax*dt; ship.vy+=ay*dt;
@@ -273,6 +276,14 @@ function drawBody(b,sx,sy,sr){
   ctx.strokeStyle=b.col; ctx.lineWidth=b.kind==='moon'?1.2:1.6;
   ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2); ctx.stroke();
 }
+// 중력 영향선: 점선 동그라미, 배가 안에 있으면 진하게
+function drawSoi(b,sx,sy){
+  const r=b.soi*zoom; if(r<6) return;
+  const inside=Math.hypot(ship.x-b.x,ship.y-b.y)<b.soi;
+  ctx.strokeStyle=b.col; ctx.globalAlpha=inside?0.55:0.22; ctx.lineWidth=1; ctx.setLineDash([3,5]);
+  ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha=1;
+}
 function draw(){
   const v=Math.hypot(ship.vx,ship.vy);
   let target=0.55/(1+v/500)*userZoom;
@@ -303,8 +314,9 @@ function draw(){
     for(const p of s.planets){
       const [px,py]=toS(p.x,p.y);
       if(p.moons.length && p.r*zoom>3){ ctx.strokeStyle='rgba(120,140,180,0.12)'; for(const m of p.moons){ ctx.beginPath(); ctx.arc(px,py,m.orbit*zoom,0,Math.PI*2); ctx.stroke(); } }
+      drawSoi(p,px,py);
       drawBody(p,px,py,p.r*zoom);
-      if(p.r*zoom>3) for(const m of p.moons){ const [mx,my]=toS(m.x,m.y); drawBody(m,mx,my,m.r*zoom); }
+      if(p.r*zoom>3) for(const m of p.moons){ const [mx,my]=toS(m.x,m.y); drawSoi(m,mx,my); drawBody(m,mx,my,m.r*zoom); }
     }
   }
   // 자동 비행 목표 방향
