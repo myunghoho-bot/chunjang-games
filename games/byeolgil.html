@@ -23,7 +23,7 @@ button:hover{border-color:#5b6b8a}
 <canvas id="cv"></canvas>
 <div id="log"></div>
 <div id="hud"></div>
-<div id="btns"><button id="bMap">지도 (M)</button><button id="bStop">정지 (Space)</button></div>
+<div id="btns"><button id="bMap">지도 (M)</button><button id="bOrbit">궤도 진입 (O)</button><button id="bStop">정지 (Space)</button></div>
 <canvas id="map"></canvas>
 <div id="mapinfo"></div>
 <div id="mapbtns" style="display:none"><button id="bAutoOff">자동 비행 해제</button><button id="bReset">기록 삭제</button><button id="bClose">닫기 (M)</button></div>
@@ -31,12 +31,12 @@ button:hover{border-color:#5b6b8a}
 'use strict';
 const TUNE = {
   STARS: 40, PLANETS_PER_STAR: 3, MOONS: 32,
-  GALAXY_R: 230000, STAR_GAP: 42000,
+  GALAXY_R: 700000, STAR_GAP: 130000,
   SHIP_R: 14,  THRUST: 420, BOOST: 9,          // Shift 누르면 BOOST배
-  AUTO_MAX: 32000, AUTO_ACC: 9000,
+  AUTO_MAX: 90000, AUTO_ACC: 16000,
   SEED: 16016,
 };
-const SAVE_KEY = 'byeolgil_v1';
+const SAVE_KEY = 'byeolgil_v2';
 
 // ---------- 난수 ----------
 let seed = TUNE.SEED;
@@ -160,6 +160,7 @@ const bg=[]; (function(){ let s=7; const r=()=>{s=(s*16807)%2147483647; return s
 const keys={}; let pointer=null, mapOpen=false, userZoom=1;
 addEventListener('keydown',e=>{ keys[e.code]=true;
   if(e.code==='KeyM') toggleMap();
+  if(e.code==='KeyO') startOrbit();
   if(e.code==='Space'){ brake=true; e.preventDefault(); }
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space') brake=false; });
@@ -172,6 +173,7 @@ cv.addEventListener('wheel',e=>{ userZoom*=Math.exp(-e.deltaY*0.0012); userZoom=
 const bStop=document.getElementById('bStop');
 bStop.addEventListener('pointerdown',()=>brake=true); bStop.addEventListener('pointerup',()=>brake=false); bStop.addEventListener('pointerleave',()=>brake=false);
 document.getElementById('bMap').onclick=toggleMap;
+document.getElementById('bOrbit').onclick=startOrbit;
 document.getElementById('bClose').onclick=toggleMap;
 document.getElementById('bAutoOff').onclick=()=>{ auto=null; addLog('자동 비행 해제'); drawMap(); };
 document.getElementById('bReset').onclick=()=>{ if(confirm('발견 기록을 모두 삭제합니다.')){ found={s:{},p:{},m:{}}; save(); drawMap(); } };
@@ -185,10 +187,116 @@ let mapScale=1;
 mapc.addEventListener('pointerdown',e=>{
   const wx=(e.clientX-W/2)/mapScale, wy=(e.clientY-H/2)/mapScale;
   let best=null,bd=1e18; for(const s of stars){ const d=Math.hypot(s.x-wx,s.y-wy); if(d<bd){bd=d;best=s;} }
-  if(best && bd*mapScale<30){ auto=best; ship.landed=null; addLog('자동 비행: '+best.name); toggleMap(); }
+  if(best && bd*mapScale<30){ orbitMode=null; auto=best; ship.landed=null; addLog('자동 비행: '+best.name); toggleMap(); }
 });
 
 // ---------- 물리 ----------
+// 어떤 시각 t의 천체 위치(미리 보기용, 천체를 움직이지 않음)
+function posAt(b,t){
+  if(b.kind==='star') return [b.x,b.y];
+  if(b.kind==='planet'){ const a=b.a0+t*Math.PI*2/b.period; return [b.star.x+Math.cos(a)*b.orbit, b.star.y+Math.sin(a)*b.orbit]; }
+  const [px,py]=posAt(b.planet,t), a=b.a0+t*Math.PI*2/b.period; return [px+Math.cos(a)*b.orbit, py+Math.sin(a)*b.orbit];
+}
+function gravRange(b){ return b.soi||b.r*60; }
+// 천체가 원을 돌며 받는 가속도(영향선 안에서는 배도 같이 끌려가게 함)
+function accAt(b,t){
+  if(b.kind==='star') return [0,0];
+  const par=b.kind==='planet'?b.star:b.planet;
+  const [bx,by]=posAt(b,t), [px,py]=posAt(par,t), w=Math.PI*2/b.period, [pax,pay]=accAt(par,t);
+  return [pax-(bx-px)*w*w, pay-(by-py)*w*w];
+}
+// 한 점이 받는 중력: 영향선 안이면 그 천체 하나만(패치드 코닉), 아니면 별
+function gravAt(x,y,t,bodies){
+  let dom=null, dx=0, dy=0;
+  for(const b of bodies){ const [bx,by]=posAt(b,t), d=Math.hypot(bx-x,by-y); if(d<gravRange(b) && (!dom || gravRange(b)<gravRange(dom))){ dom=b; dx=bx; dy=by; } }
+  if(!dom) return [0,0,null];
+  const ex=dx-x, ey=dy-y, d2=ex*ex+ey*ey, d=Math.sqrt(d2), g=dom.gm/Math.max(d2,dom.r*dom.r);
+  const [ax,ay]=accAt(dom,t);
+  return [ax+ex/d*g, ay+ey/d*g, dom];
+}
+// 지금 배를 끌어당기는 '주인' 천체: 영향선이 제일 작은 것
+function dominant(x,y){
+  let best=null;
+  for(const b of nearestBodies()){ if(Math.hypot(b.x-x,b.y-y)<gravRange(b) && (!best || gravRange(b)<gravRange(best))) best=b; }
+  return best;
+}
+// 궤도 모양 계산: 근점·원점·이심률
+function orbitInfo(b){
+  if(!b) return null;
+  const rx=ship.x-b.x, ry=ship.y-b.y, vx=ship.vx-b.vx, vy=ship.vy-b.vy;
+  const r=Math.hypot(rx,ry), v2=vx*vx+vy*vy, mu=b.gm;
+  const E=v2/2-mu/r, h=rx*vy-ry*vx;
+  const ex=(vy*h)/mu-rx/r, ey=(-vx*h)/mu-ry/r, e=Math.hypot(ex,ey);
+  let peri, apo=Infinity;
+  if(E<0){ const a=-mu/(2*E); peri=a*(1-e); apo=a*(1+e); } else peri=h*h/mu/(1+e);
+  let state;
+  if(peri<b.r) state='충돌 궤도';
+  else if(E>=0 || apo>gravRange(b)) state='탈출 궤도';
+  else state='궤도 안정';
+  return {b,r,e,peri,apo,state,dir:Math.sign(h)||1};
+}
+// 궤도 진입 도우미: 지금 높이 근처에서 동그란 궤도로 맞춰 줌
+let orbitMode=null;
+function startOrbit(){
+  if(ship.landed){ addLog('궤도 진입: 먼저 이륙해야 합니다'); return; }
+  const b=dominant(ship.x,ship.y);
+  if(!b){ addLog('궤도 진입: 가까운 천체의 중력 영향선 안이 아닙니다'); return; }
+  const d=Math.hypot(ship.x-b.x,ship.y-b.y);
+  const rr=Math.max(b.r*1.6+TUNE.SHIP_R, Math.min(d, gravRange(b)*0.55));
+  const oi=orbitInfo(b); auto=null;
+  orbitMode={b,rr,dir:oi?oi.dir:1};
+  addLog('궤도 진입 시작: '+b.name+'  높이 '+Math.round((rr-b.r)*10)+' km');
+}
+function orbitControl(dt){
+  const m=orbitMode, b=m.b;
+  const rx=ship.x-b.x, ry=ship.y-b.y, d=Math.hypot(rx,ry), ux=rx/d, uy=ry/d;
+  const vc=Math.sqrt(b.gm/m.rr);
+  const vr=Math.max(-vc*0.5,Math.min(vc*0.5,(m.rr-d)*0.6));
+  const wvx=b.vx + (-uy*m.dir)*vc + ux*vr, wvy=b.vy + (ux*m.dir)*vc + uy*vr;
+  const cx=wvx-ship.vx, cy=wvy-ship.vy, cl=Math.hypot(cx,cy);
+  const acc=Math.min(TUNE.THRUST*3, cl/dt);
+  const oi=orbitInfo(b);
+  if(oi && oi.state==='궤도 안정' && oi.e<0.04 && Math.abs(d-m.rr)<m.rr*0.04){ addLog('원 궤도 진입 완료: '+b.name); orbitMode=null; return [0,0,0]; }
+  if(cl<0.5) return [0,0,0];
+  ship.ang=Math.atan2(cy,cx);
+  return [cx/cl*acc, cy/cl*acc, 0.5];
+}
+// 스윙바이: 영향선에 들어갈 때와 나올 때 속도 비교
+let swing=null;
+function checkSwing(){
+  let inner=null;
+  for(const b of nearestBodies()){ if(b.kind==='star') continue; if(Math.hypot(b.x-ship.x,b.y-ship.y)<b.soi && (!inner||b.soi<inner.soi)) inner=b; }
+  const parent=b=>b.kind==='moon'?b.planet:b.star;
+  const relV=b=>{ const q=parent(b); return Math.hypot(ship.vx-q.vx, ship.vy-q.vy); };
+  if(swing && swing.b!==inner){
+    if(!ship.landed && !swing.touched){
+      const dv=relV(swing.b)-swing.v0;
+      if(Math.abs(dv)>15) addLog('스윙바이: '+swing.b.name+'  속도 '+(dv>0?'+':'')+Math.round(dv)+' km/s');
+    }
+    swing=null;
+  }
+  if(!swing && inner) swing={b:inner, v0:relV(inner), touched:!!ship.landed};
+  if(swing && (ship.landed || orbitMode || brake || ship.thrust>0)) swing.touched=true;  // 엔진을 쓰면 스윙바이로 안 셈
+}
+// 앞으로 갈 길 미리 계산
+const pred=[]; let predRef=null;
+function predict(){
+  pred.length=0; predRef=null;
+  if(ship.landed || auto) return;
+  const bodies=nearestBodies();
+  const ref=dominant(ship.x,ship.y); predRef=(ref&&ref.kind!=='star')?ref:null;
+  let x=ship.x, y=ship.y, vx=ship.vx, vy=ship.vy, t=simT;
+  let dt=0.12;
+  if(ref){ const d=Math.hypot(x-ref.x,y-ref.y); dt=Math.max(0.03,Math.min(0.6, 2*Math.PI*Math.sqrt(d*d*d/ref.gm)/260)); }
+  for(let i=0;i<420;i++){
+    t+=dt; let hit=false;
+    for(const b of bodies){ const [bx,by]=posAt(b,t); if(Math.hypot(bx-x,by-y)<b.r){ hit=true; break; } }
+    if(hit) break;
+    const [ax,ay]=gravAt(x,y,t,bodies);
+    vx+=ax*dt; vy+=ay*dt; x+=vx*dt; y+=vy*dt;
+    if(i%2===0){ if(predRef){ const [rx,ry]=posAt(predRef,t); pred.push([x-rx+predRef.x, y-ry+predRef.y]); } else pred.push([x,y]); }
+  }
+}
 function nearestBodies(){
   let all=[]; for(const s of stars){ const d=Math.hypot(s.x-ship.x,s.y-ship.y); if(d<s.planets[2].orbit+30000) { all.push(s); for(const p of s.planets){ all.push(p); for(const m of p.moons) all.push(m);} } }
   return all;
@@ -205,7 +313,7 @@ function step(dt){
   else if(pointer){ dx=pointer.x-W/2; dy=pointer.y-H/2; }
   const dl=Math.hypot(dx,dy);
   if(dl>0.01 && !mapOpen){
-    auto=null;
+    auto=null; orbitMode=null;
     const boost=(keys.ShiftLeft||keys.ShiftRight)?TUNE.BOOST:1;
     ax=dx/dl*TUNE.THRUST*boost; ay=dy/dl*TUNE.THRUST*boost; thr=boost>1?1:0.6;
     ship.ang=Math.atan2(dy,dx); ship.landed=null;
@@ -222,23 +330,20 @@ function step(dt){
       if(cl>0.001){ ax=cx/cl*acc; ay=cy/cl*acc; ship.ang=Math.atan2(ay,ax); thr=acc>TUNE.THRUST*2?1:0.6; }
     }
   }
-  if(brake){ const v=Math.hypot(ship.vx,ship.vy); const dec=Math.min(v/dt, Math.max(TUNE.THRUST*3, v*1.5)); if(v>0.01){ ax-=ship.vx/v*dec; ay-=ship.vy/v*dec; thr=0.6; ship.ang=Math.atan2(-ship.vy,-ship.vx);} auto=null; }
+  if(brake){ const v=Math.hypot(ship.vx,ship.vy); const dec=Math.min(v/dt, Math.max(TUNE.THRUST*3, v*1.5)); if(v>0.01){ ax-=ship.vx/v*dec; ay-=ship.vy/v*dec; thr=0.6; ship.ang=Math.atan2(-ship.vy,-ship.vx);} auto=null; orbitMode=null; }
+  if(orbitMode && !auto && !ship.landed){ const [oax,oay,ot]=orbitControl(dt); ax+=oax; ay+=oay; thr=Math.max(thr,ot*(Math.hypot(oax,oay)>1?1:0)); }
   ship.thrust=thr;
 
   if(ship.landed){
     const b=ship.landed; ship.x=b.x+ship.lx; ship.y=b.y+ship.ly; ship.vx=b.vx; ship.vy=b.vy; return;
   }
   // 중력 (자동 비행 중에는 끔)
-  if(!auto) for(const b of bodies){
-    const ex=b.x-ship.x, ey=b.y-ship.y, d2=ex*ex+ey*ey, d=Math.sqrt(d2);
-    if(d>(b.soi||b.r*60)) continue;
-    const g=b.gm/Math.max(d2,b.r*b.r); ax+=ex/d*g; ay+=ey/d*g;
-  }
+  if(!auto){ const [gx,gy]=gravAt(ship.x,ship.y,simT,bodies); ax+=gx; ay+=gy; }
   ship.vx+=ax*dt; ship.vy+=ay*dt;
   ship.x+=ship.vx*dt; ship.y+=ship.vy*dt;
   // 부딪힘
   for(const b of bodies){
-    const ex=ship.x-b.x, ey=ship.y-b.y, d=Math.hypot(ex,ey), R=b.r+6;
+    const ex=ship.x-b.x, ey=ship.y-b.y, d=Math.hypot(ex,ey), R=b.r+(b.kind==='star'?TUNE.SHIP_R:TUNE.SHIP_R*1.55);
     if(d<R){
       const nx=ex/d, ny=ey/d;
       ship.x=b.x+nx*R; ship.y=b.y+ny*R;
@@ -322,6 +427,9 @@ function draw(){
   // 자동 비행 목표 방향
   if(auto){ const a=Math.atan2(auto.y-ship.y,auto.x-ship.x); ctx.strokeStyle='rgba(140,200,255,.5)'; ctx.setLineDash([4,6]);
     ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*30,cy+Math.sin(a)*30); ctx.lineTo(cx+Math.cos(a)*120,cy+Math.sin(a)*120); ctx.stroke(); ctx.setLineDash([]); }
+  // 앞으로 갈 길(긴 점선)
+  if(pred.length>1){ ctx.strokeStyle='rgba(120,190,255,.55)'; ctx.lineWidth=1.2; ctx.setLineDash([7,6]);
+    ctx.beginPath(); ctx.moveTo(cx,cy); for(const q of pred){ const [tx,ty]=toS(q[0],q[1]); ctx.lineTo(tx,ty); } ctx.stroke(); ctx.setLineDash([]); }
   // 지나온 길(점선)
   if(trail.length>1){ ctx.strokeStyle='rgba(170,190,225,.45)'; ctx.lineWidth=1.2; ctx.setLineDash([2,6]);
     ctx.beginPath(); for(let i=0;i<trail.length;i++){ const [tx,ty]=toS(trail[i][0],trail[i][1]); i?ctx.lineTo(tx,ty):ctx.moveTo(tx,ty); }
@@ -368,6 +476,13 @@ function drawHud(v){
     if(b.kind==='star') s+='   행성 '+b.planets.length+'개';
     s+='\n';
   }
+  const oi=orbitInfo(dominant(ship.x,ship.y));
+  if(oi && !ship.landed){
+    s+='궤도   '+oi.b.name+' 기준  '+oi.state;
+    if(oi.state==='궤도 안정') s+='  근점 '+fmtD((oi.peri-oi.b.r)*10)+' · 원점 '+fmtD((oi.apo-oi.b.r)*10);
+    else if(oi.state==='충돌 궤도') s+='  (표면에 닿음)';
+    s+=(orbitMode?'   [궤도 맞추는 중]':'')+'\n';
+  }
   s+='발견   별 '+cnt(found.s)+'/'+stars.length+'   행성 '+cnt(found.p)+'/'+planets.length+'   위성 '+cnt(found.m)+'/'+moons.length;
   document.getElementById('hud').innerHTML=s;
   document.getElementById('log').textContent=logs.join('\n');
@@ -401,13 +516,14 @@ const saved=load();
 updateBodies(simT);
 if(saved && saved.ship){ Object.assign(ship,saved.ship); }
 else { const p=stars[0].planets[0]; ship.landed=p; ship.lx=0; ship.ly=-(p.r+TUNE.SHIP_R*1.55); ship.ang=-Math.PI/2; ship.x=p.x; ship.y=p.y+ship.ly; legT=1; markFound(p,true); markFound(stars[0],false); }
-addLog('조종: 화면을 누르고 있으면 그쪽으로 가속 / WASD·방향키, Shift 빠르게, Space 정지, 휠 확대');
-let last=performance.now(), saveT=0;
+addLog('조종: 화면을 누르고 있으면 그쪽으로 가속 / WASD·방향키, Shift 빠르게, Space 정지, O 궤도 진입, 휠 확대');
+let last=performance.now(), saveT=0, predT=0;
 function loop(now){
   try{
     let dt=Math.min(0.05,(now-last)/1000); last=now;
     const sub=auto?4:2; for(let i=0;i<sub;i++) step(dt/sub);
-    checkDiscover();
+    checkDiscover(); checkSwing();
+    if((predT=(predT+1)%4)===0) predict();
     legT+= ((ship.landed?1:0)-legT)*Math.min(1,dt*8);
     if(!ship.landed){ const L=trail[trail.length-1]; if(!L || Math.hypot(L[0]-ship.x,L[1]-ship.y)>8/zoom){ trail.push([ship.x,ship.y]); if(trail.length>900) trail.shift(); } }
     draw();
