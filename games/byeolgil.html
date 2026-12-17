@@ -9,8 +9,8 @@ html,body{margin:0;height:100%;background:#05060a;overflow:hidden;font-family:Co
 canvas{display:block}
 #hud{position:fixed;left:14px;bottom:12px;font-size:13px;line-height:1.55;white-space:pre;pointer-events:none;text-shadow:0 0 4px #000}
 #hud b{color:#fff;font-weight:normal}
-#log{position:fixed;left:14px;top:12px;font-size:12px;line-height:1.5;white-space:pre;pointer-events:none;color:#8fa0bb}
-#btns{position:fixed;right:12px;bottom:12px;display:flex;gap:6px}
+#log{position:fixed;left:14px;top:12px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-width:calc(100vw - 240px);pointer-events:none;color:#8fa0bb}
+#btns{position:fixed;right:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap-reverse;justify-content:flex-end;max-width:50vw}
 button{background:#0d111b;color:#cfd6e4;border:1px solid #2b3446;font:13px Consolas,"Malgun Gothic",monospace;padding:7px 12px;cursor:pointer}
 button:hover{border-color:#5b6b8a}
 #map{position:fixed;inset:0;display:none;background:rgba(3,4,8,.92)}
@@ -24,7 +24,7 @@ button:hover{border-color:#5b6b8a}
 <canvas id="cv"></canvas>
 <div id="log"></div>
 <div id="hud"></div>
-<div id="btns"><button id="bMap">지도 (M)</button><button id="bOrbit">궤도 진입 (O)</button><button id="bStop">정지 (Space)</button></div>
+<div id="btns"><button id="bSlow">&lt;</button><button id="bTime">시간 ×1</button><button id="bFast">&gt;</button><button id="bMap">지도 (M)</button><button id="bOrbit">궤도 진입 (O)</button><button id="bStop">정지 (Space)</button></div>
 <canvas id="mini" title="누르면 큰 지도"></canvas>
 <canvas id="map"></canvas>
 <div id="mapinfo"></div>
@@ -37,6 +37,7 @@ const TUNE = {
   SHIP_R: 14,  THRUST: 420, BOOST: 9,          // Shift 누르면 BOOST배
   AUTO_MAX: 130000, AUTO_ACC: 16000, WARP_K: 0.35,   // 멀면 남은 거리에 비례해 빨라짐(워프)
   SEED: 16016,
+  TIME_STEPS: [1,2,5,10,50,100,500],          // 시간 빠르게 단계
 };
 const SAVE_KEY = 'byeolgil_v4';
 
@@ -152,8 +153,8 @@ function refreshActive(){
   stars=[];
   for(let dj=-R;dj<=R;dj++) for(let di=-R;di<=R;di++){ const s=sysAt(ci+di,cj+dj); if(s) stars.push(s); }
 }
-function updateBodies(t){
-  for(const s of stars) for(const p of s.planets){
+function updateBodies(t,near){
+  for(const s of stars){ if(near && Math.hypot(s.x-ship.x,s.y-ship.y)>s.ext+40000) continue; for(const p of s.planets){
     const w=Math.PI*2/p.period, a=p.a0+t*w;
     p.x=s.x+Math.cos(a)*p.orbit; p.y=s.y+Math.sin(a)*p.orbit;
     p.vx=-Math.sin(a)*p.orbit*w; p.vy=Math.cos(a)*p.orbit*w;
@@ -162,7 +163,7 @@ function updateBodies(t){
       m.x=p.x+Math.cos(a2)*m.orbit; m.y=p.y+Math.sin(a2)*m.orbit;
       m.vx=p.vx-Math.sin(a2)*m.orbit*w2; m.vy=p.vy+Math.cos(a2)*m.orbit*w2;
     }
-  }
+  } }
 }
 
 // ---------- 저장 ----------
@@ -197,10 +198,14 @@ const keys={}; let pointer=null, mapOpen=false, userZoom=1;
 addEventListener('keydown',e=>{ keys[e.code]=true;
   if(e.code==='KeyM') toggleMap();
   if(e.code==='KeyO') startOrbit();
+  if(e.code==='Period'||e.code==='Equal'||e.code==='NumpadAdd') setTime(tw+1);
+  if(e.code==='Comma'||e.code==='Minus'||e.code==='NumpadSubtract') setTime(tw-1);
+  if(e.code==='Slash') setTime(0);
   if(e.code==='Space'){ brake=true; e.preventDefault(); }
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space') brake=false; });
-let brake=false;
+let brake=false, tw=0;   // tw: 시간 빠르게 단계 번호
+function setTime(k){ tw=Math.max(0,Math.min(TUNE.TIME_STEPS.length-1,k)); document.getElementById('bTime').textContent='시간 ×'+TUNE.TIME_STEPS[tw]; }
 cv.addEventListener('pointerdown',e=>{ pointer={x:e.clientX,y:e.clientY}; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove',e=>{ if(pointer){ pointer.x=e.clientX; pointer.y=e.clientY; } });
 cv.addEventListener('pointerup',()=>pointer=null);
@@ -209,6 +214,9 @@ cv.addEventListener('wheel',e=>{ userZoom*=Math.exp(-e.deltaY*0.0012); userZoom=
 const bStop=document.getElementById('bStop');
 bStop.addEventListener('pointerdown',()=>brake=true); bStop.addEventListener('pointerup',()=>brake=false); bStop.addEventListener('pointerleave',()=>brake=false);
 document.getElementById('bMap').onclick=toggleMap;
+document.getElementById('bFast').onclick=()=>setTime(tw+1);
+document.getElementById('bSlow').onclick=()=>setTime(tw-1);
+document.getElementById('bTime').onclick=()=>setTime(0);
 document.getElementById('bOrbit').onclick=startOrbit;
 document.getElementById('bClose').onclick=toggleMap;
 document.getElementById('bAutoOff').onclick=()=>{ auto=null; addLog('자동 비행 해제'); drawMap(); };
@@ -360,8 +368,8 @@ function nearestBodies(){
   let all=[]; for(const s of stars){ const d=Math.hypot(s.x-ship.x,s.y-ship.y); if(d<s.ext+30000) { all.push(s); for(const p of s.planets){ all.push(p); for(const m of p.moons) all.push(m);} } }
   return all;
 }
-function step(dt){
-  simT+=dt; refreshActive(); updateBodies(simT);
+function step(dt,last){
+  simT+=dt; refreshActive(); updateBodies(simT,!last);   // 중간 걸음은 가까운 별계만, 마지막 걸음에 전부
   const bodies=nearestBodies();
   // 조종 입력
   let ax=0, ay=0, thr=0;
@@ -533,6 +541,8 @@ function nearest(){
   return [best,Math.max(0,bd)];
 }
 function fmtD(d){ return d>=1e8? (d/1e8).toFixed(1)+' 억 km' : d>=10000? (d/10000).toFixed(1)+' 만 km' : Math.round(d)+' km'; }
+function fmtT(t){ t=Math.floor(t); const d=Math.floor(t/86400), h=Math.floor(t/3600)%24, m=Math.floor(t/60)%60, sec=t%60;
+  return (d?d+'일 ':'')+(d||h?h+'시간 ':'')+m+'분 '+sec+'초'; }
 const cnt=o=>Object.keys(o).length;
 let hudT=0;
 function drawHud(v){
@@ -540,6 +550,7 @@ function drawHud(v){
   const [b,d]=nearest();
   let s='';
   s+='위치   '+Math.round(ship.x/100)+', '+Math.round(ship.y/100)+'\n';
+  s+='시간   ×'+TUNE.TIME_STEPS[tw]+'   경과 '+fmtT(simT)+'\n';
   s+='속도   '+Math.round(v).toLocaleString('ko-KR')+' km/s'+(auto?'   ['+(v>TUNE.AUTO_MAX*1.2?'워프':'자동 비행')+' → '+auto.name+'  남은 거리 '+fmtD(Math.hypot(auto.x-ship.x,auto.y-ship.y)*10)+']':'')+'\n';
   if(b){
     const kindName=b.kind==='star'?b.cl.c+'형 '+b.cl.name : b.type;
@@ -655,12 +666,14 @@ const saved=load();
 if(saved && saved.ship){ Object.assign(ship,saved.ship); }
 refreshActive(); updateBodies(simT);
 if(!(saved && saved.ship)){ const st=sysAt(0,0), p=st.planets[0]; ship.landed=p; ship.lx=0; ship.ly=-(p.r+TUNE.SHIP_R*1.55); ship.ang=-Math.PI/2; ship.x=p.x; ship.y=p.y+ship.ly; legT=1; markFound(p,true); markFound(st,false); refreshActive(); }
-addLog('조종: 화면을 누르고 있으면 그쪽으로 가속 / WASD·방향키, Shift 빠르게, Space 정지, O 궤도 진입, 휠 확대');
+addLog('조종: 화면을 누르고 있으면 그쪽으로 가속 / WASD·방향키, Shift 빠르게, Space 정지, O 궤도 진입, 휠 확대, < > 시간 빠르게');
 let last=performance.now(), saveT=0, predT=0, miniT=0, mapT=0;
 function loop(now){
   try{
     let dt=Math.min(0.05,(now-last)/1000); last=now;
-    const sub=auto?4:2; for(let i=0;i<sub;i++) step(dt/sub);
+    // 시간 빠르게: 한 프레임에 더 많은 시간을 잘게 나눠 계산(궤도가 안 깨지게 한 걸음은 짧게 유지)
+    const tf=TUNE.TIME_STEPS[tw], sub=Math.min(600, Math.ceil((auto?4:2)*tf)), T=dt*tf;
+    for(let i=0;i<sub;i++) step(T/sub, i===sub-1);
     checkDiscover(); checkSwing();
     if((predT=(predT+1)%4)===0) predict();
     legT+= ((ship.landed?1:0)-legT)*Math.min(1,dt*8);
