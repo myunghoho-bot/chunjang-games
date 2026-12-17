@@ -15,7 +15,8 @@ button{background:#0d111b;color:#cfd6e4;border:1px solid #2b3446;font:13px Conso
 button:hover{border-color:#5b6b8a}
 #map{position:fixed;inset:0;display:none;background:rgba(3,4,8,.92)}
 #mapinfo{position:fixed;left:14px;top:12px;font-size:13px;white-space:pre;display:none;line-height:1.5}
-#mapbtns{position:fixed;right:12px;top:12px;display:none;gap:6px}
+#mapbtns{position:fixed;right:12px;top:12px;display:none;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+#mini{position:fixed;right:12px;top:12px;border:1px solid #2b3446;background:rgba(5,6,10,.85);cursor:pointer}
 </style>
 <script src="../mobile.js"></script>
 </head>
@@ -24,30 +25,32 @@ button:hover{border-color:#5b6b8a}
 <div id="log"></div>
 <div id="hud"></div>
 <div id="btns"><button id="bMap">지도 (M)</button><button id="bOrbit">궤도 진입 (O)</button><button id="bStop">정지 (Space)</button></div>
+<canvas id="mini" title="누르면 큰 지도"></canvas>
 <canvas id="map"></canvas>
 <div id="mapinfo"></div>
-<div id="mapbtns" style="display:none"><button id="bAutoOff">자동 비행 해제</button><button id="bReset">기록 삭제</button><button id="bClose">닫기 (M)</button></div>
+<div id="mapbtns" style="display:none"><button id="bZin">+</button><button id="bZout">-</button><button id="bHome">내 위치</button><button id="bAll">은하 전체</button><button id="bAutoOff">자동 비행 해제</button><button id="bReset">기록 삭제</button><button id="bClose">닫기 (M)</button></div>
 <script>
 'use strict';
 const TUNE = {
-  STARS: 123, PLANETS_PER_STAR: 3, MOONS: 32,
-  GALAXY_R: 1250000, STAR_GAP: 130000,
+  STARS: 1600000000, PLANETS: 5600000000, MOONS: 3400000000,   // 정확히 이 수만큼(별 8개 묶음마다 행성 28·위성 17)
+  CELL: 200000, JIT: 0.4,                       // 한 칸에 별 하나, 칸 안에서 조금씩 흔들림
   SHIP_R: 14,  THRUST: 420, BOOST: 9,          // Shift 누르면 BOOST배
-  AUTO_MAX: 130000, AUTO_ACC: 16000,
+  AUTO_MAX: 130000, AUTO_ACC: 16000, WARP_K: 0.35,   // 멀면 남은 거리에 비례해 빨라짐(워프)
   SEED: 16016,
 };
-const SAVE_KEY = 'byeolgil_v3';
+const SAVE_KEY = 'byeolgil_v4';
 
-// ---------- 난수 ----------
-let seed = TUNE.SEED;
-function rnd(){ seed = (seed*1664525 + 1013904223) >>> 0; return seed/4294967296; }
+// ---------- 난수(별마다 따로: 같은 별은 언제 만들어도 똑같음) ----------
+function h32(a){ a|=0; a=Math.imul(a^(a>>>16),0x45d9f3b); a=Math.imul(a^(a>>>16),0x45d9f3b); return (a^(a>>>16))>>>0; }
+function mul(sd){ let s=sd>>>0; return ()=>{ s=(s+0x6D2B79F5)>>>0; let t=s; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }; }
+let rnd = mul(1);
 function rr(a,b){ return a + (b-a)*rnd(); }
 function pick(a){ return a[Math.floor(rnd()*a.length)]; }
 
 // ---------- 이름 ----------
 const SYL = ['아','카','레','시','노','우','벨','토','리','안','도','미','세','라','코','니','에','루','타','오','한','솔','비','진','결','하','묘','란'];
 function makeName(){ let n=''; const k = rnd()<0.5?2:3; for(let i=0;i<k;i++) n+=pick(SYL); return n; }
-const GREEK = ['b','c','d'];
+const GREEK = 'bcdefghijklmnop';
 
 // ---------- 별 종류(실제 분광형) ----------
 const CLASSES = [
@@ -75,58 +78,90 @@ const MTYPES = [
 function wpick(list){ let s=0; for(const x of list) s+=x.w; let v=rnd()*s; for(const x of list){ v-=x.w; if(v<=0) return x; } return list[0]; }
 
 // ---------- 우주 만들기 ----------
-const stars=[], planets=[], moons=[];
-function buildUniverse(){
-  seed = TUNE.SEED;
-  let tries=0;
-  while(stars.length<TUNE.STARS && tries<200000){
-    tries++;
-    const a=rnd()*Math.PI*2, d=Math.sqrt(rnd())*TUNE.GALAXY_R;
-    const x=Math.cos(a)*d, y=Math.sin(a)*d;
-    if(stars.some(s=>Math.hypot(s.x-x,s.y-y)<TUNE.STAR_GAP)) continue;
-    const cl = wpick(CLASSES);
-    const s = {kind:'star', id:stars.length, x, y, vx:0, vy:0, r:rr(cl.r[0],cl.r[1]), cl, name:makeName()+' '+(stars.length+1), planets:[]};
-    s.gm = 140*s.r*s.r;
-    stars.push(s);
+// 별 16억 개를 한꺼번에 들고 있을 수 없어서, 은하를 둥근 바둑판으로 나누고 칸마다 별 하나.
+// 별은 배 근처에 왔을 때만 그 칸 번호로 만들어 냄(같은 칸은 언제나 같은 별).
+const GJ = Math.ceil(Math.sqrt(TUNE.STARS/Math.PI))+2;      // 줄 수의 절반
+const half = new Int32Array(2*GJ+1), rowStart = new Float64Array(2*GJ+2);
+(function(){
+  const R=Math.sqrt(TUNE.STARS/Math.PI); let sum=0;
+  for(let j=-GJ;j<=GJ;j++){ const y=j+0.5, h=Math.abs(y)<R?Math.floor(Math.sqrt(R*R-y*y)):0; half[j+GJ]=h; sum+=2*h; }
+  let diff=(TUNE.STARS-sum)/2, t=0;           // 가운데 줄부터 한 칸씩 더하거나 빼서 정확히 맞춤
+  while(diff!==0){ const j=t%2===0?t/2:-(t+1)/2, k=j+GJ;
+    if(k>=0&&k<=2*GJ){ if(diff>0){ half[k]++; diff--; } else if(half[k]>0){ half[k]--; diff++; } }
+    t=(t+1)%(2*GJ+1); }
+  for(let k=0;k<=2*GJ;k++) rowStart[k+1]=rowStart[k]+2*half[k];
+})();
+const GAL_R = Math.sqrt(TUNE.STARS/Math.PI)*TUNE.CELL;
+function starIndex(i,j){ const k=j+GJ; if(k<0||k>2*GJ) return -1; const h=half[k]; if(i<-h||i>=h) return -1; return rowStart[k]+i+h; }
+function idxToCell(idx){ let lo=0, hi=2*GJ; while(lo<hi){ const m=(lo+hi+1)>>1; if(rowStart[m]<=idx) lo=m; else hi=m-1; } return [idx-rowStart[lo]-half[lo], lo-GJ]; }
+// 별 겉모습만(지도용, 가벼움). withName=false면 이름은 안 만듦
+function starLite(i,j,withName){
+  const idx=starIndex(i,j); if(idx<0) return null;
+  rnd=mul(h32(idx+TUNE.SEED*7919));
+  const x=(i+0.5+(rnd()-0.5)*2*TUNE.JIT)*TUNE.CELL, y=(j+0.5+(rnd()-0.5)*2*TUNE.JIT)*TUNE.CELL;
+  const cl=wpick(CLASSES), r=rr(cl.r[0],cl.r[1]);
+  const s={kind:'star', id:idx, i, j, x, y, vx:0, vy:0, r, cl, gm:140*r*r};
+  if(withName!==false) s.name=makeName()+' '+(idx+1);
+  return s;
+}
+// 별 하나와 그 행성·위성 전부
+function genStar(i,j){
+  const s=starLite(i,j); if(!s) return null;
+  // 별 8개 묶음마다 행성 28개·위성 17개를 나눠 가짐 → 전체가 정확히 56억·34억
+  const slot=s.id%8, rb=mul(h32(Math.floor(s.id/8)+0x9e3779b9));
+  const pc=[1,1,1,1,1,1,1,1], mc=[0,0,0,0,0,0,0,0];
+  for(let k=0;k<20;k++) pc[Math.floor(rb()*8)]++;
+  for(let k=0;k<17;k++) mc[Math.floor(rb()*8)]++;
+  const np=pc[slot], nm=mc[slot], base=s.name.replace(/ \d+$/,'');
+  s.planets=[];
+  let orb = s.r*3 + rr(800,1400);
+  for(let k=0;k<np;k++){
+    const pt=wpick(PTYPES);
+    const p={kind:'planet', id:s.id+'.'+k, star:s, orbit:orb, a0:rnd()*Math.PI*2,
+      period: 90*Math.pow(orb/2000,1.5)*rr(0.9,1.1),
+      r:rr(pt.r[0],pt.r[1]), type:pt.t, col:pick(pt.cols), name:base+' '+GREEK[k], moons:[], x:0,y:0,vx:0,vy:0};
+    p.gm=45*p.r*p.r;
+    s.planets.push(p);
+    orb += rr(2600,4800) + p.r*4;
   }
-  for(const s of stars){
-    let orb = s.r*3 + rr(800,1400);
-    for(let i=0;i<TUNE.PLANETS_PER_STAR;i++){
-      const pt = wpick(PTYPES);
-      const p = {kind:'planet', id:planets.length, star:s, orbit:orb, a0:rnd()*Math.PI*2,
-        period: 90*Math.pow(orb/2000,1.5)*rr(0.9,1.1), dir: 1,
-        r:rr(pt.r[0],pt.r[1]), type:pt.t, col:pick(pt.cols), name:s.name.replace(/ \d+$/,'')+' '+GREEK[i], moons:[], x:0,y:0,vx:0,vy:0};
-      p.gas = pt.t.includes('거대')||pt.t==='가스 행성';
-      p.gm = 45*p.r*p.r;
-      s.planets.push(p); planets.push(p);
-      orb += rr(2600,4800) + p.r*4;
-    }
-  }
-  // 위성 32개: 큰 행성부터 우선
-  const order = planets.map(p=>p).sort((a,b)=>(b.r+rnd()*120)-(a.r+rnd()*120));
-  for(let i=0;i<TUNE.MOONS;i++){
-    const p = order[i % order.length];
-    const mt = pick(MTYPES);
-    const m = {kind:'moon', id:moons.length, planet:p, orbit:p.r*rr(2.6,4.2)+p.moons.length*90, a0:rnd()*Math.PI*2,
-      period: rr(25,60), r:rr(16,Math.min(48,p.r*0.35)), type:mt.t, col:pick(mt.cols),
+  const order=s.planets.slice().sort((a,b)=>(b.r+rnd()*120)-(a.r+rnd()*120));
+  for(let k=0;k<nm;k++){
+    const p=order[k%order.length], mt=pick(MTYPES);
+    const m={kind:'moon', id:p.id+'.'+p.moons.length, planet:p, orbit:p.r*rr(2.6,4.2)+p.moons.length*90, a0:rnd()*Math.PI*2,
+      period:rr(25,60), r:rr(16,Math.min(48,p.r*0.35)), type:mt.t, col:pick(mt.cols),
       name:p.name+'-'+(p.moons.length+1), x:0,y:0,vx:0,vy:0};
-    m.gm = 35*m.r*m.r;
-    p.moons.push(m); moons.push(m);
+    m.gm=35*m.r*m.r; p.moons.push(m);
   }
   // 중력 영향 범위: 이 선 안에서만 그 천체가 배를 끌어당김(진짜 행성 '영향권' 공식)
-  for(const p of planets) p.soi=Math.max(p.r*2.5, p.orbit*Math.pow(p.gm/p.star.gm,0.4));
-  for(const m of moons) m.soi=Math.max(m.r*2.5, m.orbit*Math.pow(m.gm/m.planet.gm,0.4));
+  for(const p of s.planets){ p.soi=Math.max(p.r*2.5, p.orbit*Math.pow(p.gm/s.gm,0.4));
+    for(const m of p.moons) m.soi=Math.max(m.r*2.5, m.orbit*Math.pow(m.gm/p.gm,0.4)); }
+  s.ext=s.planets[s.planets.length-1].orbit;
+  return s;
+}
+// 배 근처 칸의 별만 들고 있음
+let cache=new Map(), stars=[], actKey='';
+function sysAt(i,j){ const k=i+','+j; let s=cache.get(k); if(s===undefined){ s=genStar(i,j); cache.set(k,s); } return s; }
+function refreshActive(){
+  const ci=Math.floor(ship.x/TUNE.CELL), cj=Math.floor(ship.y/TUNE.CELL);
+  const R=Math.min(4, Math.ceil(Math.hypot(W,H)/2/Math.max(zoom,1e-9)/TUNE.CELL)+1);
+  const key=ci+','+cj+','+R; if(key===actKey) return; actKey=key;
+  if(cache.size>3000){ const keep=new Map();
+    for(const s of [auto, ship.landed&&(ship.landed.star||(ship.landed.planet&&ship.landed.planet.star)), orbitMode&&orbitMode.b&&(orbitMode.b.star||orbitMode.b.planet&&orbitMode.b.planet.star)])
+      if(s) keep.set(s.i+','+s.j,s);
+    cache=keep; }
+  stars=[];
+  for(let dj=-R;dj<=R;dj++) for(let di=-R;di<=R;di++){ const s=sysAt(ci+di,cj+dj); if(s) stars.push(s); }
 }
 function updateBodies(t){
-  for(const p of planets){
+  for(const s of stars) for(const p of s.planets){
     const w=Math.PI*2/p.period, a=p.a0+t*w;
-    p.x=p.star.x+Math.cos(a)*p.orbit; p.y=p.star.y+Math.sin(a)*p.orbit;
+    p.x=s.x+Math.cos(a)*p.orbit; p.y=s.y+Math.sin(a)*p.orbit;
     p.vx=-Math.sin(a)*p.orbit*w; p.vy=Math.cos(a)*p.orbit*w;
-  }
-  for(const m of moons){
-    const p=m.planet, w=Math.PI*2/m.period, a=m.a0+t*w;
-    m.x=p.x+Math.cos(a)*m.orbit; m.y=p.y+Math.sin(a)*m.orbit;
-    m.vx=p.vx-Math.sin(a)*m.orbit*w; m.vy=p.vy+Math.cos(a)*m.orbit*w;
+    for(const m of p.moons){
+      const w2=Math.PI*2/m.period, a2=m.a0+t*w2;
+      m.x=p.x+Math.cos(a2)*m.orbit; m.y=p.y+Math.sin(a2)*m.orbit;
+      m.vx=p.vx-Math.sin(a2)*m.orbit*w2; m.vy=p.vy+Math.cos(a2)*m.orbit*w2;
+    }
   }
 }
 
@@ -149,6 +184,7 @@ let W=0,H=0,DPR=1;
 function resize(){
   DPR=Math.min(2,window.devicePixelRatio||1); W=innerWidth; H=innerHeight;
   for(const c of [cv,mapc]){ c.width=W*DPR; c.height=H*DPR; c.style.width=W+'px'; c.style.height=H+'px'; }
+  if(typeof sizeMini==='function') sizeMini();
 }
 addEventListener('resize',resize);
 
@@ -181,14 +217,37 @@ function toggleMap(){
   mapOpen=!mapOpen;
   for(const id of ['map','mapinfo']) document.getElementById(id).style.display=mapOpen?'block':'none';
   document.getElementById('mapbtns').style.display=mapOpen?'flex':'none';
-  if(mapOpen) drawMap();
+  mini.style.display=mapOpen?'none':'block';
+  if(mapOpen){ mapHome(); drawMap(); }
 }
-let mapScale=1;
-mapc.addEventListener('pointerdown',e=>{
-  const wx=(e.clientX-W/2)/mapScale, wy=(e.clientY-H/2)/mapScale;
-  let best=null,bd=1e18; for(const s of stars){ const d=Math.hypot(s.x-wx,s.y-wy); if(d<bd){bd=d;best=s;} }
-  if(best && bd*mapScale<30){ orbitMode=null; auto=best; ship.landed=null; addLog('자동 비행: '+best.name); toggleMap(); }
-});
+// 큰 지도: 휠·버튼으로 확대, 끌어서 이동. 많이 확대하면 별 하나하나가 보이고 누르면 자동 비행
+let mvx=0, mvy=0, mvs=1;
+const mapMinS=()=>Math.min(W,H)/2/(GAL_R*1.1), mapMaxS=()=>Math.min(W,H)/2/(TUNE.CELL*2.5);
+function mapFit(){ mvx=0; mvy=0; mvs=mapMinS(); }
+function mapHome(){ mvx=ship.x; mvy=ship.y; mvs=Math.min(W,H)/2/(TUNE.CELL*25); }
+function mapZoom(f,sx,sy){ if(sx===undefined){ sx=W/2; sy=H/2; }
+  const wx=mvx+(sx-W/2)/mvs, wy=mvy+(sy-H/2)/mvs;
+  mvs=Math.max(mapMinS(),Math.min(mapMaxS(),mvs*f)); mvx=wx-(sx-W/2)/mvs; mvy=wy-(sy-H/2)/mvs; drawMap(); }
+document.getElementById('bZin').onclick=()=>mapZoom(2.5);
+document.getElementById('bZout').onclick=()=>mapZoom(0.4);
+document.getElementById('bHome').onclick=()=>{ mapHome(); drawMap(); };
+document.getElementById('bAll').onclick=()=>{ mapFit(); drawMap(); };
+mapc.addEventListener('wheel',e=>{ mapZoom(Math.exp(-e.deltaY*0.0015),e.clientX,e.clientY); e.preventDefault(); },{passive:false});
+let mdrag=null;
+mapc.addEventListener('pointerdown',e=>{ mdrag={x:e.clientX,y:e.clientY,vx:mvx,vy:mvy,moved:false}; mapc.setPointerCapture(e.pointerId); });
+mapc.addEventListener('pointermove',e=>{ if(!mdrag) return; const dx=e.clientX-mdrag.x, dy=e.clientY-mdrag.y;
+  if(Math.hypot(dx,dy)>6) mdrag.moved=true;
+  if(mdrag.moved){ mvx=mdrag.vx-dx/mvs; mvy=mdrag.vy-dy/mvs; drawMap(); } });
+mapc.addEventListener('pointerup',e=>{ const d=mdrag; mdrag=null; if(!d||d.moved) return; mapClick(e.clientX,e.clientY); });
+mapc.addEventListener('pointercancel',()=>mdrag=null);
+const mapCells=()=>(W/mvs/TUNE.CELL)*(H/mvs/TUNE.CELL);
+function mapClick(x,y){
+  if(mapCells()>12000){ mapZoom(4,x,y); return; }      // 너무 멀리서 보면 먼저 확대
+  const wx=mvx+(x-W/2)/mvs, wy=mvy+(y-H/2)/mvs, ci=Math.floor(wx/TUNE.CELL), cj=Math.floor(wy/TUNE.CELL);
+  let best=null, bd=1e18;
+  for(let dj=-2;dj<=2;dj++) for(let di=-2;di<=2;di++){ const l=starLite(ci+di,cj+dj,false); if(!l) continue; const d=Math.hypot(l.x-wx,l.y-wy); if(d<bd){ bd=d; best=l; } }
+  if(best && bd*mvs<28){ orbitMode=null; auto=sysAt(best.i,best.j); ship.landed=null; addLog('자동 비행: '+auto.name); toggleMap(); }
+}
 
 // ---------- 물리 ----------
 // 어떤 시각 t의 천체 위치(미리 보기용, 천체를 움직이지 않음)
@@ -298,11 +357,11 @@ function predict(){
   }
 }
 function nearestBodies(){
-  let all=[]; for(const s of stars){ const d=Math.hypot(s.x-ship.x,s.y-ship.y); if(d<s.planets[2].orbit+30000) { all.push(s); for(const p of s.planets){ all.push(p); for(const m of p.moons) all.push(m);} } }
+  let all=[]; for(const s of stars){ const d=Math.hypot(s.x-ship.x,s.y-ship.y); if(d<s.ext+30000) { all.push(s); for(const p of s.planets){ all.push(p); for(const m of p.moons) all.push(m);} } }
   return all;
 }
 function step(dt){
-  simT+=dt; updateBodies(simT);
+  simT+=dt; refreshActive(); updateBodies(simT);
   const bodies=nearestBodies();
   // 조종 입력
   let ax=0, ay=0, thr=0;
@@ -321,12 +380,13 @@ function step(dt){
   if(auto){
     const tx=auto.x, ty=auto.y, ex=tx-ship.x, ey=ty-ship.y, dist=Math.hypot(ex,ey);
     const stopD=auto.planets[0].orbit*0.6;
-    if(dist<stopD+200 && Math.hypot(ship.vx,ship.vy)<300){ addLog('도착: '+auto.name); auto=null; }
+    if(dist<stopD+200 && Math.hypot(ship.vx,ship.vy)<300){ addLog('도착: '+auto.name+'  별 궤도를 돕니다'); orbitMode={b:auto, rr:Math.max(dist, auto.r*2.2), dir:1}; auto=null; }
     else{
-      const want=Math.min(TUNE.AUTO_MAX, Math.sqrt(2*TUNE.AUTO_ACC*0.8*Math.max(0,dist-stopD)));
+      const rest=Math.max(0,dist-stopD);
+      const want=Math.max(Math.min(TUNE.AUTO_MAX, Math.sqrt(2*TUNE.AUTO_ACC*0.8*rest)), rest*TUNE.WARP_K);  // 멀면 워프
       const wvx=ex/dist*want, wvy=ey/dist*want;
       let cx=wvx-ship.vx, cy=wvy-ship.vy, cl=Math.hypot(cx,cy);
-      const acc=Math.min(TUNE.AUTO_ACC, cl/dt);
+      const acc=Math.min(Math.max(TUNE.AUTO_ACC, Math.hypot(ship.vx,ship.vy)*1.5, want*1.5), cl/dt);
       if(cl>0.001){ ax=cx/cl*acc; ay=cy/cl*acc; ship.ang=Math.atan2(ay,ax); thr=acc>TUNE.THRUST*2?1:0.6; }
     }
   }
@@ -351,7 +411,7 @@ function step(dt){
         const rv=(ship.vx-b.vx)*nx+(ship.vy-b.vy)*ny;
         ship.vx-=1.6*rv*nx; ship.vy-=1.6*rv*ny; ship.vx+=nx*200; ship.vy+=ny*200;
         addLog('경고: 별 표면 온도가 너무 높음, 튕겨 나감');
-      } else if(!dl || dl<0.01 || ((ship.vx-b.vx)*nx+(ship.vy-b.vy)*ny)<0){
+      } else if(!auto && (!dl || dl<0.01 || ((ship.vx-b.vx)*nx+(ship.vy-b.vy)*ny)<0)){   // 자동 비행 중엔 다시 내려앉지 않음
         ship.landed=b; ship.lx=nx*R; ship.ly=ny*R; ship.vx=b.vx; ship.vy=b.vy; ship.ang=Math.atan2(ny,nx);
         markFound(b,true);
       }
@@ -366,7 +426,7 @@ function markFound(b,landed){
 function checkDiscover(){
   for(const s of stars){
     const d=Math.hypot(s.x-ship.x,s.y-ship.y);
-    if(d>s.planets[2].orbit+20000) continue;
+    if(d>s.ext+20000) continue;
     if(d<s.r*8) markFound(s,false);
     for(const p of s.planets){ if(Math.hypot(p.x-ship.x,p.y-ship.y)<p.r*6) markFound(p,false);
       for(const m of p.moons) if(Math.hypot(m.x-ship.x,m.y-ship.y)<m.r*8) markFound(m,false); }
@@ -374,6 +434,15 @@ function checkDiscover(){
 }
 
 // ---------- 그리기 ----------
+// 선분을 화면(+여유) 안으로 잘라 줌. 아주 긴 점선은 그리는 데 몇 초씩 걸려서 꼭 자름
+function clipSeg(x1,y1,x2,y2,w,h){
+  const m=200; let t0=0,t1=1; const dx=x2-x1, dy=y2-y1;
+  for(const [p,q] of [[-dx,x1+m],[dx,w+m-x1],[-dy,y1+m],[dy,h+m-y1]]){
+    if(p===0){ if(q<0) return null; continue; }
+    const r=q/p; if(p<0){ if(r>t1) return null; if(r>t0) t0=r; } else { if(r<t0) return null; if(r<t1) t1=r; } }
+  return [x1+dx*t0, y1+dy*t0, x1+dx*t1, y1+dy*t1];
+}
+function pathClipped(c,pts,w,h){ c.beginPath(); for(let i=1;i<pts.length;i++){ const g=clipSeg(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1],w,h); if(g){ c.moveTo(g[0],g[1]); c.lineTo(g[2],g[3]); } } c.stroke(); }
 let zoom=0.5;
 // 행성·위성: 안이 빈 동그라미 선
 function drawBody(b,sx,sy,sr){
@@ -404,7 +473,7 @@ function draw(){
   const toS=(x,y)=>[cx+(x-ship.x)*zoom, cy+(y-ship.y)*zoom];
   // 별계 그리기
   for(const s of stars){
-    const [sx,sy]=toS(s.x,s.y); const ext=(s.planets[2].orbit+2000)*zoom;
+    const [sx,sy]=toS(s.x,s.y); const ext=(s.ext+2000)*zoom;
     if(sx<-ext||sx>W+ext||sy<-ext||sy>H+ext) continue;
     // 궤도선
     ctx.lineWidth=1; ctx.strokeStyle='rgba(120,140,180,0.16)';
@@ -429,11 +498,15 @@ function draw(){
     ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*30,cy+Math.sin(a)*30); ctx.lineTo(cx+Math.cos(a)*120,cy+Math.sin(a)*120); ctx.stroke(); ctx.setLineDash([]); }
   // 앞으로 갈 길(긴 점선)
   if(pred.length>1){ ctx.strokeStyle='rgba(120,190,255,.55)'; ctx.lineWidth=1.2; ctx.setLineDash([7,6]);
-    ctx.beginPath(); ctx.moveTo(cx,cy); for(const q of pred){ const [tx,ty]=toS(q[0],q[1]); ctx.lineTo(tx,ty); } ctx.stroke(); ctx.setLineDash([]); }
+    const pts=[[cx,cy]]; for(const q of pred) pts.push(toS(q[0],q[1])); pathClipped(ctx,pts,W,H); ctx.setLineDash([]); }
   // 지나온 길(점선)
   if(trail.length>1){ ctx.strokeStyle='rgba(170,190,225,.45)'; ctx.lineWidth=1.2; ctx.setLineDash([2,6]);
-    ctx.beginPath(); for(let i=0;i<trail.length;i++){ const [tx,ty]=toS(trail[i][0],trail[i][1]); i?ctx.lineTo(tx,ty):ctx.moveTo(tx,ty); }
-    ctx.lineTo(cx,cy); ctx.stroke(); ctx.setLineDash([]); }
+    // 화면 밖이나 너무 긴 토막은 건너뜀(워프 중엔 길이가 수백만 픽셀이라 점선 그리기가 멈춤)
+    const far=(x,y)=>x<-1500||y<-1500||x>W+1500||y>H+1500;
+    ctx.beginPath(); let px=null, py=null;
+    const seg=(tx,ty)=>{ if(px===null || far(tx,ty)&&far(px,py) || Math.hypot(tx-px,ty-py)>3000) ctx.moveTo(tx,ty); else ctx.lineTo(tx,ty); px=tx; py=ty; };
+    for(let i=0;i<trail.length;i++){ const [tx,ty]=toS(trail[i][0],trail[i][1]); seg(tx,ty); }
+    seg(cx,cy); ctx.stroke(); ctx.setLineDash([]); }
   // 배: 동그라미, 확대 정도에 따라 크기 바뀜, 착륙하면 다리
   const shR=Math.max(1.5, TUNE.SHIP_R*zoom);
   ctx.save(); ctx.translate(cx,cy); ctx.rotate(ship.ang);
@@ -455,11 +528,11 @@ function draw(){
 }
 function nearest(){
   let best=null,bd=1e18;
-  for(const s of stars){ const ds=Math.hypot(s.x-ship.x,s.y-ship.y); if(ds>s.planets[2].orbit+40000) { if(ds-s.r<bd){bd=ds-s.r;best=s;} continue; }
+  for(const s of stars){ const ds=Math.hypot(s.x-ship.x,s.y-ship.y); if(ds>s.ext+40000) { if(ds-s.r<bd){bd=ds-s.r;best=s;} continue; }
     for(const b of [s,...s.planets,...s.planets.flatMap(p=>p.moons)]){ const d=Math.hypot(b.x-ship.x,b.y-ship.y)-b.r; if(d<bd){bd=d;best=b;} } }
   return [best,Math.max(0,bd)];
 }
-function fmtD(d){ return d>=10000? (d/1000).toFixed(1)+' 천 km' : Math.round(d)+' km'; }
+function fmtD(d){ return d>=1e8? (d/1e8).toFixed(1)+' 억 km' : d>=10000? (d/10000).toFixed(1)+' 만 km' : Math.round(d)+' km'; }
 const cnt=o=>Object.keys(o).length;
 let hudT=0;
 function drawHud(v){
@@ -467,7 +540,7 @@ function drawHud(v){
   const [b,d]=nearest();
   let s='';
   s+='위치   '+Math.round(ship.x/100)+', '+Math.round(ship.y/100)+'\n';
-  s+='속도   '+Math.round(v)+' km/s'+(auto?'   [자동 비행 → '+auto.name+']':'')+'\n';
+  s+='속도   '+Math.round(v).toLocaleString('ko-KR')+' km/s'+(auto?'   ['+(v>TUNE.AUTO_MAX*1.2?'워프':'자동 비행')+' → '+auto.name+'  남은 거리 '+fmtD(Math.hypot(auto.x-ship.x,auto.y-ship.y)*10)+']':'')+'\n';
   if(b){
     const kindName=b.kind==='star'?b.cl.c+'형 '+b.cl.name : b.type;
     s+='가까움 <b>'+b.name+'</b>  '+kindName+'\n';
@@ -483,41 +556,107 @@ function drawHud(v){
     else if(oi.state==='충돌 궤도') s+='  (표면에 닿음)';
     s+=(orbitMode?'   [궤도 맞추는 중]':'')+'\n';
   }
-  s+='발견   별 '+cnt(found.s)+'/'+stars.length+'   행성 '+cnt(found.p)+'/'+planets.length+'   위성 '+cnt(found.m)+'/'+moons.length;
+  s+='발견   별 '+cnt(found.s)+' / 16억   행성 '+cnt(found.p)+' / 56억   위성 '+cnt(found.m)+' / 34억';
   document.getElementById('hud').innerHTML=s;
   document.getElementById('log').textContent=logs.join('\n');
 }
-function drawMap(){
-  const R=TUNE.GALAXY_R*1.08; mapScale=Math.min(W,H)/2/R;
-  mctx.setTransform(DPR,0,0,DPR,0,0); mctx.clearRect(0,0,W,H);
-  const cx=W/2, cy=H/2;
-  mctx.strokeStyle='rgba(120,140,180,.12)'; mctx.beginPath(); mctx.arc(cx,cy,TUNE.GALAXY_R*mapScale,0,Math.PI*2); mctx.stroke();
-  mctx.font='10px Consolas,Malgun Gothic';
-  for(const s of stars){
-    const x=cx+s.x*mapScale, y=cy+s.y*mapScale, f=found.s[s.id];
-    mctx.fillStyle=f?s.cl.col:'rgba(140,150,170,.45)';
-    mctx.beginPath(); mctx.arc(x,y,f?4:2.6,0,Math.PI*2); mctx.fill();
-    const pf=s.planets.filter(p=>found.p[p.id]).length;
-    mctx.fillStyle=f?'rgba(210,220,235,.85)':'rgba(140,150,170,.5)';
-    if(f) mctx.fillText(s.name+'  '+pf+'/3', x+7, y+4);
-    if(auto===s){ mctx.strokeStyle='#8cc8ff'; mctx.beginPath(); mctx.arc(x,y,10,0,Math.PI*2); mctx.stroke(); }
+// 작은 지도: 오른쪽 위, 내 위치가 실시간으로 움직임
+const mini=document.getElementById('mini'), nctx=mini.getContext('2d');
+let MS=0;
+function sizeMini(){ MS=Math.round(Math.max(120,Math.min(190,Math.min(W,H)*0.26))); mini.width=MS*DPR; mini.height=MS*DPR; mini.style.width=MS+'px'; mini.style.height=MS+'px'; }
+mini.addEventListener('pointerdown',e=>{ e.stopPropagation(); toggleMap(); });
+function drawMini(){
+  if(!MS) sizeMini();
+  const RW=TUNE.CELL*5.5, sc=MS/2/RW, c=MS/2;     // 내 주변 반지름 5.5칸
+  nctx.setTransform(DPR,0,0,DPR,0,0); nctx.clearRect(0,0,MS,MS);
+  const ci=Math.floor(ship.x/TUNE.CELL), cj=Math.floor(ship.y/TUNE.CELL), near=[];
+  for(let dj=-6;dj<=6;dj++) for(let di=-6;di<=6;di++){
+    const l=starLite(ci+di,cj+dj,false); if(!l) continue;
+    const x=c+(l.x-ship.x)*sc, y=c+(l.y-ship.y)*sc; if(x<1||y<1||x>MS-1||y>MS-1) continue;
+    const f=found.s[l.id];
+    nctx.fillStyle=f?l.cl.col:'rgba(140,150,170,.45)'; nctx.fillRect(x-(f?1.5:1), y-(f?1.5:1), f?3:2, f?3:2);
+    if(f || (auto&&auto.id===l.id)) near.push([l,x,y]);
   }
-  const sx=cx+ship.x*mapScale, sy=cy+ship.y*mapScale;
+  // 이름: 찾은 별과 자동 비행 목표만
+  nctx.font='9px Consolas,Malgun Gothic';
+  for(const [l,x,y] of near){ const full=starLite(l.i,l.j), nm=full.name.replace(/ \d+$/,'');
+    nctx.fillStyle=auto&&auto.id===l.id?'#8cc8ff':'rgba(210,220,235,.85)';
+    const w=nctx.measureText(nm).width; nctx.fillText(nm, x+w+6>MS? x-w-4 : x+4, y+3); }
+  // 자동 비행 목표: 상자 안이면 동그라미, 밖이면 가장자리 화살표
+  if(auto){ const ax=c+(auto.x-ship.x)*sc, ay=c+(auto.y-ship.y)*sc; nctx.strokeStyle='#8cc8ff';
+    if(ax>4&&ay>4&&ax<MS-4&&ay<MS-4){ nctx.beginPath(); nctx.arc(ax,ay,5,0,Math.PI*2); nctx.stroke();
+      nctx.setLineDash([2,3]); nctx.beginPath(); nctx.moveTo(c,c); nctx.lineTo(ax,ay); nctx.stroke(); nctx.setLineDash([]); }
+    else{ const a=Math.atan2(ay-c,ax-c), e=c-9, tx=c+Math.cos(a)*e, ty=c+Math.sin(a)*e;
+      nctx.fillStyle='#8cc8ff'; nctx.beginPath(); nctx.moveTo(tx+Math.cos(a)*6,ty+Math.sin(a)*6);
+      nctx.lineTo(tx+Math.cos(a+2.5)*5,ty+Math.sin(a+2.5)*5); nctx.lineTo(tx+Math.cos(a-2.5)*5,ty+Math.sin(a-2.5)*5); nctx.fill(); } }
+  // 나: 가운데
+  const a=Math.atan2(ship.vy,ship.vx);
+  nctx.strokeStyle='rgba(255,255,255,.6)'; nctx.beginPath(); nctx.arc(c,c,4.5,0,Math.PI*2); nctx.stroke();
+  nctx.fillStyle='#fff'; nctx.beginPath(); nctx.arc(c,c,2,0,Math.PI*2); nctx.fill();
+  if(Math.hypot(ship.vx,ship.vy)>50){ nctx.strokeStyle='#fff'; nctx.beginPath(); nctx.moveTo(c,c); nctx.lineTo(c+Math.cos(a)*9, c+Math.sin(a)*9); nctx.stroke(); }
+  // 왼쪽 아래: 은하 전체에서 내 자리
+  const gr=17, gx=6+gr, gy=MS-6-gr;
+  nctx.fillStyle='rgba(5,6,10,.9)'; nctx.beginPath(); nctx.arc(gx,gy,gr+2,0,Math.PI*2); nctx.fill();
+  nctx.strokeStyle='rgba(120,140,180,.45)'; nctx.beginPath(); nctx.arc(gx,gy,gr,0,Math.PI*2); nctx.stroke();
+  const px=gx+Math.max(-1.2,Math.min(1.2,ship.x/GAL_R))*gr, py=gy+Math.max(-1.2,Math.min(1.2,ship.y/GAL_R))*gr;
+  nctx.fillStyle='#fff'; nctx.fillRect(px-1.5,py-1.5,3,3);
+  nctx.fillStyle='rgba(180,190,210,.8)'; nctx.font='10px Consolas,Malgun Gothic'; nctx.fillText('지도 (M)',5,13);
+}
+const N=n=>n.toLocaleString('ko-KR');
+function drawMap(){
+  mctx.setTransform(DPR,0,0,DPR,0,0); mctx.clearRect(0,0,W,H);
+  const toM=(x,y)=>[W/2+(x-mvx)*mvs, H/2+(y-mvy)*mvs];
+  // 은하 둥근 판
+  const [gx,gy]=toM(0,0), gr=GAL_R*mvs;
+  const g=mctx.createRadialGradient(gx,gy,0,gx,gy,gr); g.addColorStop(0,'rgba(120,135,170,.16)'); g.addColorStop(1,'rgba(120,135,170,.03)');
+  mctx.fillStyle=g; mctx.beginPath(); mctx.arc(gx,gy,gr,0,Math.PI*2); mctx.fill();
+  mctx.strokeStyle='rgba(120,140,180,.25)'; mctx.stroke();
+  mctx.font='10px Consolas,Malgun Gothic';
+  const cells=mapCells(), labels=[];
+  if(cells<=12000){
+    // 가까이 보기: 칸마다 별 하나씩 다 그림
+    const i0=Math.floor((mvx-W/2/mvs)/TUNE.CELL)-1, i1=Math.floor((mvx+W/2/mvs)/TUNE.CELL)+1;
+    const j0=Math.floor((mvy-H/2/mvs)/TUNE.CELL)-1, j1=Math.floor((mvy+H/2/mvs)/TUNE.CELL)+1;
+    const big=cells<1500;
+    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){
+      const l=starLite(i,j,false); if(!l) continue; const [x,y]=toM(l.x,l.y), f=found.s[l.id];
+      mctx.fillStyle=f||big?l.cl.col:'rgba(150,160,180,.55)'; if(!f&&big) mctx.globalAlpha=0.55;
+      const rr=f?3.5:big?2.2:1.2; mctx.fillRect(x-rr/2,y-rr/2,rr,rr); mctx.globalAlpha=1;
+      if(f) labels.push([l,x,y]);
+    }
+  }else{
+    // 멀리 보기: 찾은 별만
+    let n=0; for(const k in found.s){ if(++n>4000) break; const [i,j]=idxToCell(+k), l=starLite(i,j,false); if(!l) continue;
+      const [x,y]=toM(l.x,l.y); mctx.fillStyle=l.cl.col; mctx.fillRect(x-1.5,y-1.5,3,3); }
+  }
+  if(cells<=4000) for(const [l,x,y] of labels.slice(0,300)){ const full=starLite(l.i,l.j);
+    let pf=0; for(const k in found.p) if(k.startsWith(l.id+'.')) pf++;
+    mctx.fillStyle='rgba(210,220,235,.85)'; mctx.fillText(full.name+(pf?'  행성 '+pf:''), x+6, y+4); }
+  if(auto){ const [x,y]=toM(auto.x,auto.y); mctx.strokeStyle='#8cc8ff'; mctx.beginPath(); mctx.arc(x,y,9,0,Math.PI*2); mctx.stroke();
+    const [sx,sy]=toM(ship.x,ship.y); mctx.setLineDash([3,4]); pathClipped(mctx,[[sx,sy],[x,y]],W,H); mctx.setLineDash([]);
+    mctx.fillStyle='#8cc8ff'; mctx.fillText(auto.name, x+12, y-8); }
+  const [sx,sy]=toM(ship.x,ship.y);
   mctx.fillStyle='#fff'; mctx.beginPath(); mctx.moveTo(sx,sy-6); mctx.lineTo(sx+5,sy+5); mctx.lineTo(sx-5,sy+5); mctx.fill();
+  // 축척 막대
+  const span=1/mvs*100*10; mctx.strokeStyle='rgba(200,210,230,.6)'; mctx.beginPath(); mctx.moveTo(14,H-20); mctx.lineTo(114,H-20); mctx.stroke();
+  mctx.fillStyle='rgba(200,210,230,.8)'; mctx.fillText(fmtD(span),14,H-26);
+  let landed=0; for(const o of [found.p,found.m]) for(const k in o) if(o[k]===2) landed++;
   document.getElementById('mapinfo').textContent=
-    '은하 지도  (별을 누르면 자동 비행)\n'+
-    '별 '+cnt(found.s)+'/'+stars.length+'   행성 '+cnt(found.p)+'/'+planets.length+'   위성 '+cnt(found.m)+'/'+moons.length+
-    '\n착륙한 곳 '+[found.p,found.m].reduce((a,o)=>a+Object.values(o).filter(v=>v===2).length,0);
+    '은하 지도  휠·+/- 확대, 끌어서 이동'+(cells<=12000?', 별을 누르면 자동 비행':', 누르면 확대')+'\n'+
+    '별   '+N(cnt(found.s))+' / '+N(TUNE.STARS)+'\n'+
+    '행성 '+N(cnt(found.p))+' / '+N(TUNE.PLANETS)+'\n'+
+    '위성 '+N(cnt(found.m))+' / '+N(TUNE.MOONS)+'\n'+
+    '착륙한 곳 '+N(landed);
 }
 
 // ---------- 시작 ----------
-buildUniverse(); resize();
+resize();
 const saved=load();
-updateBodies(simT);
 if(saved && saved.ship){ Object.assign(ship,saved.ship); }
-else { const p=stars[0].planets[0]; ship.landed=p; ship.lx=0; ship.ly=-(p.r+TUNE.SHIP_R*1.55); ship.ang=-Math.PI/2; ship.x=p.x; ship.y=p.y+ship.ly; legT=1; markFound(p,true); markFound(stars[0],false); }
+refreshActive(); updateBodies(simT);
+if(!(saved && saved.ship)){ const st=sysAt(0,0), p=st.planets[0]; ship.landed=p; ship.lx=0; ship.ly=-(p.r+TUNE.SHIP_R*1.55); ship.ang=-Math.PI/2; ship.x=p.x; ship.y=p.y+ship.ly; legT=1; markFound(p,true); markFound(st,false); refreshActive(); }
 addLog('조종: 화면을 누르고 있으면 그쪽으로 가속 / WASD·방향키, Shift 빠르게, Space 정지, O 궤도 진입, 휠 확대');
-let last=performance.now(), saveT=0, predT=0;
+let last=performance.now(), saveT=0, predT=0, miniT=0, mapT=0;
 function loop(now){
   try{
     let dt=Math.min(0.05,(now-last)/1000); last=now;
@@ -527,7 +666,9 @@ function loop(now){
     legT+= ((ship.landed?1:0)-legT)*Math.min(1,dt*8);
     if(!ship.landed){ const L=trail[trail.length-1]; if(!L || Math.hypot(L[0]-ship.x,L[1]-ship.y)>8/zoom){ trail.push([ship.x,ship.y]); if(trail.length>900) trail.shift(); } }
     draw();
+    if(now-miniT>100){ miniT=now; drawMini(); }
     if(now-saveT>3000){ saveT=now; save(); }
+    if(mapOpen && now-mapT>500){ mapT=now; drawMap(); }
   }catch(e){ console.error(e); }
   requestAnimationFrame(loop);
 }
