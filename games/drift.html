@@ -699,7 +699,7 @@ async function vidLoad() {
   const d = JSON.parse($('viddata').textContent);
   const bin = atob(d.sdf), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   VID.sdf = new Int8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
-  VID.w = d.w; VID.h = d.h; VID.ma = d.ma; VID.n = d.ma.length; VID.labels = d.labels || []; VID.poly = d.ncbpoly || {}; VID.nowFrom = d.nowFrom || 1e9;
+  VID.w = d.w; VID.h = d.h; VID.ma = d.ma; VID.n = d.ma.length; VID.labels = d.labels || []; VID.poly = d.ncbpoly || {}; VID.seeds = d.seeds || null; VID.pw = new Float32Array(51); VID.nowFrom = d.nowFrom || 1e9;
   if (d.flow) { const fb = atob(d.flow), fu = new Uint8Array(fb.length); for (let i = 0; i < fb.length; i++) fu[i] = fb.charCodeAt(i);
     VID.flow = new Int8Array(await new Response(new Blob([fu]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); VID.fw = d.fw; VID.fh = d.fh; }
   const n = TUNE.rndW * TUNE.rndH; VID.hf = new Uint16Array(n * 4); VID.id8 = new Uint8Array(n * 4);
@@ -779,6 +779,51 @@ function vidUpdate() {   // 지금 시각의 땅 지도: 앞뒤 장면 사이를
     }
   }
   gl.bindTexture(gl.TEXTURE_2D, VID.tex1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RGBA, gl.HALF_FLOAT, hf);
+  if (VID.seeds && opt.bound) vidPlates(i, k, SD, w, h, GW, GH);
+}
+// 판 경계(영상판): 판 가운데 점(땅 움직임을 따라감)으로 바다를 나누고, 이어진 땅덩어리는 한 판에 통째로 넣음
+function vidPlates(i, k, SD, w, h, GW, GH) {
+  const kq = Math.round(k * 3) / 3;
+  if (VID.plOn && VID.plI === i && VID.plK === kq) return;   // 판 지도는 장면 사이 몇 번만 다시 계산
+  VID.plI = i; VID.plK = kq; k = kq;
+  const A = VID.seeds[i], B = VID.seeds[i + 1] || A, K = A.length, sp = [];
+  for (let s = 0; s < K; s++) { let a = vec(A[s][0], A[s][1]), b = vec(B[s][0], B[s][1]);
+    if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0.94) { if (k < 0.5) b = a; else a = b; }   // 새로 생긴 판은 건너뜀
+    sp.push(norm3([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k])); }
+  // 1) 땅덩어리(128×64): 가장 많이 걸친 판으로 통째로
+  const lw = 128, lh = 64, ln = lw * lh, lid = VID.lid || (VID.lid = new Uint8Array(ln)), comp = VID.comp || (VID.comp = new Int32Array(ln)), lc = VID.lcv || (VID.lcv = []);
+  if (!lc.length) for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) lc.push(vec(90 - (y + 0.5) / lh * 180, (x + 0.5) / lw * 360 - 180));
+  const NZ = VID.noise, GN = GW * GH, near = (p, c) => { let bi = 0, bd = -9;
+    for (let s = 0; s < K; s++) { const q = sp[s], dd = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + NZ[(c + s * 7919) % GN] * 0.06; if (dd > bd) { bd = dd; bi = s; } } return bi + 1; };
+  const land = new Uint8Array(ln);
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { const c = y * lw + x; land[c] = SD[(y * 2) * w + x * 2] > 0 ? 1 : 0; comp[c] = -1;
+    lid[c] = near(lc[c], (y * 4) * GW + x * 4); }
+  const st = VID.stk || (VID.stk = new Int32Array(ln)), cnt = new Int32Array(K + 1), own = VID.own || (VID.own = new Uint8Array(ln));
+  own.fill(0);
+  for (let c0 = 0; c0 < ln; c0++) { if (comp[c0] >= 0 || !land[c0]) continue;
+    let sp2 = 0, m = 0; st[sp2++] = c0; comp[c0] = c0; cnt.fill(0); const mem = [];
+    while (sp2) { const c = st[--sp2]; mem.push(c); cnt[lid[c]]++; const x = c % lw, y = (c / lw) | 0;
+      const nb = [y * lw + (x + 1) % lw, y * lw + (x + lw - 1) % lw, y > 0 ? c - lw : -1, y < lh - 1 ? c + lw : -1];
+      for (const q of nb) if (q >= 0 && comp[q] < 0 && land[q]) { comp[q] = c0; st[sp2++] = q; } }
+    for (let s = 1; s <= K; s++) if (cnt[s] > cnt[m]) m = s;
+    for (const c of mem) own[c] = m; }
+  // 2) 판마다 움직임(광류 평균) → 각속도
+  const FW = VID.fw, FH = VID.fh, F = VID.flow, oF = i * FW * FH * 2, pw = VID.pw, num = new Float32Array(K + 1); pw.fill(0);
+  if (F) for (let c = 0; c < ln; c++) { const x = c % lw, y = (c / lw) | 0, q = oF + (y * FW / lw * FH / lh * 0 + ((y * FH / lh) | 0) * FW + ((x * FW / lw) | 0)) * 2;
+    const u = F[q] / 4, v = F[q + 1] / 4; if (!u && !v) continue;
+    const la = (90 - (y + 0.5) / lh * 180) * D2R, lo = ((x + 0.5) / lw * 360 - 180) * D2R, du = u * 2 * PI / w * Math.cos(la), dv = -v * PI / h;
+    const e = [-Math.sin(lo), Math.cos(lo), 0], nn = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)];
+    const r = cross(lc[c], [e[0] * du + nn[0] * dv, e[1] * du + nn[1] * dv, e[2] * du + nn[2] * dv]), s = own[c] || lid[c];
+    pw[s * 3] += r[0]; pw[s * 3 + 1] += r[1]; pw[s * 3 + 2] += r[2]; num[s]++; }
+  for (let s = 1; s <= K; s++) if (num[s]) for (let j = 0; j < 3; j++) pw[s * 3 + j] /= num[s];
+  // 3) 게임 칸(512×256): 땅은 땅덩어리 주인, 바다는 구불구불한 경계
+  const d8 = VID.id8, mw = GW >> 1, mh = GH >> 1, gc = VID.gcv || (VID.gcv = []), mid = VID.mid || (VID.mid = new Uint8Array(mw * mh));
+  if (!gc.length) for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) gc.push(vec(90 - (y + 0.5) / mh * 180, (x + 0.5) / mw * 360 - 180));
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { const c = y * mw + x, o = own[((y * lh / mh) | 0) * lw + ((x * lw / mw) | 0)];
+    mid[c] = o || near(gc[c], (y * 2) * GW + x * 2); }
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) d8[(y * GW + x) * 4] = mid[(y >> 1) * mw + (x >> 1)];
+  gl.bindTexture(gl.TEXTURE_2D, VID.tex2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RGBA, gl.UNSIGNED_BYTE, d8);
+  VID.plOn = true;
 }
 function caoOn() { return !VIDEO_MODE && !!(rnd.deep && sim.T >= DEEP_REAL && CAO.ready); }
 const DEEP_REAL = 2800, DEEP_XF = 300;   // 18억 년 전 앞 1억 5천만 년 동안 천천히 바뀜
@@ -1973,8 +2018,10 @@ function draw() {
     }
     rotBuf.set([1, 0, 0, 0, 1, 0, 0, 0, 1], 15 * 9); capBuf.set([0, 0, 1, 2], 15 * 4);
   } else if (vidOn()) {
+    if (opt.bound && !VID.plOn) VID.lastI = -1;
     vidUpdate();
-    for (let p = 1; p <= 16; p++) { rotBuf.set([1, 0, 0, 0, 1, 0, 0, 0, 1], (p - 1) * 9); nrotBuf.set([1, 0, 0, 0, 1, 0, 0, 0, 1], (p - 1) * 9); capBuf.set(p === 1 ? [0, 0, 1, -2] : [0, 0, 1, 2], (p - 1) * 4); }
+    for (let p = 1; p <= 16; p++) { rotBuf.set([1, 0, 0, 0, 1, 0, 0, 0, 1], (p - 1) * 9); nrotBuf.set([1, 0, 0, 0, 1, 0, 0, 0, 1], (p - 1) * 9); capBuf.set(p === 1 || (VID.plOn && opt.bound) ? [0, 0, 1, -2] : [0, 0, 1, 2], (p - 1) * 4); }
+    if (!opt.bound && VID.plOn) { VID.id8.fill(1); for (let q = 3; q < VID.id8.length; q += 4) VID.id8[q] = 255; gl.bindTexture(gl.TEXTURE_2D, VID.tex2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TUNE.rndW, TUNE.rndH, gl.RGBA, gl.UNSIGNED_BYTE, VID.id8); VID.plOn = false; VID.lastI = -1; }
   } else {
     for (let p = 1; p <= 16; p++) {
       const pl = rnd.plates[p];
@@ -2021,11 +2068,11 @@ function draw() {
   gl.uniform1i(P2.u.uShowAge, opt.age && !real ? 1 : 0);
   gl.uniform1i(P2.u.uGhost, isE && opt.ghost ? 1 : 0);
   gl.uniform1i(P2.u.uGrid, opt.grid ? 1 : 0); gl.uniform1i(P2.u.uSimple, opt.simple ? 1 : 0);
-  gl.uniform1i(P2.u.uBound, opt.bound && !real && !vidOn() ? 1 : 0); gl.uniform1f(P2.u.uBndA, 1 - xm);
+  gl.uniform1i(P2.u.uBound, opt.bound && !real && (!vidOn() || (VID.plOn && sim.T > 300)) ? 1 : 0); gl.uniform1f(P2.u.uBndA, 1 - xm);
   { const e = rnd.deep && !isE ? earlyEarth(T) : { green: 0, haze: 0 }; gl.uniform1f(P2.u.uGreenSea, e.green); gl.uniform1f(P2.u.uHaze, e.haze); }
   gl.uniform3fv(P2.u.uPlantCol, isE || rnd.deep ? [0.2, 0.4, 0.2] : alienPlant());
   for (let i = 1; i <= 16; i++) {
-    const w = isE ? (i < 16 ? earthW(PLATES[i], T) : [0, 0, 0]) : (rnd.plates[i] && rnd.plates[i].alive ? rnd.plates[i].w : [0, 0, 0]);
+    const w = isE ? (i < 16 ? earthW(PLATES[i], T) : [0, 0, 0]) : vidOn() ? [VID.pw[i * 3] || 0, VID.pw[i * 3 + 1] || 0, VID.pw[i * 3 + 2] || 0] : (rnd.plates[i] && rnd.plates[i].alive ? rnd.plates[i].w : [0, 0, 0]);
     wBuf[i * 3] = w[0]; wBuf[i * 3 + 1] = w[1]; wBuf[i * 3 + 2] = w[2];
   }
   gl.uniform3fv(P2.u.uW, wBuf);
