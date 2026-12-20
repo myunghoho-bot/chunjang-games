@@ -31,6 +31,8 @@ button:hover:not(:disabled){background:#40464f}
 button:disabled{opacity:.4;cursor:default}
 button.main{background:#8a6a2f;border-color:#a8843f;color:#fff8e8}
 button.main:hover{background:#9c7936}
+#bSpecial{flex:none;width:100%}
+#bSpecial.main{background:#8e2a20;border-color:#d2503d}
 #log{font-size:12px;color:#a9adb4;line-height:1.6;max-height:150px;overflow-y:auto;background:#1f2226;border-radius:6px;padding:8px 10px}
 #log div:first-child{color:#e6e2d8}
 details{font-size:12.5px;line-height:1.65;color:#bfc2c8}
@@ -85,6 +87,7 @@ details li{margin-left:16px;margin-bottom:3px}
    <button id="bUndo">무르기</button>
    <button id="bNew">새 게임</button>
   </div>
+  <button id="bSpecial">필살기</button>
   <div class="legend"><span class="ring"></span>방금 놓은 돌 — 이번 차례에는 잡을 수 없음</div>
   <div class="legend"><span class="ring g"></span>튕길 수 있는 돌 — 끌었다 놓기</div>
   <div id="log"></div>
@@ -95,6 +98,7 @@ details li{margin-left:16px;margin-bottom:3px}
     <li>상대 돌을 빈틈없이 둘러싸면 잡습니다. 잡은 돌 하나에 1점입니다.</li>
     <li>상대가 <b>방금 놓은 돌</b>은 이번 차례에 잡을 수 없습니다. 그 전에 놓인 돌만 잡을 수 있습니다. 다음 차례가 되면 잡을 수 있습니다.</li>
     <li><b>알까기:</b> 가장자리 줄에 있는 내 돌은 끌었다 놓으면 반대쪽으로 튕겨 나갑니다. 상대 돌을 판 밖으로 떨어뜨리면 하나에 1점입니다. 튕긴 차례에는 돌을 놓지 않습니다.</li>
+    <li><b>필살기:</b> 한 판에 3번, 알까기를 힘 10배(1000%)로 할 수 있습니다. 필살기 단추를 누른 뒤 가장자리 돌을 튕기세요.</li>
     <li>놓자마자 숨 쉴 곳이 하나도 없는 자리에는 둘 수 없습니다(상대 돌을 잡는 경우는 됩니다).</li>
     <li>목표 점수에 먼저 닿으면 이깁니다. 둘 다 연달아 넘기면 점수가 많은 쪽이 이깁니다.</li>
    </ul>
@@ -133,7 +137,11 @@ const TUNE={
  rest:0.88,        // 부딪힐 때 튀는 정도
  maxDrag:3,        // 이만큼(칸) 끌면 최고 힘
  step:1/120,       // 물리 계산 간격
- aiDelay:450
+ aiDelay:450,
+ specialMul:10,     // 필살기 힘(10배 = 1000%)
+ specialCount:3,
+ specialMass:10     // 필살기 돌은 10배 무거워서 줄줄이 밀고 나감
+     // 한 판에 쓸 수 있는 필살기 수
 };
 const N=13, KEY='aldol_v1', COLS='ABCDEFGHJKLMN';
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -142,19 +150,20 @@ const STARS=[[3,3],[9,3],[3,9],[9,9],[6,6]];
 // ===== 상태 =====
 let S=null, HIST=[];
 let opt={mode:'ai',human:1,level:1,target:10};
+let armed=false, shake=0;
 let anim=null, thinking=false, effects=[], hover=null, drag=null, pendingPlace=null, flash=null;
 
 function emptyBoard(){return Array.from({length:N},()=>Array(N).fill(0));}
 function newGame(o){
- S={board:emptyBoard(),turn:1,score:[0,0,0],protect:null,passes:0,moves:0,over:false,winner:0,log:[],opt:{...o}};
- HIST=[];anim=null;thinking=false;effects=[];
+ S={board:emptyBoard(),turn:1,score:[0,0,0],special:[0,TUNE.specialCount,TUNE.specialCount],protect:null,passes:0,moves:0,over:false,winner:0,log:[],opt:{...o}};
+ HIST=[];anim=null;armed=false;thinking=false;effects=[];
  addLog('새 게임을 시작합니다.');
  save();updateUI();maybeAI();
 }
-function snapshot(){return JSON.stringify({board:S.board,turn:S.turn,score:S.score,protect:S.protect,passes:S.passes,moves:S.moves,log:S.log});}
+function snapshot(){return JSON.stringify({board:S.board,turn:S.turn,score:S.score,special:S.special,protect:S.protect,passes:S.passes,moves:S.moves,log:S.log});}
 function restore(js){const o=JSON.parse(js);Object.assign(S,o);S.over=false;S.winner=0;}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({S,HIST:HIST.slice(-120),opt}));}catch(e){}}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.opt)opt=d.opt;if(d&&d.S&&!d.S.over){S=d.S;HIST=d.HIST||[];return true;}}catch(e){}return false;}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.opt)opt=d.opt;if(d&&d.S&&!d.S.over){S=d.S;if(!S.special)S.special=[0,TUNE.specialCount,TUNE.specialCount];HIST=d.HIST||[];return true;}}catch(e){}return false;}
 
 const cname=c=>c===1?'흑':'백';
 function who(c){if(!S)return cname(c);if(S.opt.mode==='pvp')return cname(c);return c===S.opt.human?'나':'컴퓨터';}
@@ -195,7 +204,7 @@ function place(x,y){
  if(!S||S.over||anim)return false;
  const c=S.turn,r=tryPlace(S.board,x,y,c,S.protect);
  if(!r){setStatus('그 자리는 둘 수 없습니다. 놓자마자 숨 쉴 곳이 없습니다.',true);flash={x,y,t:0};sndBad();return false;}
- HIST.push(snapshot());
+ HIST.push(snapshot());armed=false;
  S.board=r.b;S.score[c]+=r.n;S.protect={x,y,c};S.passes=0;S.moves++;
  for(const s of r.removed)effects.push({k:'cap',x:s[0],y:s[1],c:3-c,t:0});
  if(r.n)effects.push({k:'txt',x,y,txt:'+'+r.n,t:0});
@@ -233,7 +242,7 @@ function undo(){
  document.getElementById('over').classList.add('hide');
  restore(HIST.pop());
  if(S.opt.mode==='ai'){while(S.turn!==S.opt.human&&HIST.length)restore(HIST.pop());}
- effects=[];addLog('무르기');save();updateUI();maybeAI();
+ effects=[];armed=false;addLog('무르기');save();updateUI();maybeAI();
 }
 
 // ===== 알까기 물리 =====
@@ -250,16 +259,23 @@ function physStep(B,dt,onHit,onOut){
   for(let j=0;j<B.length;j++){if(j===i)continue;if(mv[j]&&j<i)continue;const b=B[j];if(b.out)continue;
    const dx=b.x-a.x;if(dx>D||dx<-D)continue;const dy=b.y-a.y;if(dy>D||dy<-D)continue;
    const d2=dx*dx+dy*dy;if(d2>=D2||d2<1e-9)continue;
-   const d=Math.sqrt(d2),nx=dx/d,ny=dy/d,ov=(D-d)/2;
-   a.x-=nx*ov;a.y-=ny*ov;b.x+=nx*ov;b.y+=ny*ov;
+   const d=Math.sqrt(d2),nx=dx/d,ny=dy/d,ia=1/(a.m||1),ib=1/(b.m||1),ov=(D-d)/(ia+ib);
+   a.x-=nx*ov*ia;a.y-=ny*ov*ia;b.x+=nx*ov*ib;b.y+=ny*ov*ib;
    const rel=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;
-   if(rel>0){const imp=rel*(1+TUNE.rest)/2;a.vx-=imp*nx;a.vy-=imp*ny;b.vx+=imp*nx;b.vy+=imp*ny;a.moved=b.moved=true;if(onHit)onHit(rel,(a.x+b.x)/2,(a.y+b.y)/2);}
+   if(rel>0){const j=rel*(1+TUNE.rest)/(ia+ib);a.vx-=j*ia*nx;a.vy-=j*ia*ny;b.vx+=j*ib*nx;b.vy+=j*ib*ny;a.moved=b.moved=true;if(onHit)onHit(rel,(a.x+b.x)/2,(a.y+b.y)/2);}
   }}
  for(const p of B){if(p.out||(p.vx===0&&p.vy===0))continue;
   if(p.x<-E||p.y<-E||p.x>N-1+E||p.y>N-1+E){p.out=true;if(onOut)onOut(p);}}
  return true;
 }
-function simulate(B){let n=0;while(physStep(B,TUNE.step)&&n<3000)n++;return B;}
+// 아주 빠른 돌(필살기)은 잘게 나눠 계산해서 다른 돌을 뚫고 지나가지 않게 함
+function physMove(B,dt,onHit,onOut){
+ let v=0;for(const p of B)if(!p.out&&(p.vx||p.vy))v=Math.max(v,Math.hypot(p.vx,p.vy));
+ const n=Math.max(1,Math.ceil(v*dt/0.25));let alive=false;
+ for(let i=0;i<n;i++)alive=physStep(B,dt/n,onHit,onOut)||alive;
+ return alive;
+}
+function simulate(B){let n=0;while(physMove(B,TUNE.step)&&n<3000)n++;return B;}
 function settle(B){
  const nb=emptyBoard();
  for(const p of B)if(!p.out&&!p.moved)nb[p.gy][p.gx]=p.c;
@@ -270,14 +286,16 @@ function settle(B){
   if(best){nb[best[1]][best[0]]=m.p.c;m.p.gx=best[0];m.p.gy=best[1];m.p.x=best[0];m.p.y=best[1];}}
  return nb;
 }
-function startFlick(gx,gy,vx,vy){
+function startFlick(gx,gy,vx,vy,special=false){
  if(!S||S.over||anim)return;
  const c=S.turn;
+ if(special&&!(S.special[c]>0))special=false;
  HIST.push(snapshot());
+ if(special){S.special[c]--;shake=0.5;sndSpecial();}
  const B=makeBodies(S.board);
  const f=B.find(p=>p.gx===gx&&p.gy===gy);
- f.vx=vx;f.vy=vy;f.moved=true;
- anim={B,c,acc:0,lastHit:0};
+ f.vx=vx;f.vy=vy;f.moved=true;if(special)f.m=TUNE.specialMass;
+ anim={B,c,acc:0,lastHit:0,special};
  sndFlick(Math.hypot(vx,vy)/TUNE.maxSpeed);
  updateUI();
 }
@@ -286,13 +304,13 @@ function stepAnim(dt){
  anim.acc+=Math.min(dt,0.05);
  let still=false;
  while(anim.acc>=TUNE.step){anim.acc-=TUNE.step;
-  const alive=physStep(anim.B,TUNE.step,(rel)=>{const now=performance.now();if(now-anim.lastHit>40){anim.lastHit=now;sndClack(Math.min(1,rel/12));}},
+  const alive=physMove(anim.B,TUNE.step,(rel)=>{const now=performance.now();if(now-anim.lastHit>40){anim.lastHit=now;sndClack(Math.min(1,rel/12));}},
    (p)=>{effects.push({k:'fall',x:p.x,y:p.y,vx:p.vx,vy:p.vy,c:p.c,t:0});sndFall();});
   if(!alive){still=true;break;}}
  if(still)finishFlick();
 }
 function finishFlick(){
- const {B,c}=anim;anim=null;
+ const {B,c,special}=anim;anim=null;
  const oppOut=B.filter(p=>p.out&&p.c!==c).length,ownOut=B.filter(p=>p.out&&p.c===c).length;
  const nb=settle(B);
  let capN=0;
@@ -300,7 +318,7 @@ function finishFlick(){
  S.board=nb;S.score[c]+=oppOut+capN;S.protect=null;S.passes=0;S.moves++;
  const gain=oppOut+capN;
  if(gain){const fl=B.find(p=>p.moved&&!p.out&&p.c===c)||{gx:6,gy:6};effects.push({k:'txt',x:fl.gx,y:fl.gy,txt:'+'+gain,t:0});sndCapture(gain);}
- let t=`${who(c)} 알까기`;
+ let t=`${who(c)} ${special?'필살기 알까기':'알까기'}`;
  if(oppOut)t+=` · ${oppOut}개 떨어뜨림`;if(capN)t+=` · ${capN}개 잡음`;if(ownOut)t+=` · 내 돌 ${ownOut}개 떨어짐`;if(!oppOut&&!capN&&!ownOut)t+=' · 변화 없음';
  addLog(t);
  endTurn(c);
@@ -346,7 +364,7 @@ function flickCandidates(b,c,lvl){
 }
 function evalFlick(f,c,b=S.board,prot=S.protect){
  const B=makeBodies(b),p=B.find(q=>q.gx===f.x&&q.gy===f.y);
- p.vx=f.vx;p.vy=f.vy;p.moved=true;simulate(B);
+ p.vx=f.vx;p.vy=f.vy;p.moved=true;if(f.special)p.m=TUNE.specialMass;simulate(B);
  const oppOut=B.filter(q=>q.out&&q.c!==c).length,ownOut=B.filter(q=>q.out&&q.c===c).length;
  if(!oppOut)return -1e9;
  const nb=settle(B);let cap=0;for(const g of capturable(nb,3-c,prot))cap+=g.stones.length;
@@ -381,9 +399,17 @@ function aiMove(){
    if(!best||sc>best.sc)best={k:'f',f,sc};
   }
  }
+ // 필살기: 2개 넘게 떨어뜨릴 수 있을 때만 아껴서 씀
+ if(S.special[c]>0){
+  const list=flickCandidates(S.board,c,1).slice(0,lvl===0?10:lvl===1?30:60);
+  for(const f0 of list){const sp=Math.hypot(f0.vx,f0.vy);
+   for(const k of [0.35,0.7,1]){const m=TUNE.maxSpeed*TUNE.specialMul*k/sp,f={x:f0.x,y:f0.y,vx:f0.vx*m,vy:f0.vy*m,special:true};
+    let sc=evalFlick(f,c);if(sc<25)continue;sc-=12;sc+=Math.random()*noise;
+    if(!best||sc>best.sc)best={k:'f',f,sc,special:true};}}
+ }
  if(!best){pass();return;}
  if(best.k==='p')place(best.x,best.y);
- else startFlick(best.f.x,best.f.y,best.f.vx,best.f.vy);
+ else startFlick(best.f.x,best.f.y,best.f.vx,best.f.vy,!!best.special);
 }
 
 // ===== 그리기 =====
@@ -423,6 +449,7 @@ function drawStone(x,y,c,r,a=1){
 function draw(){
  ctx.setTransform(DPR,0,0,DPR,0,0);
  ctx.clearRect(0,0,W,H);
+ if(shake>0){const k=shake*14;ctx.translate((Math.random()-.5)*k,(Math.random()-.5)*k);}
  const cs=L.cs,m=TUNE.margin*cs,R=cs*TUNE.stoneR;
  ctx.fillStyle='rgba(0,0,0,0.45)';ctx.fillRect(L.ox-m+6,L.oy-m+9,(N-1)*cs+2*m,(N-1)*cs+2*m);
  if(woodCv)ctx.drawImage(woodCv,L.ox-m,L.oy-m,(N-1)*cs+2*m,(N-1)*cs+2*m);
@@ -442,7 +469,7 @@ function draw(){
  }else{
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const c=S.board[y][x];if(!c)continue;
    drawStone(px(x),py(y),c,R);
-   if(myTurn&&c===S.turn&&isEdge(x,y)&&!drag){ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='rgba(229,193,122,0.85)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(x),py(y),R+3,0,Math.PI*2);ctx.stroke();ctx.restore();}}
+   if(myTurn&&c===S.turn&&isEdge(x,y)&&!drag){ctx.save();ctx.setLineDash(armed?[]:[3,3]);ctx.strokeStyle=armed?'rgba(235,70,50,0.95)':'rgba(229,193,122,0.85)';ctx.lineWidth=armed?2.5:1.5;ctx.beginPath();ctx.arc(px(x),py(y),R+3,0,Math.PI*2);ctx.stroke();ctx.restore();}}
   if(S.protect&&S.board[S.protect.y][S.protect.x]===S.protect.c){
    ctx.strokeStyle='#d24b3a';ctx.lineWidth=Math.max(2,cs*0.07);ctx.beginPath();ctx.arc(px(S.protect.x),py(S.protect.y),R*0.42,0,Math.PI*2);ctx.stroke();}
   if(myTurn&&hover&&!drag&&S.board[hover.y][hover.x]===0)drawStone(px(hover.x),py(hover.y),S.turn,R,0.42);
@@ -458,11 +485,11 @@ function draw(){
  if(drag&&drag.active){
   const sx=px(drag.gx),sy=py(drag.gy),v=dragVec();
   ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(drag.mx,drag.my);ctx.stroke();ctx.setLineDash([]);
-  if(v.ok){const len=v.pow*4*cs,ex=sx+v.ux*len,ey=sy+v.uy*len,col=`hsl(${45-v.pow*45},90%,60%)`;
+  if(v.ok){const len=v.pow*(armed?6:4)*cs,ex=sx+v.ux*len,ey=sy+v.uy*len,col=armed?'#ff3b2a':`hsl(${45-v.pow*45},90%,60%)`;
    ctx.strokeStyle=col;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(sx+v.ux*R,sy+v.uy*R);ctx.lineTo(ex,ey);ctx.stroke();
    ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(ex+v.ux*12,ey+v.uy*12);ctx.lineTo(ex-v.uy*8,ey+v.ux*8);ctx.lineTo(ex+v.uy*8,ey-v.ux*8);ctx.fill();
    ctx.font=`bold ${Math.max(11,cs*0.32)|0}px "Malgun Gothic",sans-serif`;ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.7)';ctx.lineWidth=3;
-   const t=`힘 ${Math.round(v.pow*100)}%`;ctx.strokeText(t,drag.mx,drag.my-18);ctx.fillText(t,drag.mx,drag.my-18);}
+   const t=`${armed?'필살기 ':''}힘 ${Math.round(v.pow*100*(armed?TUNE.specialMul:1))}%`;const tw=ctx.measureText(t).width/2+6,lx=Math.max(tw,Math.min(W-tw,drag.mx)),ly=Math.max(14,drag.my-18);ctx.strokeText(t,lx,ly);ctx.fillText(t,lx,ly);}
  }
 }
 function dragVec(){
@@ -488,7 +515,7 @@ cv.addEventListener('pointermove',e=>{
 });
 cv.addEventListener('pointerup',e=>{
  if(drag){const v=dragVec(),d=drag;drag=null;
-  if(v.ok){const sp=v.pow*TUNE.maxSpeed;startFlick(d.gx,d.gy,v.ux*sp,v.uy*sp);}
+  if(v.ok){const sp=v.pow*TUNE.maxSpeed*(armed?TUNE.specialMul:1);const sp2=armed;armed=false;startFlick(d.gx,d.gy,v.ux*sp,v.uy*sp,sp2);}
   return;}
  if(pendingPlace){const g=gridAt(e),p=pendingPlace;pendingPlace=null;if(g.inside&&g.gx===p.x&&g.gy===p.y)place(p.x,p.y);}
 });
@@ -501,7 +528,9 @@ function updateUI(){
  if(!S)return;
  for(const c of [1,2]){
   document.getElementById('name'+c).textContent=S.opt.mode==='ai'?(c===S.opt.human?'나':'컴퓨터 ('+['쉬움','보통','어려움'][S.opt.level]+')'):cname(c);
+  const spc=S.special?S.special[c]:0;
   document.getElementById('sub'+c).textContent=S.opt.mode==='ai'?cname(c)+(c===1?' · 먼저 둡니다':' · 나중에 둡니다'):(c===1?'먼저 둡니다':'나중에 둡니다');
+  document.getElementById('sub'+c).textContent+=` · 필살기 ${spc}`;
   document.getElementById('score'+c).textContent=S.score[c];
   document.getElementById('card'+c).classList.toggle('on',!S.over&&S.turn===c);
  }
@@ -509,10 +538,14 @@ function updateUI(){
  if(S.over){setStatus(S.winner?`끝났습니다. ${who(S.winner)}${S.opt.mode==='ai'?'':''} 승리 (${S.score[1]} : ${S.score[2]})`:`끝났습니다. 무승부 (${S.score[1]} : ${S.score[2]})`);}
  else if(anim)setStatus(`${who(anim.c)}의 알까기 …`);
  else if(isAITurn())setStatus('컴퓨터가 생각하는 중입니다.');
+ else if(armed)setStatus('필살기 준비: 가장자리 돌을 끌었다 놓으면 힘 10배로 튕겨 나갑니다. 다시 누르면 취소합니다.');
  else{let t=`${who(S.turn)} 차례 (${cname(S.turn)}). 빈 곳을 눌러 돌을 놓거나, 가장자리 돌을 끌었다 놓아 튕기세요.`;
   if(S.passes===1)t+=' 상대가 넘겼습니다. 지금 넘기면 게임이 끝납니다.';setStatus(t);}
  const busy=!!anim||thinking||S.over||isAITurn();
  document.getElementById('bPass').disabled=busy;
+ const bs=document.getElementById('bSpecial'),left=S.special?S.special[S.turn]:0;
+ bs.disabled=busy||left<=0;bs.classList.toggle('main',armed);
+ bs.textContent=armed?'필살기 준비됨 (취소)':`필살기 — 힘 10배 알까기 (${left}번 남음)`;
  document.getElementById('bUndo').disabled=!!anim||thinking||!HIST.length;
  document.getElementById('log').innerHTML=S.log.slice(0,30).map(t=>`<div>${t}</div>`).join('');
 }
@@ -528,7 +561,8 @@ menu.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
 document.getElementById('mStart').onclick=()=>{ac();menu.classList.add('hide');newGame(opt);};
 document.getElementById('mCont').onclick=()=>{ac();menu.classList.add('hide');updateUI();maybeAI();};
 document.getElementById('bNew').onclick=()=>{if(anim||thinking)return;refreshMenu();menu.classList.remove('hide');};
-document.getElementById('bPass').onclick=()=>pass();
+document.getElementById('bPass').onclick=()=>{armed=false;pass();};
+document.getElementById('bSpecial').onclick=()=>{if(!S||S.over||anim||thinking||isAITurn()||!(S.special[S.turn]>0))return;armed=!armed;sndStone(0.3);updateUI();};
 document.getElementById('bUndo').onclick=()=>undo();
 document.getElementById('oView').onclick=()=>document.getElementById('over').classList.add('hide');
 document.getElementById('oNew').onclick=()=>{document.getElementById('over').classList.add('hide');refreshMenu();menu.classList.remove('hide');};
@@ -545,6 +579,7 @@ function sndClack(v){if(!AC)return;noiseBurst(0.04,3200,2,0.25+v*0.5);}
 function sndFlick(v){if(!AC)return;noiseBurst(0.05,1800,1,0.3+v*0.3);}
 function sndFall(){if(!AC)return;tone(110,0.18,0.25,'sine');noiseBurst(0.12,500,0.8,0.3);}
 function sndCapture(n){if(!AC)return;const k=Math.min(n,5);for(let i=0;i<Math.min(3,k);i++)tone(523*Math.pow(1.26,i),0.25,0.09,'triangle',i*0.07);}
+function sndSpecial(){if(!AC)return;tone(90,0.5,0.3,'sawtooth');tone(60,0.6,0.3,'sine');noiseBurst(0.3,900,0.6,0.5);}
 function sndBad(){if(!AC)return;tone(150,0.15,0.15,'square');}
 
 // ===== 돌아가기 =====
@@ -555,6 +590,7 @@ function loop(t){
   stepAnim(dt);
   for(const e of effects)e.t+=dt;effects=effects.filter(e=>e.t<1.2);
   if(flash){flash.t+=dt;if(flash.t>0.5)flash=null;}
+  if(shake>0)shake=Math.max(0,shake-dt);
   draw();
  }catch(err){console.error(err);anim=null;}
  requestAnimationFrame(loop);
@@ -566,7 +602,7 @@ refreshMenu();
 if(had)updateUI();
 requestAnimationFrame(loop);
 // 시험용
-window.G={get S(){return S;},place,pass,startFlick,newGame,aiMove,draw,resize,tryPlace,TUNE,get anim(){return anim;}};
+window.G={get S(){return S;},setArmed(v){armed=v;updateUI();},place,pass,startFlick,newGame,aiMove,draw,resize,tryPlace,TUNE,get anim(){return anim;}};
 </script>
 <script src="../track.js" defer></script>
 </body>
