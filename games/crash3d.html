@@ -46,7 +46,7 @@ input[type=range]{width:100%;accent-color:var(--ac);margin:0}
 <h2 style="margin-top:0">상황</h2><select id="scn"></select>
 <h2>비행기</h2><div class="row eq" id="tabs"><button data-p="0" class="on">1번</button><button data-p="1">2번</button><button id="add2">2번 추가</button></div>
 <select id="typ" style="margin-top:6px"></select><p class="note" id="spec"></p>
-<div id="mt"><h2>두 대가 부딪히는 각도</h2><button id="meet" style="width:100%">부딪히게 맞추기</button><label class="sl" style="margin-top:6px"><b>각도</b><input type="range" id="mA" min="20" max="180" step="5"><i></i></label><label class="sl"><b id="mRn">1번 구르기</b><input type="range" id="mR" min="-720" max="720" step="10"><i></i></label><p class="note">부딪힐 때까지 드럼통처럼 구르는 각도입니다. 180°면 뒤집힌 채로 부딪힙니다.</p></div>
+<div id="mt"><h2>두 대가 부딪히는 각도</h2><button id="meet" style="width:100%">부딪히게 맞추기</button><label class="sl" style="margin-top:6px"><b>각도</b><input type="range" id="mA" min="20" max="180" step="5"><i></i></label><label class="sl"><b id="mRn">1번 구르기</b><input type="range" id="mR" min="-720" max="720" step="10"><i></i></label><p class="note">부딪힐 때까지 드럼통처럼 구르는 각도입니다. 파란 고리로 돌려 둔 각도에서 이어서 구릅니다.</p></div>
 <h2>충돌 조건</h2><div id="sls"></div>
 <h2>떨어지는 모양</h2><div class="row eq" id="fall"><button data-f="1">직선</button><button data-f=".6">곡선</button><button data-f="0">추락</button></div>
 <div class="row eq" style="margin-top:6px"><button id="gear">바퀴 내림</button><button id="park">땅에 세우기</button></div>
@@ -692,9 +692,13 @@ function render(){resize();const L=TOD[G.tod],sun=nrm(L.s);for(const p of PL)upT
  gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);overlay()}
 /* ───────── 끌어서 정하기(손잡이) ───────── */
 let drag=null;
-function handles(){if(G.state!=='ready')return[];const o=[];S.planes.forEach((s,i)=>{const T=TYPES[s.type],p=PL[i].pose,L=T.L*.5+Math.max(8,T.L*.35),V=[Math.cos(s.gam*D)*Math.cos(s.yaw*D),Math.sin(s.gam*D),Math.cos(s.gam*D)*Math.sin(s.yaw*D)];o.push({k:'move',i,p:p.P,c:p.P},{k:'up',i,p:add(p.P,[0,T.vt.h+T.h+T.L*.22,0]),c:p.P},{k:'dir',i,p:add(p.P,mul(V,L)),c:p.P,L})});return o}
+/* 드럼통 고리: 몸통 축에 수직인 원. 오른쪽 날개 끝 손잡이를 끌면 기울기(bank)가 바뀐다 */
+function rollAx(s){const v0=s.bank,r0=s.roll;s.bank=0;s.roll=0;const o=poseOf(s,0);s.bank=v0;s.roll=r0;return o}
+function handles(){if(G.state!=='ready')return[];const o=[];S.planes.forEach((s,i)=>{const T=TYPES[s.type],p=PL[i].pose,L=T.L*.5+Math.max(8,T.L*.35),V=[Math.cos(s.gam*D)*Math.cos(s.yaw*D),Math.sin(s.gam*D),Math.cos(s.gam*D)*Math.sin(s.yaw*D)];o.push({k:'move',i,p:p.P,c:p.P},{k:'up',i,p:add(p.P,[0,T.vt.h+T.h+T.L*.22,0]),c:p.P},...(altOf(s)>T.wing.span*.35?[{k:'roll',i,p:add(p.P,mul(p.R,T.wing.span*.5+3)),c:p.P,L:T.wing.span*.5+3}]:[]),{k:'dir',i,p:add(p.P,mul(V,L)),c:p.P,L})});return o}
 function overlay(){const r=ov.width/innerWidth;ox.setTransform(r,0,0,r,0,0);ox.clearRect(0,0,innerWidth,innerHeight);if(G.state==='run')flyHud();if(G.state!=='ready'||G.tool||G.cam==='cabin'||G.cam==='nose')return;
  for(const h of handles()){const a=proj(h.p),b=proj(h.c);if(!a||!b)continue;const on=drag&&drag.k===h.k&&drag.i===h.i,c=h.k==='dir'?'#f08a3c':'#e6e9ec';ox.strokeStyle=c;ox.fillStyle=on?'#fff':c;ox.lineWidth=2.5;
+  if(h.k==='roll'){const o=PL[h.i].pose,P=add(h.c,mul(o.F,0));ox.strokeStyle=on?'#fff':'#5fb4f5';ox.fillStyle=on?'#fff':'#5fb4f5';ox.lineWidth=2;ox.beginPath();let pen=0;for(let k=0;k<=60;k++){const t=k/60*6.2832,q=proj(add(P,add(mul(o.R,Math.cos(t)*h.L),mul(o.U,Math.sin(t)*h.L))));if(!q){pen=0;continue}pen?ox.lineTo(q[0],q[1]):ox.moveTo(q[0],q[1]);pen=1}ox.stroke();ox.beginPath();ox.arc(a[0],a[1],9,0,7);ox.fill();
+   const t='돌린 각도 '+Math.round(S.planes[h.i].bank)+'°';ox.font='12px "Malgun Gothic",sans-serif';ox.textAlign='left';ox.lineWidth=3;ox.strokeStyle='rgba(15,18,22,.75)';ox.strokeText(t,a[0]+16,a[1]+5);ox.fillStyle='#fff';ox.fillText(t,a[0]+16,a[1]+5);continue}
   if(h.k!=='move'){ox.beginPath();ox.moveTo(b[0],b[1]);ox.lineTo(a[0],a[1]);ox.stroke();const t=Math.atan2(a[1]-b[1],a[0]-b[0]);ox.save();ox.translate(a[0],a[1]);ox.rotate(t);ox.beginPath();ox.moveTo(15,0);ox.lineTo(-7,-9);ox.lineTo(-7,9);ox.fill();ox.restore()}
   else{ox.lineWidth=2;ox.beginPath();ox.arc(a[0],a[1],10,0,7);ox.stroke();ox.beginPath();ox.arc(a[0],a[1],3,0,7);ox.fill()}
   ox.font='12px "Malgun Gothic",sans-serif';ox.textAlign='left';const s=S.planes[h.i],t=h.k==='move'?(S.planes.length>1?(h.i+1)+'번':''):h.k==='up'?'높이 '+Math.round(altOf(s))+' m':Math.round(s.v)+' km/h, '+(s.gam<0?'하강 ':'상승 ')+Math.abs(Math.round(s.gam))+'°';if(t){ox.lineWidth=3;ox.strokeStyle='rgba(15,18,22,.75)';ox.strokeText(t,a[0]+16,a[1]-10);ox.fillStyle='#fff';ox.fillText(t,a[0]+16,a[1]-10)}}}
@@ -711,9 +715,10 @@ cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;
  if(ptr.size===2){const a=[...ptr.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);CAM.zm=clamp(CAM.zm*pinch/d,.3,6);CAM.d=clamp(CAM.d*pinch/d,4,2500);pinch=d;return}
  if(drag){const s=S.planes[drag.i],d=rayAt(e.clientX,e.clientY),E=CAM.eye;
   if(drag.k==='move'){const t=(s.y-E[1])/d[1];if(t>0&&t<5000){const q=add(E,mul(d,t));const a0=altOf(s);s.x=clamp(q[0]-drag.o[0],-4600,4600);s.z=clamp(q[2]-drag.o[1],-4600,4600);s.y=Math.max(s.y,wheelH(s)+Math.max(0,hAt(s.x,s.z)));if(a0<.5)s.y=wheelH(s)+Math.max(0,hAt(s.x,s.z))}}
+  else if(drag.k==='roll'){const o=rollAx(s),c=PL[drag.i].pose.P,n=dot(d,o.F);if(Math.abs(n)>.2){const t=dot(sub(c,E),o.F)/n,q=sub(add(E,mul(d,t)),c);if(t>0)drag.b=Math.atan2(-dot(q,o.U),dot(q,o.R))/D}else drag.b=(drag.b==null?s.bank:drag.b)+dy*.7;const w=Math.round(drag.b/5)*5;s.bank=((w+180)%360+360)%360-180}
   else if(drag.k==='up'){const c=drag.c,f=nrm([CAM.F[0],0,CAM.F[2]]),q=dot(sub(c,E),f)/dot(d,f),y=E[1]+d[1]*q-(drag.p[1]-drag.c[1]);s.y=clamp(y,wheelH(s)+Math.max(0,hAt(s.x,s.z)),3000)}
   else{const c=PL[drag.i].pose.P,oc=sub(E,c),b=dot(oc,d),q=dot(oc,oc)-drag.L*drag.L,k=b*b-q;let v;if(k>0){const t1=-b-Math.sqrt(k),t2=-b+Math.sqrt(k),v1=sub(add(E,mul(d,t1)),c),v2=sub(add(E,mul(d,t2)),c),cur=[Math.cos(s.gam*D)*Math.cos(s.yaw*D),Math.sin(s.gam*D),Math.cos(s.gam*D)*Math.sin(s.yaw*D)];v=dot(v1,cur)>dot(v2,cur)?v1:v2}else v=sub(add(E,mul(d,-b)),c);v=nrm(v);s.yaw=Math.round(Math.atan2(v[2],v[0])/D);s.gam=Math.round(clamp(Math.asin(clamp(v[1],-1,1))/D,-85,40))}
-  const o0=sel;sel=drag.i;changed(false,'move');sel=o0;return}
+  const o0=sel;sel=drag.i;changed(false,drag.k==='roll'?'bank':'move');sel=o0;return}
  if(e.buttons===2||e.shiftKey){const k=CAM.d*.0012;CAM.off=add(CAM.off,add(mul(CAM.R,-dx*k),mul([CAM.U[0],CAM.U[1],CAM.U[2]],dy*k)))}
  else if(G.cam==='chase'){CAM.cy+=dx*.0055;CAM.cp=clamp(CAM.cp+dy*.0045,-1,1.4)}
  else{CAM.yaw+=dx*.0055*(G.cam==='cabin'?-1:1);CAM.pit=clamp(CAM.pit+dy*.0045,-1.35,1.5)}});
@@ -732,7 +737,7 @@ const SCN=[
  ['꼬리가 방파제에 걸림',()=>[[up({...P0,type:'b777',x:1960,yaw:180,gam:-5,v:215,att:15,fuel:15},26)],AIRF]],
  ['산에 충돌',()=>[[{...P0,x:-100,z:-1250,y:330,yaw:-90,gam:0,v:450,att:2,gear:0}],[]]],
  ['바다에 내리기',()=>[[up({...P0,type:'a380',x:2100,z:150,yaw:20,gam:-4,v:270,att:7,gear:0,fuel:20},22)],[]]],
- ['공중 충돌',()=>[[{...P0,x:-520,z:0,y:420,gam:0,v:520,att:2,gear:0},{...P0,type:'tu154',gam:0,v:520,att:2,gear:0}],AIRF,{t:3.4,a:90,r:[180,0]}]],
+ ['공중 충돌',()=>[[{...P0,x:-520,z:0,y:420,gam:0,v:520,att:2,gear:0},{...P0,type:'tu154',gam:0,v:520,att:2,gear:0}],AIRF,{t:3.4,a:90,r:[0,0]}]],
  ['활주로에서 두 대 충돌',()=>[[up({...P0,type:'b747',x:-300,gam:0,v:250,att:0,fuel:40},0),up({...P0,type:'b777',x:-90,z:0,yaw:90,gam:0,v:0,att:0},0)],AIRF]],
  ['콘크리트 벽 충돌',()=>[[up({...P0,x:-160,gam:0,v:220,att:0},0)],[{k:'wall',x:0,z:0},...AIRF]]],
  ['격납고 충돌',()=>[[up({...P0,type:'c172',x:180,z:-330,gam:-3,v:170,att:3},8)],[{k:'hangar',x:330,z:-330}]]],
@@ -742,7 +747,7 @@ function setCtl(v){S.ctl=v;G.cam=v?'chase':'follow';$('#cam').value=G.cam}
 $$('#ctl button').forEach(b=>b.onclick=()=>{setCtl(+b.dataset.c);if(!S.ctl&&S.scn<2)loadScn(2);else if(S.ctl&&S.scn>1)loadScn(0);else{reset();ui();save()}});
 function loadScn(i){S.scn=i;if(i<2&&!S.ctl)setCtl(1);const[p,o,m]=SCN[i][1]();S.meet=m||null;S.planes=p.map(a=>({...a}));S.objs=o.map(a=>({...a}));sel=0;aim();reset();frameCam();CAM.t=PL[0].pose.P.slice();ui();save()}
 /* ───────── 화면 글씨와 단추 ───────── */
-let sel=0;const SL=[['v','속도',0,1100,5,s=>s.v+' km/h'],['alt','높이',0,2500,1,s=>Math.round(altOf(s))+' m'],['gam','오르내림',-85,40,1,s=>s.gam+'°'],['yaw','방향',-180,180,1,s=>s.yaw+'°'],['att','기수 들기',-20,30,1,s=>s.att+'°'],['bank','기울기',-180,180,1,s=>s.bank+'°'],['roll','통 구르기',-240,240,5,s=>Math.round(s.roll)+'°/초'],['fuel','연료',0,100,5,s=>s.fuel+' %']];
+let sel=0;const SL=[['v','속도',0,1100,5,s=>s.v+' km/h'],['alt','높이',0,2500,1,s=>Math.round(altOf(s))+' m'],['gam','오르내림',-85,40,1,s=>s.gam+'°'],['yaw','방향',-180,180,1,s=>s.yaw+'°'],['att','기수 들기',-20,30,1,s=>s.att+'°'],['bank','돌린 각도',-180,180,1,s=>s.bank+'°'],['roll','통 구르기',-240,240,5,s=>Math.round(s.roll)+'°/초'],['fuel','연료',0,100,5,s=>s.fuel+' %']];
 const KEY='plane-crash-3d-v1';function save(){try{localStorage.setItem(KEY,JSON.stringify({c:S.ctl,p:S.planes,o:S.objs,s:S.scn,m:S.meet}))}catch(e){}}
 let rebuildT=0;/* S.meet: {t:만나는 시각, a:그때 두 비행기 방향이 이루는 각도, r:[1번,2번] 부딪힐 때까지 드럼통처럼 구르는 각도}. 1번이 바뀌면 2번을 다시 맞춘다 */
 const canMeet=()=>S.planes.length>1&&!S.ctl;
@@ -773,7 +778,7 @@ function ui(){const s=S.planes[sel],T=TYPES[s.type];$('#mt').style.display=canMe
  $$('#sls input').forEach((e,i)=>{const v=e.dataset.k==='alt'?altOf(s):s[e.dataset.k]||0;if(document.activeElement!==e||+e.value!==v)e.value=v;e.nextElementSibling.textContent=SL[i][5](s)});$$('#fall button').forEach(b=>b.classList.toggle('on',+b.dataset.f===s.fall));$('#gear').textContent=s.gear?'바퀴 내림':'바퀴 접음';$('#gear').classList.toggle('on',!!s.gear);
  $$('#tabs [data-p]').forEach(b=>{b.classList.toggle('on',+b.dataset.p===sel);b.style.display=+b.dataset.p<S.planes.length?'':'none'});$('#add2').textContent=S.planes.length>1?'2번 빼기':'2번 추가';$$('[data-o]').forEach(b=>b.classList.toggle('on',b.dataset.o===G.tool));$$('#tod button').forEach(b=>b.classList.toggle('on',+b.dataset.t===G.tod));
  $('#go').textContent=G.state==='run'?'처음으로':'시작';$$('#ctl button').forEach(b=>b.classList.toggle('on',+b.dataset.c===S.ctl));$('#pad').classList.toggle('on',G.state==='run'&&!!S.ctl&&matchMedia('(pointer:coarse)').matches);$('#pause').textContent=G.pause?'이어서':'일시정지';$('#pause').classList.toggle('on',G.pause);$('#cam').options[6].hidden=S.planes.length<2;
- $('#tip').textContent=G.tool?(G.tool==='del'?'지울 물건을 누르면 사라집니다':'땅을 누르면 놓입니다. 한 번 더 고르면 끝납니다'):G.state==='ready'?'동그라미: 옮기기, 위 화살표: 높이, 주황 화살표: 방향':S.ctl&&!PL[0].lost&&!PL[0].first?'↑↓ 기수, ←→ 기울이기, W S 추력, A D 방향, G 바퀴, B 브레이크':''}
+ $('#tip').textContent=G.tool?(G.tool==='del'?'지울 물건을 누르면 사라집니다':'땅을 누르면 놓입니다. 한 번 더 고르면 끝납니다'):G.state==='ready'?'동그라미: 옮기기, 위 화살표: 높이, 주황 화살표: 방향, 파란 고리: 돌리기':S.ctl&&!PL[0].lost&&!PL[0].first?'↑↓ 기수, ←→ 기울이기, W S 추력, A D 방향, G 바퀴, B 브레이크':''}
 let hudT=0;function hud(now){if(S.ctl&&G.state==='run'&&(G.t>14||PL[0].lost||PL[0].first)&&$('#tip').textContent)$('#tip').textContent='';if(now-hudT<100&&now>0)return;hudT=now;const rows=[];PL.forEach((p,i)=>{const v=vCtr(p),c=p.soft?ctr(p):p.pose.P,m=PL.length>1?(i+1)+'번 ':'';rows.push([m+'속도',Math.round(len(v)*3.6)+' km/h']);if(PL.length<2)rows.push(['높이',Math.max(0,Math.round(c[1]-Math.max(0,hAt(c[0],c[2]))-(p.soft?0:wheelH(p.s))))+' m']);rows.push([m+'최대 충격',Math.round(p.maxG*10)/10+' G']);const n=p.B.seats.length;if(p.first)rows.push([m+'생존 / 사망',(n-p.dead)+' / '+p.dead+'명'],[m+'크게 다침',p.hurt+'명'])});if(G.first>=0){rows.push(['부딪힌 뒤',(G.t-G.first).toFixed(1)+' 초']);rows.push(['기체 조각',G.pieces+'개'])}
  $('#pad').classList.toggle('on',G.state==='run'&&!!S.ctl&&!PL[0].lost&&matchMedia('(pointer:coarse)').matches);document.body.classList.toggle('padon',$('#pad').classList.contains('on'));
  $('#tb').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');if(G.evD){G.evD=false;$('#ev').innerHTML=G.ev.map(e=>'<li><span>'+e.t.toFixed(1)+'초</span>'+e.s+'</li>').join('');$('#ev').scrollTop=9999}
