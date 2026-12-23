@@ -46,6 +46,7 @@ input[type=range]{width:100%;accent-color:var(--ac);margin:0}
 <h2 style="margin-top:0">상황</h2><select id="scn"></select>
 <h2>비행기</h2><div class="row eq" id="tabs"><button data-p="0" class="on">1번</button><button data-p="1">2번</button><button id="add2">2번 추가</button></div>
 <select id="typ" style="margin-top:6px"></select><p class="note" id="spec"></p>
+<div id="mt"><h2>두 대가 부딪히는 각도</h2><button id="meet" style="width:100%">부딪히게 맞추기</button><label class="sl" style="margin-top:6px"><b>각도</b><input type="range" id="mA" min="20" max="180" step="5"><i></i></label></div>
 <h2>충돌 조건</h2><div id="sls"></div>
 <h2>떨어지는 모양</h2><div class="row eq" id="fall"><button data-f="1">직선</button><button data-f=".6">곡선</button><button data-f="0">추락</button></div>
 <div class="row eq" style="margin-top:6px"><button id="gear">바퀴 내림</button><button id="park">땅에 세우기</button></div>
@@ -100,6 +101,9 @@ const TYPES={
  b737:{n:'보잉 737-800',L:39.5,w:1.88,h:2.0,nose:5,tail:13.5,ns:26,te:.12,mass:62,fuel:16,v:840,
   wing:{x:13.3,rc:7.6,tc:1.6,span:35.8,sw:28,dih:6,y:-1.15,t:.13,n:9,wl:2.4},ht:{x:33.6,rc:4.3,tc:1.35,span:14.35,sw:34,dih:7,y:.75,n:4},vt:{x:31,rc:6.2,tc:1.9,h:7,sw:40,n:5},
   eng:[jet(11.6,-2.0,4.83,1.02,4.4)],cab:[5.6,31.6],rows:32,seat:[3,3],pax:195,gear:{nx:4.1,mx:19.6,mz:2.86,y:-3.35,r:.56},win:.51},
+ tu154:{n:'투폴레프 Tu-154M',L:43.8,len:47.9,w:1.9,h:1.9,nose:5.6,tail:12.5,ns:28,te:.3,mass:74,fuel:39.75,v:900,
+  wing:{x:14.8,rc:8.2,tc:2.6,span:37.55,sw:35,dih:-1.2,y:-1.15,t:.12,n:9},ht:{x:39.6,rc:4.4,tc:1.9,span:13.4,sw:41,dih:-1,y:7.5,n:4,T:1},vt:{x:32.6,rc:8.4,tc:4.6,h:6.3,sw:46,n:5},
+  eng:[jet(33.4,.75,3.0,.8,5.6)],rear:1,pod:1,cab:[6.2,31.5],rows:30,seat:[3,3],pax:180,gear:{nx:5,mx:23.9,mz:5.75,y:-3.5,r:.47,rows:3},win:.5},
  b777:{n:'보잉 777-300ER',L:73.9,w:3.1,h:3.1,nose:8,tail:23,ns:32,te:.1,mass:235,fuel:80,v:905,
   wing:{x:25,rc:14.2,tc:1.9,span:64.8,sw:34,dih:6,y:-1.7,t:.13,n:11},ht:{x:64.2,rc:7.4,tc:2.3,span:21.5,sw:39,dih:6,y:1.1,n:4},vt:{x:60.5,rc:9.5,tc:3.1,h:9.8,sw:45,n:5},
   eng:[jet(21.2,-2.9,9.7,1.9,7.2)],cab:[8.6,60.5],rows:42,seat:[3,3,3],pax:380,gear:{nx:5.9,mx:37.2,mz:5.5,y:-5.2,r:.68},win:.533},
@@ -198,12 +202,13 @@ function buildType(id){if(CACHE[id])return CACHE[id];
   const prof=pr?[.45,1,1,.35]:[.93,1.03,.96,.62],n=4;
   const w=loft({n,seg:6,sv:4,kind:'eng',part:nm,mat:7,col:pr?[.86,.87,.88]:[.8,.82,.85],shape:(f,t)=>{const i=Math.min(n-2,Math.floor(f)),r=lerp(prof[i],prof[i+1],sst(0,1,f-i))*e.r,a=t*2*Math.PI;return X([-(e.x+f/(n-1)*e.l),e.y+r*Math.cos(a)*(pr&&1.15||1),s*e.z+r*Math.sin(a)])},
    e1:()=>[0,1,0],e2:()=>[0,0,1],mass:()=>me/n,ring:()=>M*g0*.5,cross:2,long:()=>M*g0*.5,eb:.2,cap1:X([-(e.x+e.l+e.r*.7),e.y,s*e.z]),cap0:pr?X([-(e.x-.1),e.y,s*e.z]):false});
-  engs.push(w);const bi=attach([...w.ref[0],...w.ref[1],...w.ref[2]],W[s].ref.flat(),5,me*g0*TUNE.engG,TUNE.breakAtt*.8,nm);
+  engs.push(w);const bi=attach([...w.ref[0],...w.ref[1],...w.ref[2]],T.rear?allFus:W[s].ref.flat(),5,me*g0*TUNE.engG,TUNE.breakAtt*.8,nm);
   const cs=w.first,c=secs[cs].c,A={mode:1,sc:[cs,cs,0,0]},S={mode:1,sc:[cs,cs,0,0],spin:1};
   if(pr){for(let b=0;b<6;b++)blade(c,b/6*2*Math.PI,pr,.16,.25,S)}
   else{tube(add(c,[-.45*e.r,0,0]),add(c,[-.5*e.r,0,0]),e.r*.93,e.r*.93,[.05,.055,.06],4,A,24);tube(add(c,[-.02,0,0]),add(c,[-.45*e.r,0,0]),e.r*.93,e.r*.88,[.55,.57,.6],4,A,24);
    for(let b=0;b<18;b++)blade(add(c,[-.36*e.r,0,0]),b/18*2*Math.PI,e.r*.88,e.r*.13,0,S);tube(add(c,[-.1*e.r,0,0]),add(c,[-.4*e.r,0,0]),.02,e.r*.27,[.75,.76,.78],4,S,12)
    // 파일런
+   if(T.rear){const a=near(X([-(e.x+e.l*.45),e.y,s*(e.z-e.r)]),w.ref.flat(),1)[0],k=near(X([-(e.x+e.l*.45),e.y,s*1.5]),allFus,1)[0],b=V.length/22;for(const o of[-.16,.16])for(const[q,z,v]of[[.12,e.z-e.r*.8,0],[.8,e.z-e.r*.8,0],[.86,.9,1],[.02,.9,1]])vert(X([-(e.x+e.l*q),e.y+o,s*z]),[0,o>0?1:-1,0],[a,k,0,0],[w.first+1,w.first+1,0,v],3,-2-bi,0,7,[.8,.82,.85]);for(const o of[0,4])I.push(b+o,b+o+1,b+o+2,b+o,b+o+2,b+o+3);I.push(b,b+1,b+5,b,b+5,b+4);continue}
    const top=w.ref[2][0],wn=near(add(N[top],[-e.l*.4,.8,0]),W[s].ref.flat(),1)[0],pa={mode:3,nd:[top,wn,0,0],sc:[w.first+2,w.first+2,0,0],pan:-2-bi};
    const p0=add(N[w.ref[1][0]],[0,-.1,0]),L1=N[wn];strutBox(p0,add(N[top],[0,-.1,0]),L1,e.r*.16,pa)}}});
  function blade(c,a,r,ch,tw,S){const u=[0,Math.cos(a),Math.sin(a)],w=[0,-Math.sin(a),Math.cos(a)],b=V.length/22;for(const[q,k]of[[.18,.8],[.6,1],[1,.5]])for(const e of[-1,1]){const an=lerp(.9,.35,q),d=add(mul([1,0,0],Math.sin(an)*ch*k*e),mul(w,Math.cos(an)*ch*k*e));vert(add(c,add(mul(u,r*q),add(d,[.12*!!tw,0,0]))),[1,.0,0],[0,0,0,0],S.sc,1,-1,0,4,tw?[.13,.13,.14]:[.38,.4,.43],1)}
@@ -218,9 +223,15 @@ function buildType(id){if(CACHE[id])return CACHE[id];
   for(let i=0;i<8;i++)for(let j=0;j<8;j++){const k=b+i*9+j;I.push(k,k+1,k+9,k+1,k+10,k+9)}}
  // 윙렛
  if(T.wing.wl)for(const s of[1,-1]){const l=W[s].first+T.wing.n-1,c=secs[l].c,q=T.wing.tc,b=V.length/22,h=T.wing.wl;for(const z of[0,.07])for(const p of[[.5*q,0,0],[-.5*q,0,0],[-.85*q,h,s*.55],[-.45*q,h,s*.55]])vert(add(c,[p[0],p[1],p[2]+s*z]),[0,.2,s*(z?1:-1)],[0,0,0,0],[l,l,0,0],1,-1,0,3,[.1,.32,.55]);for(const o of[0,4])I.push(b+o,b+o+1,b+o+2,b+o,b+o+2,b+o+3);I.push(b,b+3,b+7,b,b+7,b+4)}
+ if(T.rear){// 가운데 엔진: 꼬리날개 앞 공기 구멍과 꼬리 끝 분사구
+  const y=fusPt(T,33,0)[1],A=at(31.6),C=[.86,.87,.89];tube(X([-30.2,y+.62,0]),X([-34.6,y+.5,0]),.78,.6,C,3,A,22);tube(X([-30.18,y+.62,0]),X([-30.3,y+.62,0]),.66,.66,[.04,.045,.05],4,A,22);
+  const l=fus.first+ns-1,c=secs[l].c,Z={mode:1,sc:[l,l,0,0]};tube(add(c,[.5,0,0]),add(c,[-.75,0,0]),.66,.56,[.42,.42,.43],4,Z,20);tube(add(c,[-.74,0,0]),add(c,[-.77,0,0]),.47,.47,[.05,.05,.055],4,Z,18)}
+ if(T.pod)for(const s of[1,-1]){// 날개 뒤 바퀴 집
+  const l=W[s].first+2,c=secs[l].c,b=V.length/22,A=14,K=12;for(let i=0;i<=A;i++)for(let j=0;j<=K;j++){const q=i/A*Math.PI,t=j/K*2*Math.PI,n=[Math.cos(q),Math.sin(q)*Math.cos(t),Math.sin(q)*Math.sin(t)];vert(add(c,[-3.9+n[0]*4,.02+n[1]*.68,s*.25+n[2]*.72]),nrm([n[0]*.17,n[1]/.68,n[2]/.72]),[0,0,0,0],[l,l,0,0],1,-1,0,3,[.8,.82,.84])}
+  for(let i=0;i<A;i++)for(let j=0;j<K;j++){const k=b+i*(K+1)+j;I.push(k,k+1,k+K+1,k+1,k+K+2,k+K+1)}}
  // 바퀴
  const gr=T.gear,wheels=[];const leg=(s,z,nm,big)=>{const p=X([-s,gr.y+gr.r,z]),w=node(p,M*.03,gr.r);wheels.push(w);const list=z?allFus.concat(W[Math.sign(z)].ref.flat()):allFus,k=near(add(p,[0,1.6*Math.abs(gr.y)*.5,0]),list,12),bi=bays.length;bays.push({s0:-1,part:nm,kind:'gear',i:0,n:0});for(const b of k)link(w,b,M*g0*(z?TUNE.gearG:TUNE.gearG*.55),.12,3,bi);
-  const fb=fbay(s),up=k[0],q=[fb.i,fb.i,0,0],tw=z?.28*gr.r*2:.3*gr.r;const rows=z&&T.mass>200?3:z&&T.mass>100?2:1;
+  const fb=fbay(s),up=k[0],q=[fb.i,fb.i,0,0],tw=z?.28*gr.r*2:.3*gr.r;const rows=z&&gr.rows?gr.rows:z&&T.mass>200?3:z&&T.mass>100?2:1;
   tube(p,add(N[up],[0,.1,0]),gr.r*.16,gr.r*.2,[.7,.71,.73],8,{mode:3,nd:[w,up,0,0],sc:q,pan:-2-bi,gear:1},8,1);
   for(let r=0;r<rows;r++)for(const e of T.mass<15?[0]:[-1,1]){const c=add(p,[(r-(rows-1)/2)*gr.r*2.15,0,e*(tw+.05)]);tube(add(c,[0,0,-gr.r*.3]),add(c,[0,0,gr.r*.3]),gr.r,gr.r,[.06,.06,.065],8,{mode:2,nd:[w,0,0,0],sc:q},16);tube(add(c,[0,0,-gr.r*.32]),add(c,[0,0,gr.r*.32]),gr.r*.5,gr.r*.5,[.6,.61,.63],8,{mode:2,nd:[w,0,0,0],sc:q},10)}};
  leg(gr.nx,0,'앞바퀴');leg(gr.mx,gr.mz,'오른쪽 바퀴');leg(gr.mx,-gr.mz,'왼쪽 바퀴');
@@ -456,13 +467,14 @@ function mkPlane(s,idx){const B=buildType(s.type),n=B.N.length,p={s,idx,B,n,soft
  B.secs.forEach((q,i)=>p.data.set([...q.c,q.kind==='fus'?1:100],(4096+i)*4));
  p.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,p.tex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,1024,7);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
  place(p,0);return p}
-function poseOf(s,t){const v=s.v/3.6,ya=s.yaw*D,ga=s.gam*D,ch=Math.cos(ga)*v;let vy=Math.sin(ga)*v-(1-s.fall)*g0*t,y=s.y+Math.sin(ga)*v*t-(1-s.fall)*g0*t*t/2;
- const gg=v<1?0:Math.atan2(vy,ch),th=gg+s.att*D,F=[Math.cos(th)*Math.cos(ya),Math.sin(th),Math.cos(th)*Math.sin(ya)],R0=[-Math.sin(ya),0,Math.cos(ya)],U0=cross(R0,F),b=(s.bank+s.roll*t)*D,c=Math.cos(b),q=Math.sin(b);
+/* turn: 1초에 옆으로 도는 각도. 도는 만큼 날개도 기울인다(진짜 선회처럼) */
+function poseOf(s,t){const v=s.v/3.6,ga=s.gam*D,ch=Math.cos(ga)*v,w=v<1?0:(s.turn||0)*D,y0=s.yaw*D,ya=y0+w*t,hx=w?ch*(Math.sin(ya)-Math.sin(y0))/w:ch*Math.cos(ya)*t,hz=w?-ch*(Math.cos(ya)-Math.cos(y0))/w:ch*Math.sin(ya)*t;let vy=Math.sin(ga)*v-(1-s.fall)*g0*t,y=s.y+Math.sin(ga)*v*t-(1-s.fall)*g0*t*t/2;
+ const gg=v<1?0:Math.atan2(vy,ch),th=gg+s.att*D,F=[Math.cos(th)*Math.cos(ya),Math.sin(th),Math.cos(th)*Math.sin(ya)],R0=[-Math.sin(ya),0,Math.cos(ya)],U0=cross(R0,F),b=(s.bank+s.roll*t)*D+Math.atan(v*w/g0),c=Math.cos(b),q=Math.sin(b);
  // 오른쪽으로 기울면 오른 날개가 내려감
- const Rr=sub(mul(R0,c),mul(U0,q)),U=add(mul(U0,c),mul(R0,q));return{P:[s.x+ch*Math.cos(ya)*t,y,s.z+ch*Math.sin(ya)*t],F,U,R:Rr,V:[ch*Math.cos(ya),vy,ch*Math.sin(ya)]}}
+ const Rr=sub(mul(R0,c),mul(U0,q)),U=add(mul(U0,c),mul(R0,q));return{P:[s.x+hx,y,s.z+hz],F,U,R:Rr,V:[ch*Math.cos(ya),vy,ch*Math.sin(ya)]}}
 function place(p,t){if(!(p.fly&&t>0)){const br=p.pose&&p.pose.brake;p.pose=poseOf(p.s,t);p.pose.brake=br}const o=p.pose,N=p.B.N,{P,F,U}=o,Q=o.R;for(let i=0;i<p.n;i++){const a=N[i];p.x[i]=P[0]+F[0]*a[0]+U[0]*a[1]+Q[0]*a[2];p.y[i]=P[1]+F[1]*a[0]+U[1]*a[1]+Q[1]*a[2];p.z[i]=P[2]+F[2]*a[0]+U[2]*a[1]+Q[2]*a[2]}bbox(p)}
 function bbox(p){const b=p.box;b[0]=b[2]=b[4]=1e9;b[1]=b[3]=b[5]=-1e9;for(let i=0;i<p.n;i++){if(!p.w[i])continue;if(p.x[i]<b[0])b[0]=p.x[i];if(p.x[i]>b[1])b[1]=p.x[i];if(p.y[i]<b[2])b[2]=p.y[i];if(p.y[i]>b[3])b[3]=p.y[i];if(p.z[i]<b[4])b[4]=p.z[i];if(p.z[i]>b[5])b[5]=p.z[i]}}
-function goSoft(p){if(p.soft)return;p.soft=true;const V=p.pose.V,w=p.fly?p.om:mul(p.pose.F,p.s.roll*D),P=p.pose.P;p.v0=len(V);p.pose.brake=p.v0<1;
+function goSoft(p){if(p.soft)return;p.soft=true;const V=p.pose.V,w=p.fly?p.om:add(mul(p.pose.F,p.s.roll*D),[0,-(p.s.v<1?0:p.s.turn||0)*D,0]),P=p.pose.P;p.v0=len(V);p.pose.brake=p.v0<1;
  for(let i=0;i<p.n;i++){const r=[p.x[i]-P[0],p.y[i]-P[1],p.z[i]-P[2]],c=cross(w,r);p.vx[i]=V[0]+c[0];p.vy[i]=V[1]+c[1];p.vz[i]=V[2]+c[2]}p.sec.forEach(q=>q.v=V.slice())}
 function touchSoon(p,m){const b=p.box;for(let i=0;i<p.n;i++){if(!p.w[i])continue;const h=Math.max(0,hAt(p.x[i],p.z[i]));if(p.y[i]-p.B.nr[i]<h+m*.25+.05)return true}
  if(b[1]+m>bBox[0]&&b[0]-m<bBox[1]&&b[5]+m>bBox[2]&&b[4]-m<bBox[3]&&b[2]<bBox[4]){for(let i=0;i<p.n;i+=2){const l=bGrid.get(gk(p.x[i],p.z[i]));if(l)for(const k of l)if(p.y[i]<BK[k].p[1]+BK[k].h[1]+3)return true}}
@@ -554,7 +566,7 @@ function tickPlane(p){const B=p.B,dt=H*TK,{x,y,z,vx,vy,vz,ax,ay,az,w}=p;ax.fill(
  bbox(p)}
 /* ───────── 직접 조종 ───────── */
 const KEYS={},TCH={p:0,r:0,t:0};
-const VR={c172:27,atr:56,b737:66,b777:70,b747:73,a380:70,f16:72},THR={c172:.3,atr:.27,b737:.3,b777:.29,b747:.27,a380:.25,f16:.95};
+const VR={tu154:70,c172:27,atr:56,b737:66,b777:70,b747:73,a380:70,f16:72},THR={tu154:.31,c172:.3,atr:.27,b737:.3,b777:.29,b747:.27,a380:.25,f16:.95};
 function ctlIn(){const k=KEYS;return{pi:clamp((k.ArrowDown?1:0)-(k.ArrowUp?1:0)+TCH.p,-1,1),ro:clamp((k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+TCH.r,-1,1),ya:(k.KeyD?1:0)-(k.KeyA?1:0),br:!!k.KeyB||TCH.b}}
 // 지금 자세(F,U,R)와 속도에서 가속도와 돌아야 할 빠르기를 구한다
 function flightModel(p,F,U,Rr,V,dt,ground){const T=p.B.T,c=ctlIn(),k=KEYS;p.thr=clamp(p.thr+((k.KeyW?1:0)-(k.KeyS?1:0)+TCH.t)*.45*dt,0,1);const v=len(V)+.01,vr=VR[T.id]*Math.sqrt(.82+.36*p.s.fuel/100),vf=dot(V,F),q=Math.max(0,vf/vr)**2,al=v<3?0:Math.atan2(-dot(V,U),Math.max(.1,vf)),be=v<3?0:Math.atan2(dot(V,Rr),Math.max(.1,vf)),as=(T.mil?24:15)*D;
@@ -569,7 +581,7 @@ const spinV=(v,w,dt)=>add(v,mul(cross(w,v),dt));
 function flyRigid(p,dt){const o=p.pose,m=flightModel(p,o.F,o.U,o.R,o.V,dt,false);p.om=mix3(p.om||[0,0,0],m.w,.12);if(o.P[1]-Math.max(0,hAt(o.P[0],o.P[2]))>p.B.T.L*.6)p.air=1;o.V=add(o.V,mul(add(m.a,[0,-g0,0]),dt));o.P=add(o.P,mul(o.V,dt));o.F=nrm(spinV(o.F,p.om,dt));let U=spinV(o.U,p.om,dt);U=nrm(sub(U,mul(o.F,dot(U,o.F))));o.U=U;o.R=cross(o.F,U)}
 function flySoft(p,dt){const B=p.B;if(p.lost)return false;
  if(B.bays.some((b,i)=>p.bdead[i]&&(b.kind==='fus'||b.kind==='wing'&&b.i<B.T.wing.n-3||b.kind==='att'&&!/엔진/.test(b.part)))||p.mv>8&&G.t-(p.hardT||-9)<.1){p.lost=true;event(p,'조종 불능');return false}
- p.engDead=B.engs.length?B.bays.reduce((a,b,i)=>a+(b.kind==='att'&&/엔진/.test(b.part)&&p.bdead[i]?1:0),0)/B.engs.length:0;
+ p.engDead=B.engs.length?B.bays.reduce((a,b,i)=>a+(b.kind==='att'&&/엔진/.test(b.part)&&p.bdead[i]?1:0),0)/(B.engs.length+(B.T.rear?1:0)):0;
  const f=B.fus,q=p.sec[f.first+(f.n>>1)].q,n0=p.sec[f.first+2],n1=p.sec[f.first+f.n-3];let F=nrm(sub(n0.c,n1.c)),U=qrot(q,[0,1,0]);U=nrm(sub(U,mul(F,dot(U,F))));const Rr=cross(F,U);
  let M=0,c=[0,0,0],V=[0,0,0];for(let i=0;i<p.n;i++){if(!p.w[i])continue;const m=1/p.w[i];M+=m;c[0]+=p.x[i]*m;c[1]+=p.y[i]*m;c[2]+=p.z[i]*m;V[0]+=p.vx[i]*m;V[1]+=p.vy[i]*m;V[2]+=p.vz[i]*m}c=mul(c,1/M);V=mul(V,1/M);
  // 도는 빠르기 재기
@@ -701,7 +713,7 @@ cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;
   if(drag.k==='move'){const t=(s.y-E[1])/d[1];if(t>0&&t<5000){const q=add(E,mul(d,t));const a0=altOf(s);s.x=clamp(q[0]-drag.o[0],-4600,4600);s.z=clamp(q[2]-drag.o[1],-4600,4600);s.y=Math.max(s.y,wheelH(s)+Math.max(0,hAt(s.x,s.z)));if(a0<.5)s.y=wheelH(s)+Math.max(0,hAt(s.x,s.z))}}
   else if(drag.k==='up'){const c=drag.c,f=nrm([CAM.F[0],0,CAM.F[2]]),q=dot(sub(c,E),f)/dot(d,f),y=E[1]+d[1]*q-(drag.p[1]-drag.c[1]);s.y=clamp(y,wheelH(s)+Math.max(0,hAt(s.x,s.z)),3000)}
   else{const c=PL[drag.i].pose.P,oc=sub(E,c),b=dot(oc,d),q=dot(oc,oc)-drag.L*drag.L,k=b*b-q;let v;if(k>0){const t1=-b-Math.sqrt(k),t2=-b+Math.sqrt(k),v1=sub(add(E,mul(d,t1)),c),v2=sub(add(E,mul(d,t2)),c),cur=[Math.cos(s.gam*D)*Math.cos(s.yaw*D),Math.sin(s.gam*D),Math.cos(s.gam*D)*Math.sin(s.yaw*D)];v=dot(v1,cur)>dot(v2,cur)?v1:v2}else v=sub(add(E,mul(d,-b)),c);v=nrm(v);s.yaw=Math.round(Math.atan2(v[2],v[0])/D);s.gam=Math.round(clamp(Math.asin(clamp(v[1],-1,1))/D,-85,40))}
-  changed();return}
+  const o0=sel;sel=drag.i;changed(false,'move');sel=o0;return}
  if(e.buttons===2||e.shiftKey){const k=CAM.d*.0012;CAM.off=add(CAM.off,add(mul(CAM.R,-dx*k),mul([CAM.U[0],CAM.U[1],CAM.U[2]],dy*k)))}
  else if(G.cam==='chase'){CAM.cy+=dx*.0055;CAM.cp=clamp(CAM.cp+dy*.0045,-1,1.4)}
  else{CAM.yaw+=dx*.0055*(G.cam==='cabin'?-1:1);CAM.pit=clamp(CAM.pit+dy*.0045,-1.35,1.5)}});
@@ -720,7 +732,7 @@ const SCN=[
  ['꼬리가 방파제에 걸림',()=>[[up({...P0,type:'b777',x:1960,yaw:180,gam:-5,v:215,att:15,fuel:15},26)],AIRF]],
  ['산에 충돌',()=>[[{...P0,x:-100,z:-1250,y:330,yaw:-90,gam:0,v:450,att:2,gear:0}],[]]],
  ['바다에 내리기',()=>[[up({...P0,type:'a380',x:2100,z:150,yaw:20,gam:-4,v:270,att:7,gear:0,fuel:20},22)],[]]],
- ['공중 충돌',()=>[[{...P0,x:-520,z:0,y:420,gam:0,v:520,att:2,gear:0},{...P0,type:'atr',x:-30,z:-488,y:421,yaw:91,gam:0,v:512,att:2,gear:0}],AIRF]],
+ ['공중 충돌',()=>[[{...P0,x:-520,z:0,y:420,gam:0,v:520,att:2,gear:0},{...P0,type:'tu154',gam:0,v:520,att:2,gear:0}],AIRF,{t:3.4,a:90}]],
  ['활주로에서 두 대 충돌',()=>[[up({...P0,type:'b747',x:-300,gam:0,v:250,att:0,fuel:40},0),up({...P0,type:'b777',x:-90,z:0,yaw:90,gam:0,v:0,att:0},0)],AIRF]],
  ['콘크리트 벽 충돌',()=>[[up({...P0,x:-160,gam:0,v:220,att:0},0)],[{k:'wall',x:0,z:0},...AIRF]]],
  ['격납고 충돌',()=>[[up({...P0,type:'c172',x:180,z:-330,gam:-3,v:170,att:3},8)],[{k:'hangar',x:330,z:-330}]]],
@@ -728,20 +740,25 @@ const SCN=[
  ['거의 수직으로 추락',()=>[[up({...P0,type:'f16',x:-150,z:560,gam:-72,v:700,att:0,gear:0,roll:120},900)],[]]]];
 function setCtl(v){S.ctl=v;G.cam=v?'chase':'follow';$('#cam').value=G.cam}
 $$('#ctl button').forEach(b=>b.onclick=()=>{setCtl(+b.dataset.c);if(!S.ctl&&S.scn<2)loadScn(2);else if(S.ctl&&S.scn>1)loadScn(0);else{reset();ui();save()}});
-function loadScn(i){S.scn=i;if(i<2&&!S.ctl)setCtl(1);const[p,o]=SCN[i][1]();S.planes=p.map(a=>({...a}));S.objs=o.map(a=>({...a}));sel=0;reset();frameCam();CAM.t=PL[0].pose.P.slice();ui();save()}
+function loadScn(i){S.scn=i;if(i<2&&!S.ctl)setCtl(1);const[p,o,m]=SCN[i][1]();S.meet=m||null;S.planes=p.map(a=>({...a}));S.objs=o.map(a=>({...a}));sel=0;aim();reset();frameCam();CAM.t=PL[0].pose.P.slice();ui();save()}
 /* ───────── 화면 글씨와 단추 ───────── */
-let sel=0;const SL=[['v','속도',0,1100,5,s=>s.v+' km/h'],['alt','높이',0,2500,1,s=>Math.round(altOf(s))+' m'],['gam','오르내림',-85,40,1,s=>s.gam+'°'],['yaw','방향',-180,180,1,s=>s.yaw+'°'],['att','기수 들기',-20,30,1,s=>s.att+'°'],['bank','기울기',-180,180,1,s=>s.bank+'°'],['roll','빙글 돌기',-240,240,5,s=>s.roll+'°/초'],['fuel','연료',0,100,5,s=>s.fuel+' %']];
-const KEY='plane-crash-3d-v1';function save(){try{localStorage.setItem(KEY,JSON.stringify({c:S.ctl,p:S.planes,o:S.objs,s:S.scn}))}catch(e){}}
-let rebuildT=0;function changed(now){clearTimeout(rebuildT);if(now||G.state!=='ready')reset();else{S.planes.forEach((s,i)=>{if(PL[i]){PL[i].s=s;place(PL[i],0);secFrames(PL[i])}});predict();rebuildT=setTimeout(()=>G.state==='ready'&&reset(),350)}ui();save()}
+let sel=0;const SL=[['v','속도',0,1100,5,s=>s.v+' km/h'],['alt','높이',0,2500,1,s=>Math.round(altOf(s))+' m'],['gam','오르내림',-85,40,1,s=>s.gam+'°'],['yaw','방향',-180,180,1,s=>s.yaw+'°'],['turn','도는 각도',-25,25,1,s=>(s.turn||0)+'°/초'],['att','기수 들기',-20,30,1,s=>s.att+'°'],['bank','기울기',-180,180,1,s=>s.bank+'°'],['roll','빙글 돌기',-240,240,5,s=>s.roll+'°/초'],['fuel','연료',0,100,5,s=>s.fuel+' %']];
+const KEY='plane-crash-3d-v1';function save(){try{localStorage.setItem(KEY,JSON.stringify({c:S.ctl,p:S.planes,o:S.objs,s:S.scn,m:S.meet}))}catch(e){}}
+let rebuildT=0;/* S.meet: {t:만나는 시각, a:그때 두 비행기 방향이 이루는 각도}. 1번이 바뀌면 2번을 다시 맞춘다 */
+const canMeet=()=>S.planes.length>1&&!S.ctl;
+function aim(){if(!S.meet||S.planes.length<2)return;const[a,b]=S.planes,{t,a:A}=S.meet,o=poseOf(a,t);let y=a.yaw+(a.turn||0)*t+A-(b.turn||0)*t;b.yaw=Math.round(((y+180)%360+360)%360-180);b.x=b.y=b.z=0;const q=poseOf(b,t);b.x=o.P[0]-q.P[0];b.y=o.P[1]-q.P[1]+2.6;b.z=o.P[2]-q.P[2]}
+function meetOn(){for(const s of S.planes){if(s.v<200)s.v=450;s.gear=0;s.gam=0}const a=S.planes[0];if(altOf(a)<200)up(a,400);S.meet={t:3.4,a:90};aim();changed(true);frameCam()}
+function changed(now,k){if(S.meet){if(sel===1&&/^(yaw|alt|gam|move)$/.test(k||''))S.meet=null;else aim()}clearTimeout(rebuildT);if(now||G.state!=='ready')reset();else{S.planes.forEach((s,i)=>{if(PL[i]){PL[i].s=s;place(PL[i],0);secFrames(PL[i])}});predict();rebuildT=setTimeout(()=>G.state==='ready'&&reset(),350)}ui();save()}
 $('#scn').innerHTML=SCN.map((s,i)=>'<option value="'+i+'">'+s[0]+'</option>').join('')+'<option value="-1" hidden>직접 정한 상황</option>';$('#scn').onchange=e=>loadScn(+e.target.value);
-$('#typ').innerHTML=Object.values(TYPES).map(t=>'<option value="'+t.id+'">'+t.n+'</option>').join('');$('#typ').onchange=e=>{const s=S.planes[sel],a=altOf(s);s.type=e.target.value;up(s,Math.max(0,a));reset();frameCam();ui();save()};
+$('#typ').innerHTML=Object.values(TYPES).map(t=>'<option value="'+t.id+'">'+t.n+'</option>').join('');$('#typ').onchange=e=>{const s=S.planes[sel],a=altOf(s);s.type=e.target.value;up(s,Math.max(0,a));aim();reset();frameCam();ui();save()};
 $('#sls').innerHTML=SL.map(a=>'<label class="sl"><b>'+a[1]+'</b><input type="range" data-k="'+a[0]+'" min="'+a[2]+'" max="'+a[3]+'" step="'+a[4]+'"><i></i></label>').join('');
-$$('#sls input').forEach(e=>e.oninput=()=>{const s=S.planes[sel],v=+e.value;if(e.dataset.k==='alt')up(s,v);else s[e.dataset.k]=v;changed()});
+$$('#sls input').forEach(e=>e.oninput=()=>{const s=S.planes[sel],v=+e.value;if(e.dataset.k==='alt')up(s,v);else s[e.dataset.k]=v;changed(false,e.dataset.k)});
+$('#meet').onclick=()=>{if(S.meet){S.meet=null;ui();save()}else meetOn()};$('#mA').oninput=e=>{if(!S.meet)meetOn();S.meet.a=+e.target.value;changed()};
 $$('#fall button').forEach(b=>b.onclick=()=>{S.planes[sel].fall=+b.dataset.f;changed()});
 $('#gear').onclick=()=>{const s=S.planes[sel],a=altOf(s);s.gear=s.gear?0:1;up(s,a);changed(true)};
-$('#park').onclick=()=>{const s=S.planes[sel];s.v=0;s.gam=s.att=s.bank=s.roll=0;s.gear=1;s.fall=1;up(s,0);changed(true)};
+$('#park').onclick=()=>{const s=S.planes[sel];s.v=0;s.gam=s.att=s.bank=s.roll=s.turn=0;s.gear=1;s.fall=1;up(s,0);changed(true)};
 $$('#tabs [data-p]').forEach(b=>b.onclick=()=>{sel=+b.dataset.p;ui()});
-$('#add2').onclick=()=>{if(S.planes.length>1){S.planes.pop();sel=0}else{const a=S.planes[0],y=a.yaw*D;S.planes.push({...a,type:'atr',x:a.x+Math.cos(y)*110,z:a.z+Math.sin(y)*110});sel=1}reset();ui();save()};
+$('#add2').onclick=()=>{S.meet=null;if(S.planes.length>1){S.planes.pop();sel=0}else{const a=S.planes[0],y=a.yaw*D;S.planes.push({...a,type:'atr',x:a.x+Math.cos(y)*110,z:a.z+Math.sin(y)*110});sel=1}reset();ui();save()};
 $('#objs').innerHTML=Object.entries(OBJ).map(([k,o])=>'<button data-o="'+k+'">'+o.n+'</button>').join('')+'<button data-o="del">지우기</button><button id="rot">방향 돌리기</button>';
 $$('[data-o]').forEach(b=>b.onclick=()=>{G.tool=G.tool===b.dataset.o?null:b.dataset.o;if(G.tool&&G.state!=='ready')reset();if(G.tool&&G.cam!=='hit'){G.cam='hit';$('#cam').value='hit';CAM.d=Math.max(CAM.d,130);CAM.pit=Math.max(CAM.pit,.5)}ui()});$('#rot').onclick=()=>{G.rot=(G.rot+Math.PI/4)%Math.PI;$('#tip').textContent='놓는 방향 '+Math.round(G.rot/D)+'°'};
 $$('#tod button').forEach(b=>b.onclick=()=>{G.tod=+b.dataset.t;ui()});
@@ -752,8 +769,8 @@ $('#go').onclick=go;$('#pause').onclick=()=>{G.pause=!G.pause;ui()};$('#spd').on
 $('#snd').onclick=()=>{AU.on=!AU.on;$('#snd').classList.toggle('on',AU.on)};$('#fold').onclick=()=>{$('#fold').textContent=$('#left').classList.toggle('hide')?'▶':'◀'};
 addEventListener('keyup',e=>{KEYS[e.code]=0});addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=0});
 addEventListener('keydown',e=>{if(G.state==='run'&&S.ctl&&/^(Arrow|Key[WASDBG])/.test(e.code)&&!e.ctrlKey){e.preventDefault();if(document.activeElement)document.activeElement.blur();KEYS[e.code]=1;if(e.code==='KeyG'&&!e.repeat)toggleGear(PL[0]);return}if(e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();if(document.activeElement)document.activeElement.blur();G.state==='run'?$('#pause').onclick():go()}else if(e.code==='KeyR'){reset();ui()}else if(e.code==='KeyC'){const o=[...$('#cam').options],i=(o.findIndex(q=>q.value===G.cam)+1)%(PL.length>1?7:6);$('#cam').value=o[i].value;$('#cam').onchange({target:$('#cam')})}else if(e.code==='KeyV'){G.view=(G.view+1)%4;$('#view').value=G.view}});
-function ui(){const s=S.planes[sel],T=TYPES[s.type];$('#scn').value=S.scn;$('#typ').value=s.type;$('#spec').textContent='길이 '+T.L+' m, 날개폭 '+T.wing.span+' m, 무게 '+Math.round(T.mass*.85*10+T.fuel*s.fuel/10)/10+' t, '+(T.pax>1?T.pax+'명':'조종사 1명');
- $$('#sls input').forEach((e,i)=>{const v=e.dataset.k==='alt'?altOf(s):s[e.dataset.k];if(document.activeElement!==e||+e.value!==v)e.value=v;e.nextElementSibling.textContent=SL[i][5](s)});$$('#fall button').forEach(b=>b.classList.toggle('on',+b.dataset.f===s.fall));$('#gear').textContent=s.gear?'바퀴 내림':'바퀴 접음';$('#gear').classList.toggle('on',!!s.gear);
+function ui(){const s=S.planes[sel],T=TYPES[s.type];$('#mt').style.display=canMeet()?'':'none';$('#meet').classList.toggle('on',!!S.meet);{const e=$('#mA'),a=S.meet?S.meet.a:90;if(+e.value!==a)e.value=a;e.nextElementSibling.textContent=S.meet?a+'°':'-'}$('#scn').value=S.scn;$('#typ').value=s.type;$('#spec').textContent='길이 '+(T.len||T.L)+' m, 날개폭 '+T.wing.span+' m, 무게 '+Math.round(T.mass*.85*10+T.fuel*s.fuel/10)/10+' t, '+(T.pax>1?T.pax+'명':'조종사 1명');
+ $$('#sls input').forEach((e,i)=>{const v=e.dataset.k==='alt'?altOf(s):s[e.dataset.k]||0;if(document.activeElement!==e||+e.value!==v)e.value=v;e.nextElementSibling.textContent=SL[i][5](s)});$$('#fall button').forEach(b=>b.classList.toggle('on',+b.dataset.f===s.fall));$('#gear').textContent=s.gear?'바퀴 내림':'바퀴 접음';$('#gear').classList.toggle('on',!!s.gear);
  $$('#tabs [data-p]').forEach(b=>{b.classList.toggle('on',+b.dataset.p===sel);b.style.display=+b.dataset.p<S.planes.length?'':'none'});$('#add2').textContent=S.planes.length>1?'2번 빼기':'2번 추가';$$('[data-o]').forEach(b=>b.classList.toggle('on',b.dataset.o===G.tool));$$('#tod button').forEach(b=>b.classList.toggle('on',+b.dataset.t===G.tod));
  $('#go').textContent=G.state==='run'?'처음으로':'시작';$$('#ctl button').forEach(b=>b.classList.toggle('on',+b.dataset.c===S.ctl));$('#pad').classList.toggle('on',G.state==='run'&&!!S.ctl&&matchMedia('(pointer:coarse)').matches);$('#pause').textContent=G.pause?'이어서':'일시정지';$('#pause').classList.toggle('on',G.pause);$('#cam').options[6].hidden=S.planes.length<2;
  $('#tip').textContent=G.tool?(G.tool==='del'?'지울 물건을 누르면 사라집니다':'땅을 누르면 놓입니다. 한 번 더 고르면 끝납니다'):G.state==='ready'?'동그라미: 옮기기, 위 화살표: 높이, 주황 화살표: 방향':S.ctl&&!PL[0].lost&&!PL[0].first?'↑↓ 기수, ←→ 기울이기, W S 추력, A D 방향, G 바퀴, B 브레이크':''}
@@ -770,7 +787,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000|
 for(const k in TYPES){}
 {const B0=buildType;buildType=function(id){const B=B0(id);if(!B.wl){B.wl={};for(let k=0;k<B.nL;k++)if(B.lk[k]===3)B.wl[B.la[k]]=k;B.np=[];for(const q of B.secs)for(const i of q.ids)B.np[i]=q.part;B.isW=new Uint8Array(B.N.length);for(const w of B.wheels)B.isW[w]=1;let a=0,n=0;for(const P of B.panels){a+=len(sub(B.N[P.a],B.N[P.d]));n++}B.cr=clamp(a/n*.3,.3,.95)}return B}}
 let sv=null;try{sv=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;reset();frameCam();CAM.t=PL[0].pose.P.slice();ui()}else{setCtl(1);loadScn(0)}
+if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();ui()}else{setCtl(1);loadScn(0)}
 if(innerWidth<900){$('#left').classList.add('hide');$('#fold').textContent='▶'}
 {// 첫 폭발 때 멈칫하지 않게 미리 한 번씩 그려 둔다
  const v=G.view,k=G.cam;for(let i=0;i<8;i++)PT.push({x:PL[0].pose.P[0],y:PL[0].pose.P[1]+i,z:PL[0].pose.P[2],a:0,b:0,c:0,t:.2,l:9,s:2,g:0,col:[1,1,1],al:.5,k:i%4,gr:0,r:0,w:0});shard(PL[0].pose.P.slice(),[0,0,0],[.1,.1,.1],[1,1,1]);G.view=3;camera(.1);render();G.view=1;render();G.view=v;gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));PT.length=0;reset()}
