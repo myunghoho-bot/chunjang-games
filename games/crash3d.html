@@ -308,44 +308,50 @@ void main(){int m=int(vMat+.5);bool front=gl_FrontFacing;if(uView==1&&(m==0)&&vR
  if(uView==2&&m!=6){float t=clamp(vX.z,0.,1.);vec3 h=mix(vec3(.05,.16,.5),vec3(.05,.55,.4),smoothstep(0.,.3,t));h=mix(h,vec3(.95,.75,.08),smoothstep(.25,.6,t));h=mix(h,vec3(.85,.07,.04),smoothstep(.6,1.,t));c=h;sp=.1;}
  o=vec4(tone(fogit(lit(c,n,vW,sp,g),vW)),1.);}`);
 const PMS=prog(VPLANE,`in vec3 vR;flat in float vMat;uniform float uCutS;void main(){}`);
-const VBOX=`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 iP;layout(location=3)in vec4 iQ;layout(location=4)in vec3 iH;layout(location=5)in vec4 iC;uniform mat4 uVP;uniform float uTree;out vec3 vW,vN,vL,vH;flat out vec4 vC;
+const VBOX=`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 iP;layout(location=3)in vec4 iQ;layout(location=4)in vec3 iH;layout(location=5)in vec4 iC;uniform mat4 uVP;uniform float uTree;out vec3 vW,vN,vL,vH;flat out vec4 vC;flat out float vS;
 vec3 qr(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+v*q.w);}
-void main(){vL=aP*iH;vW=iP+qr(iQ,vL);vN=qr(iQ,normalize(aN/max(iH,vec3(.01))));vC=iC;vH=iH;gl_Position=uVP*vec4(vW,1.);}`;
-const PB=prog(VBOX,COM+`in vec3 vW,vN,vL,vH;flat in vec4 vC;uniform float uTree,uNight;out vec4 o;void main(){vec3 n=normalize(vN),c=vC.rgb;float sp=.05,g=20.;int m=int(vC.a+.5);vec3 em=vec3(0);
+void main(){vL=aP*iH;vW=iP+qr(iQ,vL);vN=qr(iQ,normalize(aN/max(iH,vec3(.01))));vC=iC;vH=iH;vS=iQ.w==1.&&iC.a>4.5&&iC.a!=8.?1.:0.;gl_Position=uVP*vec4(vW,1.);}`;
+const PB=prog(VBOX,COM+`in vec3 vW,vN,vL,vH;flat in vec4 vC;flat in float vS;uniform float uTree,uNight;out vec4 o;void main(){vec3 n=normalize(vN),c=vC.rgb;float sp=.05,g=20.;int m=int(vC.a+.5);vec3 em=vec3(0);
  if(uTree>.5){c=vL.y<-vH.y*.55?vec3(.09,.06,.04):c*(.55+.6*ns(vW.xz*1.7+vW.y*2.3));}
- else{vec3 a=abs(vL/vH);vec2 u=a.x>a.y&&a.x>a.z?vL.zy:a.z>a.y?vL.xy:vL.xz;float w=.9+.18*ns(u*2.+vH.xy)-.12*fb(u*.7+vW.xz*.02);c*=w;
+ else{vec3 a=abs(vL/vH);vec2 u=a.x>a.y&&a.x>a.z?vL.zy:a.z>a.y?vL.xy:vL.xz;float Y=vL.y+4.;if(vS>.5){u=a.x>a.y&&a.x>a.z?vW.zy:a.z>a.y?vW.xy:vW.xz;Y=vW.y;if(a.y>=.98)c=vec3(.3,.3,.29);}float w=.9+.18*ns(u*2.+vH.xy*(1.-vS))-.12*fb(u*.7+vW.xz*.02);c*=w;
   if(m==1&&a.y<.98){vec2 q=abs(fract(u/2.+.5)-.5);if(q.x<.36&&q.y<.3){c=vec3(.05,.08,.11);sp=.8;g=200.;em=vec3(1.,.75,.4)*uNight*step(.45,hs(floor(u/2.+.5)+floor(vW.xz*.2)))*.8;}}
   if(m==2){float k=abs(fract(u.x*1.2)-.5);c*=.82+.36*k;sp=.25;}if(m==3){sp=.9;g=200.;}if(m==4){sp=.4;g=50.;}
   float sd=hs(floor(vC.rg*97.)+floor(vC.bb*61.)),fd=exp(-length(vW-uEye)*.0012);
-  if(m==5&&a.y<.98){vec2 q=abs(fract(vec2(u.x/1.6,vW.y/3.5))-.5);float fr=max(step(.45,q.x),step(.42,q.y));vec2 id=floor(vec2(u.x/1.6,vW.y/3.5));c=mix(vC.rgb*(.8+.4*hs(id+floor(vW.xz*.05))),vec3(.32,.34,.36),fr*.7);sp=.9*(1.-fr)+.1;g=180.;em=vec3(1.,.8,.5)*uNight*(1.-fr)*step(.55,hs(id+sd*9.))*.6;}
-  if(m==6&&a.y<.98){float y=fract(vW.y/3.);vec2 id=floor(vec2(u.x/3.,vW.y/3.));float wx=abs(fract(u.x/3.)-.5);if(a.z>.98){if(y>.28&&y<.88&&wx<.42){c=vec3(.07,.1,.13)+.05*hs(id);sp=.7;g=150.;em=vec3(1.,.78,.45)*uNight*step(.45,hs(id+sd*7.))*.8;}else if(y<.28)c*=1.08;c*=1.-.35*step(.9,y);}else if(wx<.12&&y>.35&&y<.75){c=vec3(.07,.1,.13);sp=.6;}}
-  if(m==7&&a.y<.98){float y=vW.y-4.;float sx=floor(u.x/6.+.5),wx=abs(fract(u.x/6.+.5)-.5);if(y<2.9){if(wx<.46){c=mix(vec3(.05,.07,.09),vec3(.2,.19,.16),hs(vec2(sx,sd*9.)));sp=.8;g=160.;em=vec3(1.,.85,.6)*uNight*.7;}}
+  vec3 wall=c;float wf=vS>.5&&a.y<.98?smoothstep(.25,.75,max(fwidth(u.x),fwidth(Y))/3.):0.;
+  if(m==5&&a.y<.98){vec2 q=abs(fract(vec2(u.x/1.5,(Y-4.)/3.5))-.5);float fr=max(step(.45,q.x),step(.42,q.y));vec2 id=floor(vec2(u.x/1.5,(Y-4.)/3.5));c=mix(vC.rgb*(.8+.4*hs(id+floor(vW.xz*.05))),vec3(.32,.34,.36),fr*.7);sp=.9*(1.-fr)+.1;g=180.;em=vec3(1.,.8,.5)*uNight*(1.-fr)*step(.55,hs(id+sd*9.))*.6;}
+  if(m==6&&a.y<.98){float y=fract((Y-4.)/3.);vec2 id=floor(vec2(u.x/3.,(Y-4.)/3.));float wx=abs(fract(u.x/3.)-.5);if(a.z>.98){if(y>.28&&y<.88&&wx<.42){c=vec3(.07,.1,.13)+.05*hs(id);sp=.7;g=150.;em=vec3(1.,.78,.45)*uNight*step(.45,hs(id+sd*7.))*.8;}else if(y<.28)c*=1.08;c*=1.-.35*step(.9,y);}else if(wx<.12&&y>.35&&y<.75){c=vec3(.07,.1,.13);sp=.6;}}
+  if(m==7&&a.y<.98){float y=Y-4.;u.x+=3.;float sx=floor(u.x/6.+.5),wx=abs(fract(u.x/6.+.5)-.5);if(y<2.9){if(wx<.46){c=mix(vec3(.05,.07,.09),vec3(.2,.19,.16),hs(vec2(sx,sd*9.)));sp=.8;g=160.;em=vec3(1.,.85,.6)*uNight*.7;}}
    else if(y<3.9&&wx<.47){float h=hs(vec2(sx+floor(vW.x*.03),sd*31.+floor(vW.z*.03)));c=.12+.5*pow(.5+.5*cos(6.283*(h+vec3(0.,.33,.67))),vec3(1.6));c=mix(c,vec3(.8),step(.36,abs(y-3.4)+.0)*0.+step(abs(y-3.4),.18)*step(wx,.3)*step(.35,hs(floor(vec2(u.x*2.6,1.)))));em=c*uNight*.6;}
    else{vec2 q=abs(fract(vec2(u.x/3.,y/3.5))-.5);if(q.x<.33&&q.y<.24){c=vec3(.06,.085,.11);sp=.8;g=160.;em=vec3(1.,.75,.4)*uNight*step(.5,hs(floor(vec2(u.x/3.,y/3.5))+sd))*.7;}}}
+  if(m==9&&a.y<.98){vec2 r=vec2(u.x/3.,(Y-4.)/3.5),q=abs(fract(r)-.5);if(q.x<.34&&q.y<.27){c=vec3(.05,.08,.11);sp=.8;g=200.;em=vec3(1.,.75,.4)*uNight*step(.45,hs(floor(r)+sd*5.))*.8;}}
+  if(wf>0.){bool gm=m==5;vec3 av=gm?mix(wall,vec3(.32,.34,.36),.17):mix(wall,vec3(.06,.09,.12),m==6?.42:.37);c=mix(c,av,wf);sp=mix(sp,gm?.6:.3,wf);em=mix(em,vec3(1.,.77,.42)*uNight*.17,wf);}
   if(m==8){sp=.75;g=120.;if(a.x>.97&&a.z>.55&&vL.y>-.1){c=vL.x>0.?vec3(.8):vec3(.45,.01,.01);em=c*(vL.x>0.?1.6:1.)*(.12+uNight);}}}
  o=vec4(tone(fogit(lit(c,n,vW,sp,g)+em,vW)),1.);}`);
 const PBS=prog(VBOX,`void main(){}`);
-const PG=prog(`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;uniform mat4 uVP;out vec3 vW,vN;void main(){vW=aP;vN=aN;gl_Position=uVP*vec4(aP,1.);}`,COM+`in vec3 vW,vN;uniform sampler2D uScar;uniform vec2 uSO;uniform float uCity;out vec4 o;
+const PG=prog(`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;uniform mat4 uVP;out vec3 vW,vN;void main(){vW=aP;vN=aN;gl_Position=uVP*vec4(aP,1.);}`,COM+`in vec3 vW,vN;uniform sampler2D uScar;uniform vec2 uSO;uniform float uCity;uniform sampler2D uCM;float cm(vec2 q){return textureLod(uCM,(floor(q/96.)+64.5)/128.,0.).r*255.;}out vec4 o;
 float bx(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return 1.-smoothstep(-.15,.15,max(d.x,d.y));}
-void main(){vec3 n=normalize(vN);vec2 p=vW.xz;mat2 rt=mat2(.8,.6,-.6,.8);float a=mix(fb(p*.012),fb(rt*p*.0031+3.7),.55),b=mix(fb(p*.18),fb(rt*p*.071),.4),f=ns(p*2.3);float dist=length(vW-uEye);
- vec3 gr=mix(vec3(.085,.12,.04),vec3(.17,.17,.075),smoothstep(.3,.65,a));gr*=.7+.55*b+.25*(f-.5)*exp(-dist*.006);vec3 rock=mix(vec3(.2,.19,.17),vec3(.12,.115,.11),fb(p*.06+vW.y*.05))*(.75+.5*b);
- float hi=smoothstep(120.,420.,vW.y+a*120.);vec3 forest=vec3(.035,.06,.025)*(.6+.9*ns(p*.35));vec3 c=mix(gr,forest,smoothstep(14.,40.,vW.y)*(1.-hi*.6));c=mix(c,rock,smoothstep(.86,.72,n.y+(b-.5)*.12));
- float sp=.02;vec2 q=abs(p);
+vec2 X,Y;float nsG(vec2 q,float k){return textureGrad(uNz,q/32.,X*k/32.,Y*k/32.).g;}float fbG(vec2 q,float k){return textureGrad(uNz,q/8.,X*k/8.,Y*k/8.).r;}
+void main(){vec3 n=normalize(vN);vec2 p=vW.xz;mat2 rt=mat2(.8,.6,-.6,.8);X=dFdx(p);Y=dFdy(p);float b=mix(fb(p*.18),fb(rt*p*.071),.4),f=ns(p*2.3);float dist=length(vW-uEye),sp=.02,as=0.;vec2 q=abs(p);vec3 c;
+ vec2 g=mod(p+48.,96.)-48.,d=abs(g),w=abs(X)+abs(Y)+.02;float m=min(d.x,d.y),lo=max(d.x,d.y),me=0.;bool city=false;
+ if(uCity>.5&&max(q.x,q.y)<5000.){me=cm(p);city=me>.5||m<12.&&max(max(cm(p+vec2(12.,0)),cm(p-vec2(12.,0))),max(cm(p+vec2(0,12.)),cm(p-vec2(0,12.))))>.5;}
+ if(!city){float a=mix(fbG(p*.012,.012),fbG(rt*p*.0031+3.7,.0031),.55);
+ vec3 gr=mix(vec3(.085,.12,.04),vec3(.17,.17,.075),smoothstep(.3,.65,a));gr*=.7+.55*b+.25*(f-.5)*exp(-dist*.006);vec3 rock=mix(vec3(.2,.19,.17),vec3(.12,.115,.11),fbG(p*.06+vW.y*.05,.08))*(.75+.5*b);
+ float hi=smoothstep(120.,420.,vW.y+a*120.);vec3 forest=vec3(.035,.06,.025)*(.6+.9*nsG(p*.35,.35));c=mix(gr,forest,smoothstep(14.,40.,vW.y)*(1.-hi*.6));c=mix(c,rock,smoothstep(.86,.72,n.y+(b-.5)*.12));
  if(vW.y<3.2)c=mix(c,vec3(.24,.22,.18)*(.7+.5*b),smoothstep(3.2,2.4,vW.y));
- float as=max(bx(p,vec2(0),vec2(1560.,30.)),max(bx(p,vec2(0,-150),vec2(1500.,11.)),max(bx(p,vec2(-1450,-75),vec2(14.,75.)),max(bx(p,vec2(1450,-75),vec2(14.,75.)),bx(p,vec2(0,-255),vec2(560.,95.))))));
+ as=max(bx(p,vec2(0),vec2(1560.,30.)),max(bx(p,vec2(0,-150),vec2(1500.,11.)),max(bx(p,vec2(-1450,-75),vec2(14.,75.)),max(bx(p,vec2(1450,-75),vec2(14.,75.)),bx(p,vec2(0,-255),vec2(560.,95.))))));
  if(as>0.){vec3 k=vec3(.105,.108,.112)*(.8+.3*b+.12*f);if(p.y<-161.&&q.x<560.){k=vec3(.21,.21,.205)*(.85+.25*b);vec2 j=abs(fract(p/7.5)-.5);k*=1.-.25*smoothstep(.49,.5,max(j.x,j.y));}
-  if(q.y<30.){k*=1.-.45*fb(vec2(p.x*.01,p.y*.5))*smoothstep(12.,0.,q.y)*smoothstep(1500.,1100.,q.x);float w=max(step(21.,q.y)*step(q.y,21.9),step(q.y,.45)*step(fract(p.x/60.),.5)*step(q.x,1380.));
+  if(q.y<30.){k*=1.-.45*textureGrad(uNz,vec2(p.x*.01,p.y*.5)/8.,vec2(X.x*.01,X.y*.5)/8.,vec2(Y.x*.01,Y.y*.5)/8.).r*smoothstep(12.,0.,q.y)*smoothstep(1500.,1100.,q.x);float w=max(step(21.,q.y)*step(q.y,21.9),step(q.y,.45)*step(fract(p.x/60.),.5)*step(q.x,1380.));
    w=max(w,step(1410.,q.x)*step(q.x,1455.)*step(3.,q.y)*step(q.y,20.)*step(fract(q.y/3.4),.55));w=max(w,step(1080.,q.x)*step(q.x,1125.)*step(6.,q.y)*step(q.y,14.));w=max(w,step(1495.,q.x)*step(q.x,1498.)*step(q.y,22.));k=mix(k,vec3(.72),w*(.65+.3*b)*step(q.x,1500.));}
   else if(abs(p.y+150.)<.35)k=vec3(.6,.42,.03);c=mix(c,k,as);sp=.08;}
- if(uCity>.5){vec2 l=p-vec2(-200.,1350.),al=abs(l);float e=max(al.x,al.y);if(e<412.){vec2 g=mod(l+50.,100.)-50.,d=abs(g),w=fwidth(p)+.02;float m=min(d.x,d.y),lo=max(d.x,d.y);vec2 id=floor(l/100.);
-  bool park=mod(id.x+4.+(id.y+4.)*3.,11.)==4.&&e<400.;vec3 pv=vec3(.27,.265,.25)*(.8+.3*b);vec2 t=abs(fract(p/1.5)-.5);pv*=1.-.22*smoothstep(.46,.5,max(t.x,t.y))*exp(-dist*.012);
-  vec3 k=park&&m>12.?vec3(.09,.14,.045)*(.7+.6*b):pv;if(park&&m>12.&&(abs(d.x-d.y)<1.6||abs(length(d-vec2(50.))-17.)<1.5))k=vec3(.34,.29,.21);
+ }else{
+  bool park=me>1.5&&me<2.5;vec3 pv=vec3(.27,.265,.25)*(.8+.3*b);vec2 t=abs(fract(p/1.5)-.5);pv*=1.-.22*smoothstep(.46,.5,max(t.x,t.y))*exp(-dist*.012);
+  vec3 k=park&&m>12.?vec3(.09,.14,.045)*(.7+.6*b):pv;if(park&&m>12.&&(abs(d.x-d.y)<1.6||abs(length(d-vec2(48.))-17.)<1.5))k=vec3(.34,.29,.21);
   vec3 rd=vec3(.085,.088,.092)*(.8+.3*b+.15*f);float x=d.x<d.y?d.x:d.y,y=d.x<d.y?g.y:g.x,W=max(w.x,w.y);
   if(lo>14.)rd=mix(rd,vec3(.55,.4,.05),1.-smoothstep(.12,.12+W,abs(x-.2)))*(1.-smoothstep(.15,.6,W)*.6);
   rd=mix(rd,vec3(.6),(1.-smoothstep(.1,.1+W,abs(x-7.3)))*step(9.,lo));
   if(lo>9.5&&lo<13.&&x<7.2){vec2 r=d.x<d.y?g:g.yx;rd=mix(rd,vec3(.68),step(.5,fract(r.x/1.1))*(1.-smoothstep(.2,1.2,W)));}
   if(lo>14.&&lo<14.5&&x<7.2)rd=vec3(.6);
-  k=mix(rd,k,smoothstep(8.-W*.5,8.+W*.5,m));k*=1.-.45*(1.-smoothstep(.0,.25+W,abs(m-8.1)));c=k;n=vec3(0,1,0);as=1.;sp=.06;}}
+  k=mix(rd,k,smoothstep(8.-W*.5,8.+W*.5,m));k*=1.-.45*(1.-smoothstep(.0,.25+W,abs(m-8.1)));c=k;n=vec3(0,1,0);as=1.;sp=.06;}
  vec2 s=(p-uSO)/1024.;if(s.x>0.&&s.y>0.&&s.x<1.&&s.y<1.){vec2 k=texture(uScar,s).rg;float d=smoothstep(.12,.6,k.r+(b-.5)*.35*step(.02,k.r));c=mix(c,as>.5?c*.55+.05:vec3(.10,.065,.038)*(.6+.8*f),d*.9);n=normalize(n+vec3(f-.5,0.,ns(p*2.1+9.)-.5)*d*.9);c=mix(c,vec3(.012),smoothstep(.05,.8,k.g+(b-.5)*.3*step(.02,k.g))*.93);}
  o=vec4(tone(fogit(lit(c,n,vW,sp,30.),vW)),1.);}`);
 const PW=prog(`layout(location=0)in vec2 aP;uniform mat4 uVP;uniform vec3 uEye;out vec3 vW;void main(){vW=vec3(uEye.x+aP.x,0.,uEye.z+aP.y);gl_Position=uVP*vec4(vW,1.);}`,COM+`in vec3 vW;out vec4 o;void main(){vec2 p=vW.xz;float t=uTime,d=length(vW-uEye),k=exp(-d*.0014);vec2 e=vec2(.3,0);
@@ -368,8 +374,8 @@ const partV=gl.createVertexArray(),partB=(gl.bindVertexArray(partV),buf(4*10*409
 const nzT=gl.createTexture();{const n=512,d=new Uint8Array(n*n*2),pn=(x,y,p)=>{const a=Math.floor(x),b=Math.floor(y),f=x-a,k=y-b,u=f*f*(3-2*f),v=k*k*(3-2*k),h=(i,j)=>h2((i%p+p)%p+p*31,(j%p+p)%p);return lerp(lerp(h(a,b),h(a+1,b),u),lerp(h(a,b+1),h(a+1,b+1),u),v)};for(let j=0;j<n;j++)for(let i=0;i<n;i++){let s=0,a=.5,p=8;for(let o=0;o<5;o++){s+=pn(i/n*p,j/n*p,p)*a;a*=.5;p*=2}d[(j*n+i)*2]=s*255;d[(j*n+i)*2+1]=pn(i/16,j/16,32)*255}
  gl.bindTexture(gl.TEXTURE_2D,nzT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,n,n,0,gl.RG,gl.UNSIGNED_BYTE,d);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,nzT);gl.activeTexture(gl.TEXTURE0)}
 function instMesh(P,max){const v=gl.createVertexArray();gl.bindVertexArray(v);buf(new Float32Array(P));attr(0,3,6,0);attr(1,3,6,3);const b=buf(4*14*max,0,gl.DYNAMIC_DRAW);attr(2,3,14,0,1);attr(3,4,14,3,1);attr(4,3,14,7,1);attr(5,4,14,10,1);return{v,b,n:P.length/6,data:new Float32Array(14*max),c:0}}
-const MAXB=9000;let boxI,treeI,carI,boxS;{const P=[];for(const n of[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){const u=n[0]?[0,1,0]:[1,0,0],w=cross(n,u);for(const[s,t]of[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])P.push(n[0]+u[0]*s+w[0]*t,n[1]+u[1]*s+w[1]*t,n[2]+u[2]*s+w[2]*t,...n)}boxI=instMesh(P,MAXB);carI=instMesh(P,1700);boxS=instMesh(P,MAXB);
- const Q=[],cone=(y0,y1,r0,r1)=>{for(let k=0;k<7;k++){const a=k/7*6.283,b=(k+1)/7*6.283,p=(t,r,y)=>[Math.cos(t)*r,y,Math.sin(t)*r],A=p(a,r0,y0),B=p(b,r0,y0),C=p(b,r1,y1),E=p(a,r1,y1);for(const[q,t]of[[A,a],[B,b],[C,b],[A,a],[C,b],[E,a]])Q.push(...q,Math.cos(t),.45,Math.sin(t))}};cone(-1,-.55,.1,.09);cone(-.62,.1,1,.35);cone(-.1,.55,.78,.2);cone(.35,1,.5,0);treeI=instMesh(Q,3000)}
+const MAXB=9000;let boxI,treeI,carI,boxS;const boxP=[];{const P=boxP;for(const n of[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){const u=n[0]?[0,1,0]:[1,0,0],w=cross(n,u);for(const[s,t]of[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])P.push(n[0]+u[0]*s+w[0]*t,n[1]+u[1]*s+w[1]*t,n[2]+u[2]*s+w[2]*t,...n)}boxI=instMesh(P,MAXB);carI=instMesh(P,1700);boxS=instMesh(P,MAXB);
+ const Q=[],cone=(y0,y1,r0,r1)=>{for(let k=0;k<7;k++){const a=k/7*6.283,b=(k+1)/7*6.283,p=(t,r,y)=>[Math.cos(t)*r,y,Math.sin(t)*r],A=p(a,r0,y0),B=p(b,r0,y0),C=p(b,r1,y1),E=p(a,r1,y1);for(const[q,t]of[[A,a],[B,b],[C,b],[A,a],[C,b],[E,a]])Q.push(...q,Math.cos(t),.45,Math.sin(t))}};cone(-1,-.55,.1,.09);cone(-.62,.1,1,.35);cone(-.1,.55,.78,.2);cone(.35,1,.5,0);treeI=instMesh(Q,6000)}
 // 그림자
 /* 화면 그리는 순서: 매끈한 윤곽(MSAA 4겹)으로 물체를 그림 → 한 겹으로 합침 → 연기·불 → 화면.
    연기를 MSAA 화면에 바로 겹치면 인텔 내장 그래픽이 멈춰서 화면이 꺼진다. 되돌리지 말 것 */
@@ -412,22 +418,26 @@ function liveryTex(T,k){const W=4096,H=1024,c=document.createElement('canvas');c
  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  const e=gl.getExtension('EXT_texture_filter_anisotropic');if(e)gl.texParameterf(gl.TEXTURE_2D,e.TEXTURE_MAX_ANISOTROPY_EXT,8);return{t,r:[B.xc-T.L,T.L,bot,top-bot]}}
 /* ───────── 땅 ───────── */
-const GN=400,GC=25,GO=-GN*GC/2,GH=new Float32Array((GN+1)*(GN+1));
-const CY={x:-200,z:1350,P:100,N:8,R:400};// 도시 가운데, 한 칸 크기, 칸 수, 반지름
-function rawH(x,z){const h=rawH0(x,z),d=Math.max(Math.abs(x-CY.x),Math.abs(z-CY.z));return lerp(4,h,sst(440,680,d))}
-function rawH0(x,z){const flat=Math.max(sst(420,900,Math.abs(z+80)),sst(1750,2500,-x)),n=fbm(x*.0017+5,z*.0017+9,4);let h=4+flat*Math.max(0,n-.3)*42;
+const GN=400,GC=25,GO=-GN*GC/2;let GH;
+/* 도시 지도: 언덕 없이 평평하고 산 봉우리만 남긴 땅. 도로는 96 m마다(x, z가 96의 배수인 줄) */
+const CY={x:-192,z:1344,P:96};
+function rawH1(x,z){let h=4,m=Math.exp(-((x+100)**2/1500**2+(z+2500)**2/800**2)),m2=Math.exp(-((x+3600)**2/900**2+(z-1500)**2/1700**2));m=Math.max(0,m-.25)/.75;m2=Math.max(0,m2-.25)/.75;if(m+m2>0){const r=1-Math.abs(fbm(x*.0021+3,z*.0021,5)*2-.95);h+=(m*620+m2*380)*(.35+.75*r)}
+ const s=sst(120,700,Math.abs(z)),c=x-1705-s*(fbm(z*.002,3,3)-.45)*420;if(c>0)h=lerp(h,-16,sst(0,lerp(26,260,s),c));return h}
+function rawH(x,z){const flat=Math.max(sst(420,900,Math.abs(z+80)),sst(1750,2500,-x)),n=fbm(x*.0017+5,z*.0017+9,4);let h=4+flat*Math.max(0,n-.3)*42;
  const m=Math.exp(-((x+100)**2/1500**2+(z+2500)**2/800**2)),m2=Math.exp(-((x+3600)**2/900**2+(z-1500)**2/1700**2));if(m+m2>.01){const r=1-Math.abs(fbm(x*.0021+3,z*.0021,5)*2-.95);h+=(m*620+m2*380)*(.35+.75*r)*sst(420,1100,Math.abs(z+80)+Math.max(0,-x-2300))}
  const coast=1705+sst(120,700,Math.abs(z))*(fbm(z*.002,3,3)-.45)*420,c=x-coast;if(c>0){const s=sst(120,700,Math.abs(z));h=lerp(h,-16,sst(0,lerp(26,260,s),c))}return h}
-for(let j=0;j<=GN;j++)for(let i=0;i<=GN;i++)GH[j*(GN+1)+i]=rawH(GO+i*GC,GO+j*GC);
 function hAt(x,z){let a=(x-GO)/GC,b=(z-GO)/GC;if(a<0||b<0||a>=GN||b>=GN)return a>=GN?-16:4;const i=a|0,j=b|0;a-=i;b-=j;const k=j*(GN+1)+i,p=GH[k],q=GH[k+1],r=GH[k+GN+1],s=GH[k+GN+2];return a+b<1?p+(q-p)*a+(r-p)*b:s+(r-s)*(1-a)+(q-s)*(1-b)}
 function gN(x,z){const e=3,a=hAt(x-e,z)-hAt(x+e,z),b=hAt(x,z-e)-hAt(x,z+e),l=Math.hypot(a,2*e,b);return[a/l,2*e/l,b/l]}
-const cityRoad=(x,z)=>{const a=x-CY.x,b=z-CY.z,f=v=>Math.abs(((v+50)%100+100)%100-50)<8;return Math.max(Math.abs(a),Math.abs(b))<408&&(f(a)||f(b))};
+const cityRoad=(x,z)=>{const f=v=>Math.abs(v-Math.round(v/96)*96)<8;return(f(x)||f(z))&&(cellAt(x+12,z+12)||cellAt(x-12,z-12)||cellAt(x+12,z-12)||cellAt(x-12,z+12))>0};
 const paved=(x,z)=>{const a=Math.abs(x);return S.map&&cityRoad(x,z)||(a<1560&&Math.abs(z)<30)||(a<1500&&Math.abs(z+150)<11)||(a<560&&z<-160&&z>-350)};
-const TL=40,TILES=[],LODI=[];{const S=TL+1,g=(a,b)=>GH[clamp(b,0,GN)*(GN+1)+clamp(a,0,GN)],bd=[];for(let i=0;i<TL;i++)bd.push(i);for(let i=0;i<TL;i++)bd.push(i*S+TL);for(let i=TL;i>0;i--)bd.push(TL*S+i);for(let i=TL;i>0;i--)bd.push(i*S);
- for(const st of[1,2,4,8]){const I=[];for(let j=0;j<TL;j+=st)for(let i=0;i<TL;i+=st){const a=j*S+i,b=a+S*st;I.push(a,b,a+st,a+st,b,b+st)}for(let k=0;k<bd.length;k+=st){const n=(k+st)%bd.length,a=bd[k],b=bd[n],c=S*S+k,d=S*S+n;I.push(a,c,b,b,c,d)}const e=gl.createBuffer();LODI.push({n:I.length,I:new Uint16Array(I)})}
+const TL=40,LODI=[],LAND=[];let TILES;
+function setLand(m){if(LAND[m]){GH=LAND[m].h;TILES=LAND[m].t;return}GH=new Float32Array((GN+1)*(GN+1));TILES=[];LAND[m]={h:GH,t:TILES};const f=m?rawH1:rawH;for(let j=0;j<=GN;j++)for(let i=0;i<=GN;i++)GH[j*(GN+1)+i]=f(GO+i*GC,GO+j*GC);
+ const S=TL+1,g=(a,b)=>GH[clamp(b,0,GN)*(GN+1)+clamp(a,0,GN)],bd=[];for(let i=0;i<TL;i++)bd.push(i);for(let i=0;i<TL;i++)bd.push(i*S+TL);for(let i=TL;i>0;i--)bd.push(TL*S+i);for(let i=TL;i>0;i--)bd.push(i*S);
+ if(!LODI.length)for(const st of[1,2,4,8]){const I=[];for(let j=0;j<TL;j+=st)for(let i=0;i<TL;i+=st){const a=j*S+i,b=a+S*st;I.push(a,b,a+st,a+st,b,b+st)}for(let k=0;k<bd.length;k+=st){const n=(k+st)%bd.length,a=bd[k],b=bd[n],c=S*S+k,d=S*S+n;I.push(a,c,b,b,c,d)}const e=gl.createBuffer();LODI.push({n:I.length,I:new Uint16Array(I)})}
  for(let tj=0;tj<GN/TL;tj++)for(let ti=0;ti<GN/TL;ti++){const V=[],P=(i,j,dn)=>{const n=nrm([g(i-1,j)-g(i+1,j),2*GC,g(i,j-1)-g(i,j+1)]);V.push(GO+i*GC,g(i,j)-dn,GO+j*GC,...n)};let lo=1e9,hi=-1e9;for(let j=0;j<=TL;j++)for(let i=0;i<=TL;i++){P(ti*TL+i,tj*TL+j,0);const h=g(ti*TL+i,tj*TL+j);lo=Math.min(lo,h);hi=Math.max(hi,h)}for(const k of bd)P(ti*TL+k%S,tj*TL+(k/S|0),25);
   const vb=buf(new Float32Array(V)),va=LODI.map(L=>{const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,vb);attr(0,3,6,0);attr(1,3,6,3);if(!L.b)L.b=buf(L.I,gl.ELEMENT_ARRAY_BUFFER);else gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,L.b);gl.bindVertexArray(null);return v});
   if(hi>-15.5)TILES.push({va,c:[GO+(ti+.5)*TL*GC,(lo+hi)/2,GO+(tj+.5)*TL*GC],r:Math.hypot(TL*GC*.71,(hi-lo)/2+13)})}}
+const CM=new Uint8Array(128*128);let cityReady=false;const cellAt=(x,z)=>S.map&&cityReady?CM[(Math.floor(z/96)+64)*128+Math.floor(x/96)+64]||0:0;
 function seen(c,r){const d=sub(c,CAM.eye),z=dot(d,CAM.F);if(z<-r)return false;const t=Math.tan(CAM.fov*D/2),a=innerWidth/innerHeight,k=1/Math.sqrt(1+t*t*a*a),q=1/Math.sqrt(1+t*t);return Math.abs(dot(d,CAM.R))*k-z*t*a*k<r&&Math.abs(dot(d,CAM.U))*q-z*t*q<r}
 
 /* ───────── 상태 ───────── */
@@ -450,68 +460,89 @@ function addObj(o,oi){const yaw=o.rot||0,c=Math.cos(yaw),s=Math.sin(yaw),gy=hAt(
  // 아래 받침 찾기
  for(let i=first;i<BK.length;i++){const b=BK[i];if(b.bot<.1||b.truck)continue;for(let k=first;k<BK.length;k++){const d=BK[k];if(k===i)continue;const ov=Math.abs(b.l[0]-d.l[0])<b.h[0]+d.h[0]-.05&&Math.abs(b.l[2]-d.l[2])<b.h[2]+d.h[2]-.05;if(ov&&Math.abs(d.top-b.bot)<.35)b.sup.push(k)}
   if(b.tag==='roof'){b.sup=[];for(let k=first;k<BK.length;k++)if(BK[k].tag!=='roof'&&BK[k].top>13.5&&Math.min(Math.abs(BK[k].l[0]-b.l[0]),Math.abs(BK[k].l[2]-b.l[2]))<2.2)b.sup.push(k)}}}
-function tree(x,z,h){const y=hAt(x,z);if(y<2||paved(x,z))return;TREES.push({p:[x,y+h/2,z],b:[x,y,z],q:[0,Math.sin(h),0,Math.cos(h)],h,on:0,ax:null,an:0,w:0})}
+function tree(x,z,h){const y=hAt(x,z);if(y<2||paved(x,z)||cellAt(x,z))return;TREES.push({p:[x,y+h/2,z],b:[x,y,z],q:[0,Math.sin(h),0,Math.cos(h)],h,on:0,ax:null,an:0,w:0})}
 const gk=(x,z)=>((x+20000)/6|0)*8192+((z+20000)/6|0);
-function buildWorldObjs(){BK.length=0;TREES.length=0;bAct.length=0;bGrid=new Map();tGrid=new Map();
+function gridAdd(i){const b=BK[i],r=Math.hypot(b.h[0],b.h[2])+.7;bBox[0]=Math.min(bBox[0],b.p[0]-r);bBox[1]=Math.max(bBox[1],b.p[0]+r);bBox[2]=Math.min(bBox[2],b.p[2]-r);bBox[3]=Math.max(bBox[3],b.p[2]+r);bBox[4]=Math.max(bBox[4],b.p[1]+b.h[1]+1);
+  for(let x=Math.floor((b.p[0]-r+20000)/6);x<=Math.floor((b.p[0]+r+20000)/6);x++)for(let z=Math.floor((b.p[2]-r+20000)/6);z<=Math.floor((b.p[2]+r+20000)/6);z++){const k=x*8192+z;let a=bGrid.get(k);if(!a)bGrid.set(k,a=[]);a.push(i)}}
+function buildWorldObjs(){setLand(S.map?1:0);if(S.map)makeCity();BK.length=0;TREES.length=0;bAct.length=0;bGrid=new Map();tGrid=new Map();
  let n=0;for(let i=0;n<1500&&i<9000;i++){const x=(h2(i,11)-.5)*5200-700,z=(h2(i,12)-.5)*5000;if(Math.abs(z+80)<420&&x>-2300)continue;if(fbm(x*.004,z*.004,3)<.5)continue;tree(x,z,6+h2(i,13)*7);n++}
- S.objs.forEach(addObj);bFull=true;CARS.length=0;if(S.map)buildCity();bBox=[1e9,-1e9,1e9,-1e9,-1e9];
- BK.forEach((b,i)=>{const r=Math.hypot(b.h[0],b.h[2])+.7;bBox[0]=Math.min(bBox[0],b.p[0]-r);bBox[1]=Math.max(bBox[1],b.p[0]+r);bBox[2]=Math.min(bBox[2],b.p[2]-r);bBox[3]=Math.max(bBox[3],b.p[2]+r);bBox[4]=Math.max(bBox[4],b.p[1]+b.h[1]+1);
-  for(let x=Math.floor((b.p[0]-r+20000)/6);x<=Math.floor((b.p[0]+r+20000)/6);x++)for(let z=Math.floor((b.p[2]-r+20000)/6);z<=Math.floor((b.p[2]+r+20000)/6);z++){const k=x*8192+z;let a=bGrid.get(k);if(!a)bGrid.set(k,a=[]);a.push(i)}});
- TREES.forEach((t,i)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const k=gk(t.b[0]+a*1.2,t.b[2]+b*1.2);let l=tGrid.get(k);if(!l)tGrid.set(k,l=[]);if(!l.includes(i))l.push(i)}});bDirty=tDirty=true}
+ S.objs.forEach(addObj);bFull=true;CARS.length=0;bBox=[1e9,-1e9,1e9,-1e9,-1e9];
+ BK.forEach((b,i)=>gridAdd(i));TREES.forEach((t,i)=>treeGrid(i));if(S.map)buildCity();bDirty=tDirty=true}
 /* ───────── 도시 ───────── 건물은 한 층(7 m)을 네 조각으로 나눈 블록. 맞은 조각은 더 잘게 깨지고, 받치는 조각이 없으면 위가 무너진다 */
 const bName=b=>b.city?'건물':OBJ[S.objs[b.oi].k].n,CARS=[];let bFull=true;
-const CN=13;// 길 하나에 차 13대
-const isPark=(i,j)=>(i+j*3)%11===4;
-function cityB(x,z,w,d,ht,col,mat,shop,nx,nz){nx=nx||2;nz=nz||2;const lay=Math.max(1,Math.round(ht/7)),hx=w/nx/2,hz=d/nz/2,id=[];
+const CN=5;// 1.3 km 길 한쪽에 차 5대
+function cityB(B){const{x,z,w,d,ht,col,mat,shop,nx,nz}=B,first=BK.length,lay=Math.round(ht/7),hx=w/nx/2,hz=d/nz/2,id=[];
  const put=(X,Y,Z,a,b,c,cl,mt,sup)=>{BK.push({p:[X,4+Y,Z],q:[0,0,0,1],h:[a,b,c],col:cl,mat:mt,m:a*b*c*8*170,st:3,acc:0,on:0,v:[0,0,0],w:[0,0,0],sup,oi:-2,city:1,c:1,s:0,l:[X,Y,Z],top:Y+b,bot:Y-b,rest:0});return BK.length-1};
  for(let k=0;k<lay;k++){id.push([]);for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const sup=[];if(k)for(const[a,b]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]])if(i+a>=0&&i+a<nx&&j+b>=0&&j+b<nz)sup.push(id[k-1][(i+a)*nz+j+b]);
   id[k].push(put(x-w/2+hx*(2*i+1),3.5+k*7,z-d/2+hz*(2*j+1),hx,3.5,hz,col,k===0&&shop?7:mat,sup))}}
- const T=id[lay-1],y=lay*7;put(x,y+.25,z,w/2-.3,.25,d/2-.3,[.3,.3,.29],0,T);put(x+w*.18,y+2,z-d*.12,Math.min(3,w*.16),1.5,Math.min(3.4,d*.2),[.5,.5,.48],0,T);if(lay>5)put(x-w*.22,y+1.3,z+d*.2,1.6,.8,1.1,[.62,.63,.64],2,T)}
-function buildCity(){const {P,N,R:RR}=CY,h=(a,b,c)=>h2(a*13+c*7+3,b*17+c*5+1);
- for(let i=0;i<N;i++)for(let j=0;j<N;j++){const x=CY.x-RR+P*(i+.5),z=CY.z-RR+P*(j+.5),r=Math.hypot(i-3.5,j-3.5);
-  if(isPark(i,j)){for(let k=0;k<26;k++){const a=(h(i,j,k)-.5)*70,b=(h(j,i,k+40)-.5)*70;if(Math.abs(Math.abs(a)-Math.abs(b))>3&&Math.abs(Math.hypot(a,b)-17)>3)cityTree(x+a,z+b,6+h(k,i,j)*4)}continue}
-  for(let k=0;k<4;k++)for(const s of[-1,1]){const u=-33+k*22;cityTree(x+u,z+s*39.6,4.5+h(i+k,j,s+2)*1.5)}
-  if(r>2.3&&h(i,j,1)<.42){// 아파트 단지
-   const ht=35+Math.floor(h(i,j,2)*3)*7,c=[[.74,.72,.66],[.68,.7,.72],[.76,.69,.6]][Math.floor(h(i,j,3)*3)];for(let k=-1;k<=1;k++)cityB(x,z+k*25,62,11,ht,c,6,0,5,1);continue}
-  for(const a of[-1,1])for(const b of[-1,1]){const q=k=>h(i*2+(a>0?1:0),j*2+(b>0?1:0),k+9),w=24+q(1)*9,d=24+q(2)*9;let ht,mt,c;
-   if(r<2.3){ht=28+Math.floor(q(3)*(r<1.3?9:6))*7;mt=q(4)<.6?5:1;c=mt===5?[[.1,.17,.22],[.12,.2,.19],[.16,.17,.2],[.09,.13,.2]][Math.floor(q(5)*4)]:[[.55,.52,.47],[.6,.6,.58],[.42,.36,.32]][Math.floor(q(5)*3)]}
-   else{ht=7+Math.floor(q(3)*3)*7;mt=7;c=[[.5,.3,.23],[.62,.57,.48],[.55,.55,.54],[.46,.4,.34]][Math.floor(q(5)*4)]}
-   cityB(x+a*(19+(33-w)*.35),z+b*(19+(33-d)*.35),w,d,ht,c,mt,1)}}
- // 차: 길마다 갔다가 끝에서 돌아오는 한 바퀴 길을 따라 달린다
- const cc=[[.75,.76,.77],[.7,.71,.72],[.05,.05,.06],[.2,.22,.24],[.42,.03,.03],[.04,.1,.3],[.75,.3,.03],[.85,.85,.83]];
- for(let ax=0;ax<2;ax++)for(let k=0;k<=N;k++){const n=CN,L=4*RR+2*Math.PI*3.6;for(let i=0;i<n;i++){const q=h(ax*20+k,i,70),bus=q>.93;CARS.push({ax,k,ln:ax*20+k,s:(i+.2+q*.5)/n*L,v:9,vm:10+h(i,k,ax+50)*5,bus,col:bus?[.05,.2,.5]:cc[Math.floor(h(k,i,ax+60)*8)],p:[0,0,0],yaw:0,b:null})}}
+ const T=id[lay-1],h=B.bx[B.bx.length-1];put(x,lay*7+.1,z,w/2-.3,.1,d/2-.3,[.3,.3,.29],0,T);put(h.p[0],h.p[1]-4,h.p[2],...h.h,h.col,0,T);for(let i=first;i<BK.length;i++)gridAdd(i);bDirty=true}
+/* 섬 전체의 건물 목록은 한 번만 만든다. 평소에는 건물 하나가 상자 두세 개이고, 비행기가 닿기 직전에만 cityB가 부서지는 블록으로 바꾼다(wake) */
+const CELL=new Map(),CHUNK=[];let cmT=null,cityMod=[];
+const ck=(i,j)=>(i+64)*128+j+64;
+const CEN=[[-2,14,6],[-34,30,5],[-38,-20,5],[8,40,5],[-12,-42,5],[14,24,3.5],[-20,8,3]];
+function makeCity(){if(cityReady)return;const h=(a,b,c)=>h2(a*13+c*7+3,b*17+c*5+1),ch=new Map();
+ for(let i=-52;i<52;i++)for(let j=-52;j<52;j++){const x0=i*96,z0=j*96,x=x0+48,z=z0+48;if(x0<-4985||z0<-4985||z0+96>4985)continue;if(z0<75&&z0+96>-410&&x0<1660&&x0+96>-1660||z0<75&&z0+96>-75&&x0+96>-2700&&x0<0)continue;
+  let ok=true;for(let a=-12;ok&&a<=108;a+=20)for(let b=-12;b<=108;b+=20)if(Math.abs(hAt(x0+a,z0+b)-4)>.12){ok=false;break}if(!ok)continue;
+  const ave=(j===13||j===14)&&i>=-11&&i<=2,park=!ave&&((i+j*3)%11+11)%11===4,L=[];CM[(j+64)*128+i+64]=park?2:1;CELL.set(ck(i,j),{i,j,L,park});if(park)continue;
+  let r=9;for(const c of CEN)r=Math.min(r,Math.hypot(i-c[0],j-c[1])/c[2]);const low=Math.abs(z+150)<750&&x>-3600;if(low)r=9;
+  const add=(X,Z,w,d,ht,col,mat,shop,nx,nz)=>{const B={x:X,z:Z,w,d,ht,col,mat,shop,nx,nz,on:0,bx:[]},bx=(y,hy,c,m,a=w/2,b=d/2,xx=X,zz=Z)=>B.bx.push({p:[xx,4+y,zz],q:[0,0,0,1],h:[a,hy,b],col:c,mat:m});if(shop&&mat!==7){bx(3.5,3.5,col,7);bx(ht/2+3.5,ht/2-3.5,col,mat)}else bx(ht/2,ht/2,col,mat);bx(ht+1.5,1.5,[.5,.5,.48],0,3,Math.min(3.2,d*.2),X+w*.18,Z-d*.1);L.push(B)};
+  if(!ave&&r>1&&h(i,j,1)<.42){const ht=low?14+Math.floor(h(i,j,2)*2)*7:35+Math.floor(h(i,j,2)*4)*7,c=[[.74,.72,.66],[.68,.7,.72],[.76,.69,.6]][Math.floor(h(i,j,3)*3)];for(let k=-1;k<=1;k++)add(x,z+k*24,60,12,ht,c,6,0,5,1)}
+  else for(const a of[-1,1])for(const b of[-1,1]){if(ave&&b===(j===13?1:-1))continue;const q=k=>h(i*2+(a>0?1:0),j*2+(b>0?1:0),k+9),o=q(1)<.5?12:18,w=42-o,d=q(2)<.6?24:18;let ht,mt,c;
+   if(r<1){ht=28+Math.floor(q(3)*(r<.5?9:6))*7;mt=q(4)<.6?5:9;c=mt===5?[[.1,.17,.22],[.12,.2,.19],[.16,.17,.2],[.09,.13,.2]][Math.floor(q(5)*4)]:[[.55,.52,.47],[.6,.6,.58],[.42,.36,.32]][Math.floor(q(5)*3)]}
+   else{ht=7+Math.floor(q(3)*(low?2:4))*7;mt=7;c=[[.5,.3,.23],[.62,.57,.48],[.55,.55,.54],[.46,.4,.34]][Math.floor(q(5)*4)]}
+   add(x+a*(6+w/2),z+b*(30-d/2),w,d,ht,c,mt,1,2,2)}
+  const K=ck(Math.floor(i/4),Math.floor(j/4));let C=ch.get(K);if(!C){ch.set(K,C={B:[],c:[(Math.floor(i/4)+.5)*384,40,(Math.floor(j/4)+.5)*384],r:285,d:0});CHUNK.push(C)}for(const B of L){B.ch=C;C.B.push(B)}}
+ for(const C of CHUNK){C.I=instMesh(boxP,C.B.length*3);chunkUp(C)}
+ cmT=gl.createTexture();gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,cmT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,128,128,0,gl.RED,gl.UNSIGNED_BYTE,CM);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.activeTexture(gl.TEXTURE0);cityReady=true}
+function chunkUp(C){let n=0;for(const B of C.B)if(!B.on)for(const b of B.bx)bPut(b,C.I.data,n++*14);instSend(C.I,n)}
+function buildCity(){for(const B of cityMod){B.on=0;B.ch.on=1}for(const C of CHUNK)if(C.on){C.on=0;chunkUp(C)}cityMod=[];treeC.clear();treeAt=-1;
+ const cc=[[.75,.76,.77],[.7,.71,.72],[.05,.05,.06],[.2,.22,.24],[.42,.03,.03],[.04,.1,.3],[.75,.3,.03],[.85,.85,.83]],h=(a,b,c)=>h2(a*13+c*7+3,b*17+c*5+1);
+ // 차는 보는 곳 둘레 1.3 km 칸에만 있고, 칸 밖으로 나가면 반대쪽에서 다시 들어온다
+ for(let ax=0;ax<2;ax++)for(let k=0;k<14;k++)for(const dir of[-1,1])for(let i=0;i<CN;i++){const q=h(ax*40+k*2+(dir>0?1:0),i,70),bus=q>.93;CARS.push({ax,k,dir,u:(i+.2+q*.5)/CN*1344*dir,v:9,vm:10+h(i,k*2+dir,ax+50)*5,bus,vis:false,col:bus?[.05,.2,.5]:cc[Math.floor(h(k*2+dir,i,ax+60)*8)],p:[0,0,0],yaw:0,b:null})}
  for(const c of CARS)carPos(c)}
-function cityTree(x,z,h){TREES.push({p:[x,4+h/2,z],b:[x,4,z],q:[0,Math.sin(h),0,Math.cos(h)],h,on:0,ax:null,an:0,w:0})}
-const cL=()=>4*CY.R+2*Math.PI*3.6;
-function carPos(c){const S2=2*CY.R,q=Math.PI*3.6,o=3.6,u=-CY.R;let s=c.s,a,b,y;if(s<S2){a=u+s;b=o;y=0}else if(s<S2+q){const t=(s-S2)/3.6;a=-u+Math.sin(t)*o;b=Math.cos(t)*o;y=-t}else if(s<2*S2+q){a=-u-(s-S2-q);b=-o;y=Math.PI}else{const t=(s-2*S2-q)/3.6;a=u-Math.sin(t)*o;b=-Math.cos(t)*o;y=Math.PI-t}
- const r=CY.k0+c.k*CY.P;if(c.ax){c.p=[CY.x+r-b,4,CY.z+a];c.yaw=y+Math.PI/2}else{c.p=[CY.x+a,4,CY.z+r+b];c.yaw=y}}
-CY.k0=-CY.R;let cityT=0;
-function stepCars(dt){if(!CARS.length)return;cityT+=dt;const S2=2*CY.R,q=Math.PI*3.6,L=cL(),ph=cityT%26;
- for(let i=0;i<CARS.length;i++){const c=CARS[i];if(c.b)continue;let d=1e9;for(let j=i-i%CN;j<i-i%CN+CN;j++)if(j!==i){let g=CARS[j].s-c.s;if(g<0)g+=L;if(g<d)d=g}d-=c.bus?13:7.5;
+function wake(B){if(B.on)return;B.on=1;cityMod.push(B);B.ch.on=1;chunkUp(B.ch);cityB(B)}
+/* 비행기 조각이 8 m 안으로 다가온 건물을 부서지는 건물로 */
+function wakeNear(p){if(p.box[2]>104)return;for(let i=0;i<p.n;i++){if(!p.w[i]||p.y[i]>104)continue;const X=p.x[i],Y=p.y[i],Z=p.z[i],c=CELL.get(ck(Math.floor(X/96),Math.floor(Z/96)));if(c)for(const B of c.L)if(!B.on&&Math.abs(X-B.x)<B.w/2+8&&Math.abs(Z-B.z)<B.d/2+8&&Y<B.ht+15)wake(B)}}
+/* 가로수와 공원 나무는 가까운 칸만 */
+const treeC=new Set();let treeAt=-1;
+function cityTrees(x,z){const a=Math.floor(x/96),b=Math.floor(z/96),k0=ck(a,b);if(k0===treeAt)return;treeAt=k0;const h=(a,b,c)=>h2(a*13+c*7+3,b*17+c*5+1);
+ for(let i=a-7;i<=a+7;i++)for(let j=b-7;j<=b+7;j++){const c=CELL.get(ck(i,j));if(!c||treeC.has(c))continue;treeC.add(c);const X=i*96+48,Z=j*96+48;
+  if(c.park)for(let k=0;k<24;k++){const u=(h(i,j,k)-.5)*66,v=(h(j,i,k+40)-.5)*66;if(Math.abs(Math.abs(u)-Math.abs(v))>3&&Math.abs(Math.hypot(u,v)-17)>3)cityTree(X+u,Z+v,6+h(k,i,j)*4)}
+  else for(let k=0;k<4;k++)for(const s of[-1,1])cityTree(X-36+k*24,Z+s*37.8,4.5+h(i+k,j,s+2)*1.5)}tDirty=true}
+function cityTree(x,z,h){TREES.push({p:[x,4+h/2,z],b:[x,4,z],q:[0,Math.sin(h),0,Math.cos(h)],h,on:0,ax:null,an:0,w:0});treeGrid(TREES.length-1)}
+function treeGrid(i){const t=TREES[i];for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const k=gk(t.b[0]+a*1.2,t.b[2]+b*1.2);let l=tGrid.get(k);if(!l)tGrid.set(k,l=[]);if(!l.includes(i))l.push(i)}}
+function carPos(c){const f=CAM.t,A=c.ax?f[2]:f[0],B=c.ax?f[0]:f[2];let n=Math.round((A-c.u)/1344);if(n){c.u+=n*1344;c.b=null}n=Math.round((B-c.k*96)/1344);if(n){c.k+=n*14;c.b=null}const l=c.k*96;if(c.ax){c.p=[l-3.6*c.dir,4,c.u];c.yaw=c.dir*Math.PI/2}else{c.p=[c.u,4,l+3.6*c.dir];c.yaw=c.dir>0?0:Math.PI}c.vis=c.ax?!!(cellAt(l+9,c.u)||cellAt(l-9,c.u)):!!(cellAt(c.u,l+9)||cellAt(c.u,l-9))}
+let cityT=0;
+function stepCars(dt){if(!CARS.length)return;cityT+=dt;const ph=cityT%26;
+ for(let i=0;i<CARS.length;i++){const c=CARS[i];if(c.b){if(Math.abs(c.p[0]-CAM.t[0])>700||Math.abs(c.p[2]-CAM.t[2])>700)carPos(c);continue}let d=1e9;for(let j=i-i%CN;j<i-i%CN+CN;j++)if(j!==i){const g=((CARS[j].u-c.u)*c.dir%1344+1344)%1344;if(g<d)d=g}d-=c.bus?13:7.5;
   // 신호등: 가로 길과 세로 길이 번갈아 간다
-  const go=c.ax?ph>13&&ph<23:ph<10;if(!go){const s=c.s<S2?c.s:c.s>S2+q&&c.s<2*S2+q?c.s-S2-q:-1;if(s>=0){const e=Math.ceil((s+14.2)/CY.P)*CY.P-14.6-(c.bus?5.8:2.4)-s;if(e>-1.5&&e<60&&s+e<S2-20)d=Math.min(d,Math.max(0,e))}}
+  const go=c.ax?ph>13&&ph<23:ph<10;if(!go){const s=c.u*c.dir,e=Math.ceil((s+14.2)/96)*96-14.6-(c.bus?5.8:2.4)-s;if(e>-1.5&&e<60)d=Math.min(d,Math.max(0,e))}
   if(G.first>=0&&G.hit&&Math.abs(G.hit[0]-c.p[0])<130&&Math.abs(G.hit[2]-c.p[2])<130)d=0;
-  const t=Math.min(c.vm,c.s>S2&&c.s<S2+q||c.s>2*S2+q?5:99,Math.sqrt(Math.max(0,2*3.2*d)));c.v+=clamp(t-c.v,-9*dt,2.4*dt);if(c.v<.02)c.v=0;c.s=(c.s+c.v*dt)%L;carPos(c)}}
+  const t=Math.min(c.vm,Math.sqrt(Math.max(0,2*3.2*d)));c.v+=clamp(t-c.v,-9*dt,2.4*dt);if(c.v<.02)c.v=0;c.u+=c.v*dt*c.dir;carPos(c)}}
 function knock(c,v){const h=c.bus?[5.5,1.5,1.25]:[2.2,.75,.9],b={p:[c.p[0],c.p[1]+h[1],c.p[2]],q:[0,-Math.sin(c.yaw/2),0,Math.cos(c.yaw/2)],h,col:[0,0,0],mat:4,m:c.bus?11000:1400,st:1,acc:0,on:1,v,w:[(R()-.5)*7,(R()-.5)*6,(R()-.5)*7],sup:[],oi:-2,rest:0,hid:1};c.b=b;BK.push(b);bAct.push(BK.length-1);bDirty=true;snd('hit',.5);
  for(let k=0;k<4;k++)shard([b.p[0],b.p[1]+.4,b.p[2]],[v[0]*.6+(R()-.5)*8,3+R()*6,v[2]*.6+(R()-.5)*8],[.1+R()*.35,.03,.1+R()*.3],k%2?c.col:[.1,.13,.15]);part(b.p,[v[0]*.3,2,v[2]*.3],1.2,1.6,2,[.4,.39,.37],.5,2)}
 /* 비행기와 떨어지는 조각이 차를 친다 */
-function hitCars(){if(!CARS.length)return;for(const p of PL){const B=p.box;if(B[2]>7||B[1]<CY.x-420||B[0]>CY.x+420||B[5]<CY.z-420||B[4]>CY.z+420)continue;
-  for(const c of CARS){if(c.b||c.p[0]<B[0]-6||c.p[0]>B[1]+6||c.p[2]<B[4]-6||c.p[2]>B[5]+6)continue;const co=Math.cos(c.yaw),si=Math.sin(c.yaw),l=c.bus?5.8:2.5,H2=c.bus?3.2:1.6;
+function hitCars(){if(!CARS.length)return;for(const p of PL){const B=p.box;if(B[2]>7)continue;
+  for(const c of CARS){if(c.b||!c.vis||c.p[0]<B[0]-6||c.p[0]>B[1]+6||c.p[2]<B[4]-6||c.p[2]>B[5]+6)continue;const co=Math.cos(c.yaw),si=Math.sin(c.yaw),l=c.bus?5.8:2.5,H2=c.bus?3.2:1.6;
    for(let i=0;i<p.n;i++){if(!p.w[i]||p.y[i]-p.B.nr[i]>4+H2)continue;const dx=p.x[i]-c.p[0],dz=p.z[i]-c.p[2];if(Math.abs(dx*co+dz*si)>l||Math.abs(-dx*si+dz*co)>1.4)continue;
     const V=p.soft?[p.vx[i],p.vy[i],p.vz[i]]:p.pose.V;if(!p.soft)goSoft(p);if(p.first==null){p.first=1;firstHit(p,[p.x[i],p.y[i],p.z[i]],'자동차에 부딪힘')}else event(p,'자동차에 부딪힘');const f=Math.min(.55,(c.bus?6000:900)*p.w[i]);p.vx[i]*=1-f;p.vz[i]*=1-f;p.cr[i]=Math.min(1,p.cr[i]+.3);
     knock(c,[V[0]*.75+(R()-.5)*4,2+R()*4+Math.hypot(V[0],V[2])*.05,V[2]*.75+(R()-.5)*4]);break}}}
- if(G.sub%30===0)for(const k of bAct){const b=BK[k];if(b.sh||b.hid||b.rest>40||b.p[1]>12||b.h[0]*b.h[2]<.4)continue;for(const c of CARS)if(!c.b&&Math.abs(c.p[0]-b.p[0])<3+b.h[0]&&Math.abs(c.p[2]-b.p[2])<3+b.h[2]&&len(b.v)>3){knock(c,[b.v[0]*.5,2,b.v[2]*.5]);break}}}
+ if(G.sub%30===0)for(const k of bAct){const b=BK[k];if(b.sh||b.hid||b.rest>40||b.p[1]>12||b.h[0]*b.h[2]<.4)continue;for(const c of CARS)if(!c.b&&c.vis&&Math.abs(c.p[0]-b.p[0])<3+b.h[0]&&Math.abs(c.p[2]-b.p[2])<3+b.h[2]&&len(b.v)>3){knock(c,[b.v[0]*.5,2,b.v[2]*.5]);break}}}
 const CP=[[0,.62,0,2.2,.33,.9,8],[-.25,1.16,0,1.15,.27,.78,3],[-.25,1.45,0,.95,.035,.72,4],[1.35,.33,0,.33,.33,.93,0],[-1.35,.33,0,.33,.33,.93,0]],BP=[[0,1.6,0,5.5,1.25,1.25,8],[.05,2.05,0,5.3,.45,1.27,3],[0,2.9,0,5.3,.06,1.15,4],[3.6,.48,0,.48,.48,1.27,0],[-3.4,.48,0,.48,.48,1.27,0]];
-function carUp(){const L=[];if(!CARS.length){carI.c=0;return}for(const c of CARS){const b=c.b,q=b?b.q:[0,-Math.sin(c.yaw/2),0,Math.cos(c.yaw/2)],o=b?b.p:c.p,y0=b?-b.h[1]:0;for(const e of c.bus?BP:CP){const r=qrot(q,[e[0],e[1]*(b?.86:1)+y0,e[2]]);L.push([o[0]+r[0],o[1]+r[1],o[2]+r[2],q,e,e[6]===8||e[6]===4?(b?mul(c.col,.6):c.col):e[6]===3?[.04,.06,.08]:[.025,.025,.025]])}}
+function carUp(){const L=[];if(!CARS.length){carI.c=0;return}for(const c of CARS){if(!c.vis&&!c.b)continue;const b=c.b,q=b?b.q:[0,-Math.sin(c.yaw/2),0,Math.cos(c.yaw/2)],o=b?b.p:c.p,y0=b?-b.h[1]:0;for(const e of c.bus?BP:CP){const r=qrot(q,[e[0],e[1]*(b?.86:1)+y0,e[2]]);L.push([o[0]+r[0],o[1]+r[1],o[2]+r[2],q,e,e[6]===8||e[6]===4?(b?mul(c.col,.6):c.col):e[6]===3?[.04,.06,.08]:[.025,.025,.025]])}}
  instUp(carI,L,(a,d,k)=>{d[k]=a[0];d[k+1]=a[1];d[k+2]=a[2];d.set(a[3],k+3);d[k+7]=a[4][3];d[k+8]=a[4][4];d[k+9]=a[4][5];d.set(a[5],k+10);d[k+13]=a[4][6]})}
 const bPut=(b,d,k)=>{d.set(b.p,k);d.set(b.q,k+3);if(b.hid)d[k+7]=d[k+8]=d[k+9]=0;else d.set(b.h,k+7);d.set(b.col,k+10);d[k+13]=b.mat};
 /* 움직이는 조각만 고쳐 쓴다(도시는 블록이 수천 개라 매번 다 쓰면 느림) */
 /* 도시에서는 보이는 블록만 가까운 것부터 그린다(뒤에 가린 벽을 칠하지 않게). 그림자는 그림자 칸에 들어오는 것만 */
 const boxI0=boxI,bKey=new Float64Array(MAXB);let shC=null;
-function boxSort(){const E=CAM.eye,F=CAM.F,n=Math.min(BK.length,MAXB),th=Math.tan(CAM.fov*D/2),half=Math.atan(th*Math.hypot(1,cv.width/cv.height))+.12,ct=Math.cos(Math.min(1.5,half)),sn=Math.sin(Math.min(1.5,half));let m=0;
- for(let i=0;i<n;i++){const b=BK[i];if(b.hid)continue;const x=b.p[0]-E[0],y=b.p[1]-E[1],z=b.p[2]-E[2],r=b.h[0]+b.h[1]+b.h[2],a=x*F[0]+y*F[1]+z*F[2],d2=x*x+y*y+z*z;if(Math.sqrt(Math.max(0,d2-a*a))*ct-a*sn>r)continue;bKey[m++]=Math.floor(Math.sqrt(d2)*8)*16384+i}
- const k=bKey.subarray(0,m).sort();for(let j=0;j<m;j++)bPut(BK[k[j]%16384],boxI.data,j*14);instSend(boxI,m)}
-function boxShadow(c,s,w){let m=0;const n=Math.min(BK.length,MAXB);for(let i=0;i<n;i++){const b=BK[i];if(b.hid)continue;const x=b.p[0]-c[0],y=b.p[1]-c[1],z=b.p[2]-c[2],a=x*s[0]+y*s[1]+z*s[2],r=b.h[0]+b.h[1]+b.h[2]+w*1.42;if(x*x+y*y+z*z-a*a<r*r)bPut(b,boxS.data,m++*14)}instSend(boxS,m)}
+const NEAR=[],FAR=[];
+function boxSort(){const E=CAM.eye,F=CAM.F;NEAR.length=FAR.length=0;const L=NEAR;for(const b of BK)if(!b.hid)L.push(b);
+ for(const C of CHUNK){C.d=Math.hypot(C.c[0]-E[0],C.c[1]-E[1],C.c[2]-E[2]);if(!seen(C.c,C.r))continue;if(C.d<C.r+330){for(const B of C.B)if(!B.on)for(const b of B.bx)L.push(b)}else FAR.push(C)}FAR.sort((a,b)=>a.d-b.d);
+ const th=Math.tan(CAM.fov*D/2),half=Math.min(1.5,Math.atan(th*Math.hypot(1,cv.width/cv.height))+.12),ct=Math.cos(half),sn=Math.sin(half);let m=0;
+ for(let i=0;i<L.length&&m<MAXB;i++){const b=L[i],x=b.p[0]-E[0],y=b.p[1]-E[1],z=b.p[2]-E[2],r=b.h[0]+b.h[1]+b.h[2],a=x*F[0]+y*F[1]+z*F[2],d2=x*x+y*y+z*z;if(Math.sqrt(Math.max(0,d2-a*a))*ct-a*sn>r)continue;const e0=Math.max(0,Math.abs(x)-b.h[0]),e1=Math.max(0,Math.abs(y)-b.h[1]),e2=Math.max(0,Math.abs(z)-b.h[2]);bKey[m++]=Math.floor(Math.sqrt(e0*e0+e1*e1+e2*e2)*8)*32768+i}
+ const k=bKey.subarray(0,m).sort();for(let j=0;j<m;j++)bPut(L[k[j]%32768],boxI.data,j*14);instSend(boxI,m)}
+function boxShadow(c,s,w){let m=0;const one=b=>{const x=b.p[0]-c[0],y=b.p[1]-c[1],z=b.p[2]-c[2],a=x*s[0]+y*s[1]+z*s[2],r=b.h[0]+b.h[1]+b.h[2]+w*1.42;if(m<MAXB&&x*x+y*y+z*z-a*a<r*r)bPut(b,boxS.data,m++*14)};
+ for(const b of BK)if(!b.hid)one(b);for(const C of CHUNK)if(Math.hypot(C.c[0]-c[0],C.c[2]-c[2])<C.r+w+700)for(const B of C.B)if(!B.on)for(const b of B.bx)one(b);instSend(boxS,m)}
 function instSend(I,n){I.c=n;gl.bindBuffer(gl.ARRAY_BUFFER,I.b);if(n)gl.bufferData(gl.ARRAY_BUFFER,I.data.subarray(0,n*14),gl.STREAM_DRAW)}
 function boxUp(){if(bFull){bFull=false;instUp(boxI,BK,bPut);return}const n=Math.min(BK.length,MAXB);for(const i of bAct)if(i<n)bPut(BK[i],boxI.data,i*14);boxI.c=n;gl.bindBuffer(gl.ARRAY_BUFFER,boxI.b);if(n)gl.bufferData(gl.ARRAY_BUFFER,boxI.data.subarray(0,n*14),gl.STREAM_DRAW)}
 /* 큰 건물 조각은 튕겨 나갈 때 작은 조각으로 깨진다 */
@@ -556,7 +587,7 @@ function place(p,t){if(!(p.fly&&t>0)){const br=p.pose&&p.pose.brake;p.pose=poseO
 function bbox(p){const b=p.box;b[0]=b[2]=b[4]=1e9;b[1]=b[3]=b[5]=-1e9;for(let i=0;i<p.n;i++){if(!p.w[i])continue;if(p.x[i]<b[0])b[0]=p.x[i];if(p.x[i]>b[1])b[1]=p.x[i];if(p.y[i]<b[2])b[2]=p.y[i];if(p.y[i]>b[3])b[3]=p.y[i];if(p.z[i]<b[4])b[4]=p.z[i];if(p.z[i]>b[5])b[5]=p.z[i]}}
 function goSoft(p){if(p.soft)return;p.soft=true;const V=p.pose.V,w=p.fly?p.om:add(mul(p.pose.F,p.s.roll*D),[0,-(p.s.v<1?0:p.s.turn||0)*D,0]),P=p.pose.P;p.v0=len(V);p.pose.brake=p.v0<1;
  for(let i=0;i<p.n;i++){const r=[p.x[i]-P[0],p.y[i]-P[1],p.z[i]-P[2]],c=cross(w,r);p.vx[i]=V[0]+c[0];p.vy[i]=V[1]+c[1];p.vz[i]=V[2]+c[2]}p.sec.forEach(q=>q.v=V.slice())}
-function touchSoon(p,m){const b=p.box;for(let i=0;i<p.n;i++){if(!p.w[i])continue;const h=Math.max(0,hAt(p.x[i],p.z[i]));if(p.y[i]-p.B.nr[i]<h+m*.25+.05)return true}
+function touchSoon(p,m){if(S.map){wakeNear(p);cityTrees(p.x[0],p.z[0])}const b=p.box;for(let i=0;i<p.n;i++){if(!p.w[i])continue;const h=Math.max(0,hAt(p.x[i],p.z[i]));if(p.y[i]-p.B.nr[i]<h+m*.25+.05)return true}
  if(b[1]+m>bBox[0]&&b[0]-m<bBox[1]&&b[5]+m>bBox[2]&&b[4]-m<bBox[3]&&b[2]<bBox[4]){for(let i=0;i<p.n;i+=2){const l=bGrid.get(gk(p.x[i],p.z[i]));if(l)for(const k of l)if(p.y[i]<BK[k].p[1]+BK[k].h[1]+3)return true}}
  for(let i=0;i<p.n;i+=3)if(p.y[i]<hAt(p.x[i],p.z[i])+14){const l=tGrid.get(gk(p.x[i],p.z[i]));if(l)return true}
  for(const o of PL)if(o!==p){const c=o.box;if(b[0]-m<c[1]&&b[1]+m>c[0]&&b[2]-m<c[3]&&b[3]+m>c[2]&&b[4]-m<c[5]&&b[5]+m>c[4])return true}return false}
@@ -705,7 +736,7 @@ let acc=0;
 function substep(){G.sub++;G.t+=H;const tk=G.sub%TK===0;let soft=0;
  for(const p of PL){if(p.soft){soft++;if(p.still>60&&!(p.fly&&!p.lost&&(KEYS.KeyW||TCH.t>0)))continue;stepPlane(p)}else if(tk){if(p.fly)flyRigid(p,H*TK);place(p,G.t);secFrames(p);if(touchSoon(p,Math.max(.6,len(p.pose.V)/60*1.3+(PL.length>1?p.B.T.v/200:0)))){if(p.fly||len(p.pose.V)>1||PL.some(o=>o!==p&&o.soft))goSoft(p)}}}
  if(PL.length>1){const[a,b]=PL;if(a.soft&&b.soft)planeVsPlane(a,b)}
- if(tk){FL=[0,0,0,0];for(const p of PL)if(p.soft)tickPlane(p);if(FL[3]>0){for(let k=0;k<3;k++)fireL[k]=FL[k]/FL[3]+(k===1?3:0);fireL[3]=lerp(fireL[3],Math.min(14,FL[3]*2.2),.1)}else fireL[3]*=.97;
+ if(tk){FL=[0,0,0,0];for(const p of PL)if(p.soft){if(S.map)wakeNear(p);tickPlane(p)}if(FL[3]>0){for(let k=0;k<3;k++)fireL[k]=FL[k]/FL[3]+(k===1?3:0);fireL[3]=lerp(fireL[3],Math.min(14,FL[3]*2.2),.1)}else fireL[3]*=.97;
   stepCars(H*TK);hitCars();stepBlocks(H*TK);if(G.first>=0){const g=Math.max(...PL.map(p=>p.gNow||0));G.gh.push(g)}
   if(G.pcs&&G.sub%60===0){G.pcs=false;G.pieces=PL.reduce((a,p)=>a+pieces(p),0)}
   if(!G.end&&G.first>=0&&PL.every(p=>!p.soft||p.stop!=null)){G.end=true}}
@@ -723,7 +754,7 @@ const CAM={yaw:2.2,pit:.22,d:75,t:[0,50,0],eye:[0,60,0],fov:50,F:[1,0,0],R:[0,0,
 function frameCam(){const T=TYPES[S.planes[0].type];CAM.d=Math.max(T.L,T.wing.span)*(innerWidth<900?2.6:1.95);CAM.yaw=S.planes[0].yaw*D+2.45;CAM.pit=.2;CAM.off=[0,0,0];CAM.cd=null;CAM.cy=CAM.cp=0}
 /* 도시: 건물이 앞을 가리면 카메라를 조금씩 위로 올린다 */
 let camUp=0;
-function camBlocked(e){const t=CAM.t,d=sub(e,t),L=len(d),n=Math.min(40,Math.ceil(L/4));for(let i=n;i>1;i--){const k=i/n,x=t[0]+d[0]*k,y=t[1]+d[1]*k,z=t[2]+d[2]*k;if(L*k<9)break;const l=bGrid.get(gk(x,z));if(l)for(const j of l){const b=BK[j];if(!b.on&&b.city&&Math.abs(x-b.p[0])<b.h[0]+.8&&Math.abs(y-b.p[1])<b.h[1]+.8&&Math.abs(z-b.p[2])<b.h[2]+.8)return true}}return false}
+function camBlocked(e){const t=CAM.t,d=sub(e,t),L=len(d),n=Math.min(40,Math.ceil(L/4));for(let i=n;i>1;i--){const k=i/n,x=t[0]+d[0]*k,y=t[1]+d[1]*k,z=t[2]+d[2]*k;if(L*k<9)break;const c=CELL.get(ck(Math.floor(x/96),Math.floor(z/96)));if(c)for(const B of c.L)if(!B.on&&y<B.ht+5&&Math.abs(x-B.x)<B.w/2+.8&&Math.abs(z-B.z)<B.d/2+.8)return true;const l=bGrid.get(gk(x,z));if(l)for(const j of l){const b=BK[j];if(!b.on&&b.city&&Math.abs(x-b.p[0])<b.h[0]+.8&&Math.abs(y-b.p[1])<b.h[1]+.8&&Math.abs(z-b.p[2])<b.h[2]+.8)return true}}return false}
 function camClear(dt){const d=sub(CAM.eye,CAM.t),L=len(d),a=Math.atan2(d[2],d[0]),p=Math.asin(clamp(d[1]/L,-1,1)),at=u=>{const q=Math.min(1.5,p+u);return add(CAM.t,[Math.cos(a)*Math.cos(q)*L,Math.sin(q)*L,Math.sin(a)*Math.cos(q)*L])};
  if(camBlocked(at(camUp)))camUp=Math.min(1.5-p,camUp+dt*2.2);else if(camUp>0&&!camBlocked(at(Math.max(0,camUp-.12))))camUp=Math.max(0,camUp-dt*.6);if(camUp>.001)CAM.eye=at(camUp)}
 function camera(dt){let t=null,k=1-Math.exp(-dt*9),i=G.cam==='other'&&PL[1]?1:0;const p=PL[i],c=p.soft?ctr(p):p.pose.P;CAM.fov=50;
@@ -750,11 +781,11 @@ function drawPlane(p,P,cut){const B=p.B,u=P.u;if(u.uLiv){gl.activeTexture(gl.TEX
  if(u.uLiv){const l=liv(p);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,l.t);gl.uniform1i(u.uLiv,1);gl.uniform4fv(u.uLR,l.r);gl.uniform1i(u.uView,G.cam==='cabin'&&G.view===1?0:G.view);gl.uniform1f(u.uMil,B.T.mil?1:0)}gl.bindVertexArray(B.mesh.v);const all=P!==PMS&&(G.view===1||G.view===3||G.cam==='cabin'||p.broke||p.hole);gl.drawElements(gl.TRIANGLES,all?B.mesh.n:B.mesh.ext,gl.UNSIGNED_INT,0)}
 const LT={};function liv(p){const k=p.s.type+p.idx;if(LT[k])return LT[k];const ks=Object.keys(LT);if(ks.length>3){const o=ks.find(q=>!PL.some(r=>r.s.type+r.idx===q));if(o){gl.deleteTexture(LT[o].t);delete LT[o]}}return LT[k]=liveryTex(p.B.T,p.idx)}
 function instUp(I,list,f){let n=0;for(const b of list){if(n*14+14>I.data.length)break;f(b,I.data,n*14);n++}I.c=n;gl.bindBuffer(gl.ARRAY_BUFFER,I.b);if(n)gl.bufferData(gl.ARRAY_BUFFER,I.data.subarray(0,n*14),gl.STREAM_DRAW)}
-function drawInst(sh){const boxI=sh&&S.map?boxS:boxI0;gl.enable(gl.CULL_FACE);if(carI.c){gl.bindVertexArray(carI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,carI.n,carI.c)}if(boxI.c){gl.bindVertexArray(boxI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,boxI.n,boxI.c)}gl.disable(gl.CULL_FACE)}
+function drawInst(sh){const boxI=sh&&S.map?boxS:boxI0;gl.enable(gl.CULL_FACE);if(carI.c){gl.bindVertexArray(carI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,carI.n,carI.c)}if(boxI.c){gl.bindVertexArray(boxI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,boxI.n,boxI.c)}if(!sh&&S.map)for(const C of FAR)if(C.I.c){gl.bindVertexArray(C.I.v);gl.drawArraysInstanced(gl.TRIANGLES,0,C.I.n,C.I.c)}gl.disable(gl.CULL_FACE)}
 function lines(a){if(!a.length)return;gl.useProgram(PL_.p);gl.uniformMatrix4fv(PL_.u.uVP,false,VP);gl.bindVertexArray(lineV);gl.bindBuffer(gl.ARRAY_BUFFER,lineB);const f=new Float32Array(a.slice(0,7*9000));gl.bufferData(gl.ARRAY_BUFFER,f,gl.STREAM_DRAW);gl.drawArrays(gl.LINES,0,f.length/7)}
 const pB=new Float32Array(4096*10);
 function render(){resize();const L=TOD[G.tod],sun=nrm(L.s);for(const p of PL)upTex(p);
- if(S.map){boxSort();bFull=true}else if(bDirty){bDirty=false;boxUp()}carUp();
+ if(S.map){cityTrees(CAM.t[0],CAM.t[2]);boxSort();bFull=true}else if(bDirty){bDirty=false;boxUp()}carUp();
  if(tDirty||++tFr>12){tDirty=false;tFr=0;instUp(treeI,TREES.filter(t=>{const dx=t.b[0]-CAM.eye[0],dy=t.b[1]-CAM.eye[1],dz=t.b[2]-CAM.eye[2],d=dx*dx+dy*dy+dz*dz;return d<2200*2200&&(d<14400||dx*CAM.F[0]+dy*CAM.F[1]+dz*CAM.F[2]>Math.sqrt(d)*.45)}),(t,d,k)=>{d.set(t.p,k);d.set(t.q,k+3);d[k+7]=d[k+9]=t.h*.26;d[k+8]=t.h/2;const q=h2(t.b[0]*7,t.b[2]*7);d[k+10]=.045+q*.03;d[k+11]=.075+q*.035;d[k+12]=.025;d[k+13]=0})}
  // 그림자
  const fp=G.cam==='hit'?CAM.t:PL[G.cam==='other'&&PL[1]?1:0].soft?ctr(PL[G.cam==='other'&&PL[1]?1:0]):PL[G.cam==='other'&&PL[1]?1:0].pose.P,gy=Math.max(0,hAt(fp[0],fp[2])),w=clamp(Math.max(PL[0].B.half*1.5,CAM.d*.7),18,170);let f=mul(sun,-1),alt=fp[1]-gy,cen=alt<w*1.2?fp:fp;const r=nrm(cross(f,UP)),up=cross(r,f);const far=Math.min(900,alt/Math.max(.15,sun[1])+w*2+50);
@@ -765,7 +796,7 @@ function render(){resize();const L=TOD[G.tod],sun=nrm(L.s);for(const p of PL)upT
  VP=matVP(CAM.F,CAM.R,CAM.U,CAM.eye,persp(CAM.fov,cv.width/cv.height,CAM.near,14000));gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,shTex);
  common(PM_);for(const p of PL){const s=p.soft?p.sec[p.B.fus.first+(p.B.fus.n>>1)]:null,Rz=s?qrot(s.q,[0,0,1]):p.pose.R,c=s?s.c:p.pose.P;drawPlane(p,PM_,G.cam==='cabin'?0:dot(sub(CAM.eye,c),Rz)>0?1:-1)}
  common(PB);gl.uniform1f(PB.u.uTree,0);gl.uniform1f(PB.u.uNight,G.tod===2?1:G.tod===1?.35:0);drawInst();gl.uniform1f(PB.u.uTree,1);gl.bindVertexArray(treeI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,treeI.n,treeI.c);
- common(PG);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,scT);gl.uniform1i(PG.u.uScar,0);gl.uniform1f(PG.u.uCity,S.map?1:0);gl.uniform2fv(PG.u.uSO,scO);for(const t of TILES)if(seen(t.c,t.r)){const d=Math.max(0,len(sub(t.c,CAM.eye))-t.r),l=d<900?0:d<2200?1:2;gl.bindVertexArray(t.va[l]);gl.drawElements(gl.TRIANGLES,LODI[l].n,gl.UNSIGNED_SHORT,0)}
+ common(PG);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,scT);gl.uniform1i(PG.u.uScar,0);gl.uniform1f(PG.u.uCity,S.map?1:0);gl.uniform1i(PG.u.uCM,5);if(cmT){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,cmT);gl.activeTexture(gl.TEXTURE0)}gl.uniform2fv(PG.u.uSO,scO);for(const t of TILES)if(seen(t.c,t.r)){const d=Math.max(0,len(sub(t.c,CAM.eye))-t.r),l=d<900?0:d<2200?1:2;gl.bindVertexArray(t.va[l]);gl.drawElements(gl.TRIANGLES,LODI[l].n,gl.UNSIGNED_SHORT,0)}
  common(PW);gl.bindVertexArray(waterV);gl.drawArrays(gl.TRIANGLES,0,6);
  common(PK);const t=Math.tan(CAM.fov*D/2),a=cv.width/cv.height;gl.uniform3fv(PK.u.uR,mul(CAM.R,t*a));gl.uniform3fv(PK.u.uU,mul(CAM.U,t));gl.uniform3fv(PK.u.uF,CAM.F);gl.depthFunc(gl.LEQUAL);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthFunc(gl.LESS);
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
@@ -832,13 +863,13 @@ const SCN=[
 function setCtl(v){S.ctl=v;G.cam=v?'chase':'follow';$('#cam').value=G.cam}
 $$('#ctl button').forEach(b=>b.onclick=()=>{setCtl(+b.dataset.c);if(!S.ctl&&S.scn<2)loadScn(2);else if(S.ctl&&S.scn>1)loadScn(0);else{reset();ui();save()}});
 /* 고른 상황을 도시로 옮긴다: 떨어질 자리가 도시 가운데가 되게 */
-function toCity(i){if(i===1)return;const a=S.planes[0];let e=[a.x,0,a.z];if(i===0){const dx=CY.x-CY.R-1500-a.x,dz=CY.z+100-a.z;a.x+=dx;a.z+=dz;a.y=260;return}
+function toCity(i){if(i===1)return;const a=S.planes[0];let e=[a.x,0,a.z];if(i===0){const dx=CY.x-1900-a.x,dz=CY.z+100-a.z;a.x+=dx;a.z+=dz;a.y=260;return}
  if(i!==7&&a.v>1){const low=a.gear?-buildType(a.type).wheelY:TYPES[a.type].h;for(let t=0;t<60;t+=.05){const o=poseOf(a,t);e=o.P;if(o.P[1]-low<4+(i===2||i===5||i===11?16:0))break}}
  const road=i===3||i>=8&&i<=10,q=[CY.x+(road?-60:-30),CY.z+(road?0:-30)];if(i===8){e=[a.x,0,a.z];q[0]=CY.x-330}if(i===7){e=[a.x+a.v/3.6*3.4,0,a.z];q[0]=CY.x-350;q[1]=CY.z-350;a.y=220}
- const dx=q[0]-e[0],dz=q[1]-e[2],hs=S.planes.map(altOf);S.planes.forEach((s,k)=>{s.x+=dx;s.z+=dz;s.y=wheelH(s)+Math.max(0,hAt(s.x,s.z))+hs[k]});if(i===9||i===10){const o=S.objs[0];o.x+=dx;o.z+=dz}}
+ const dx=q[0]-e[0],dz=q[1]-e[2],hs=S.planes.map(altOf);S.planes.forEach((s,k)=>{s.x+=dx;s.z+=dz;s.y=wheelH(s)+Math.max(0,hAt(s.x,s.z))+hs[k]});if((i===4||i===6||i===11)&&hs[0]<100){const u=(100-hs[0])/Math.tan(-a.gam*D);a.x-=Math.cos(a.yaw*D)*u;a.z-=Math.sin(a.yaw*D)*u;a.y+=100-hs[0]}if(i===9||i===10){const o=S.objs[0];o.x+=dx;o.z+=dz}}
 const CITYN={2:'도시로 추락',3:'도로에 바퀴 없이 착륙',4:'꼬리가 건물에 걸림',6:'큰 비행기 비상 착륙',8:'도로에서 두 대 충돌'};
 function scnNames(){[...$('#scn').options].forEach((o,i)=>{if(SCN[i]){o.textContent=S.map&&CITYN[i]||SCN[i][0];o.hidden=o.disabled=!!S.map&&i===5}})}
-function loadScn(i){if(S.map&&i===5)i=2;S.scn=i;if(i<2&&!S.ctl)setCtl(1);const[p,o,m]=SCN[i][1]();S.meet=m||null;S.planes=p.map(a=>({...a}));S.objs=o.map(a=>({...a}));sel=0;if(S.map)toCity(i);aim();reset();frameCam();CAM.t=PL[0].pose.P.slice();ui();save()}
+function loadScn(i){setLand(S.map?1:0);if(S.map)makeCity();if(S.map&&i===5)i=2;S.scn=i;if(i<2&&!S.ctl)setCtl(1);const[p,o,m]=SCN[i][1]();S.meet=m||null;S.planes=p.map(a=>({...a}));S.objs=o.map(a=>({...a}));sel=0;if(S.map)toCity(i);aim();reset();frameCam();CAM.t=PL[0].pose.P.slice();ui();save()}
 /* ───────── 화면 글씨와 단추 ───────── */
 let sel=0;const SL=[['v','속도',0,1100,5,s=>s.v+' km/h'],['alt','높이',0,2500,1,s=>Math.round(altOf(s))+' m'],['gam','오르내림',-85,40,1,s=>s.gam+'°'],['yaw','방향',-180,180,1,s=>s.yaw+'°'],['att','기수 들기',-20,30,1,s=>s.att+'°'],['bank','돌린 각도',-180,180,1,s=>s.bank+'°'],['roll','통 구르기',-240,240,5,s=>Math.round(s.roll)+'°/초'],['fuel','연료',0,100,5,s=>s.fuel+' %']];
 const KEY='plane-crash-3d-v1';function save(){try{localStorage.setItem(KEY,JSON.stringify({c:S.ctl,p:S.planes,o:S.objs,s:S.scn,m:S.meet,g:S.map||0}))}catch(e){}}
