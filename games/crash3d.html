@@ -72,7 +72,7 @@ const TUNE={ // 조절값
  injG:16,deathG:42, // 다침, 사망 기준 충격
  gearG:3.6, // 바퀴 다리 힘
  aero:1,rip:.7,rip2:4, // 이만큼 남으면 마저 찢어짐, 구겨졌다 당겨지면 찢어지는 정도
- muRun:.32,muGrass:.8,maxPart:2600};
+ muRun:.32,muGrass:.8,maxPart:2600,boomV:7};
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
 const clamp=(x,a,b)=>x<a?a:x>b?b:x,lerp=(a,b,t)=>a+(b-a)*t,sst=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
 const D=Math.PI/180,g0=9.81;
@@ -242,10 +242,10 @@ function buildType(id){if(CACHE[id])return CACHE[id];
   for(let r=0;r<rows;r++){const s=lerp(cab[0],cab[1],(r+.5)/rows),A=at(s);let z=-span/2;abr.forEach((n,k)=>{for(let q=0;q<n;q++){const zc=z+wid/2;z+=wid;if(seats.length>=max)continue;
     const p=X([-s,fy,zc]);seats.push({p,sec:A.sc[2]<.5?A.sc[0]:A.sc[1]});const c=CL[Math.floor(h2(r*7+q,k*31+n)*6)],hw=wid*.44;
     box(add(p,[0,.4,0]),[.22,.06,hw],[.16,.23,.38],6,A);box(add(p,[-.27,.76,0]),[.05,.4,hw],[.14,.21,.36],6,A,.18);
-    box(add(p,[-.12,.72,0]),[.11,.27,hw*.72],c,6,A);box(add(p,[.12,.52,0]),[.24,.08,hw*.6],[.17,.18,.22],6,A);box(add(p,[.34,.24,0]),[.06,.22,hw*.5],[.17,.18,.22],6,A);
+    box(add(p,[-.12,.72,0]),[.11,.27,hw*.72],c,6.3,A);box(add(p,[.12,.52,0]),[.24,.08,hw*.6],[.17,.18,.22],6.3,A);box(add(p,[.34,.24,0]),[.06,.22,hw*.5],[.17,.18,.22],6.3,A);
     ball(add(p,[-.12,1.13,0]),.115,[.78,.61,.49],A);ball(add(p,[-.15,1.165,0]),.118,[.13,.1,.09],A)}z+=Math.max(.42,T.rows<3?.1:.42)});}
   for(let i=0;i<ns-1;i++){const s=(sx(i)+sx(i+1))/2;if(s<cab[0]-3||s>cab[1]+2)continue;const w=Math.min(fusPt(T,s,1.8)[2],fusPt(T,sx(i),1.8)[2],fusPt(T,sx(i+1),1.8)[2])*.93;box(X([-s,fy-.05,0]),[(sx(i+1)-sx(i))/2,.05,w],[.42,.43,.45],6,at(s))}}
- function ball(c,r,col,A){const b=V.length/22;for(let i=0;i<=5;i++)for(let j=0;j<=7;j++){const a=i/5*Math.PI,t=j/7*2*Math.PI,n=[Math.sin(a)*Math.cos(t),Math.cos(a),Math.sin(a)*Math.sin(t)];vert(add(c,mul(n,r)),n,[0,0,0,0],A.sc,1,A.pan,0,6,col)}for(let i=0;i<5;i++)for(let j=0;j<7;j++){const k=b+i*8+j;I.push(k,k+1,k+8,k+1,k+9,k+8)}}
+ function ball(c,r,col,A){const b=V.length/22;for(let i=0;i<=5;i++)for(let j=0;j<=7;j++){const a=i/5*Math.PI,t=j/7*2*Math.PI,n=[Math.sin(a)*Math.cos(t),Math.cos(a),Math.sin(a)*Math.sin(t)];vert(add(c,mul(n,r)),n,[0,0,0,0],A.sc,1,A.pan,0,6.3,col)}for(let i=0;i<5;i++)for(let j=0;j<7;j++){const k=b+i*8+j;I.push(k,k+1,k+8,k+1,k+9,k+8)}}
  if(!T.mil){cabin(T.cab,T.rows,T.seat,T.id==='c172'?-.5:T.id==='a380'?-1.35:-T.h*.28,T.up?T.pax-T.up.rows*T.up.seat.reduce((a,b)=>a+b,0):T.pax);if(T.up)cabin(T.up.cab,T.up.rows,T.up.seat,T.up.y,T.pax)}
  else cabin(T.cab,1,[1],-.3,1);
  const nL=links.length,o={T,xc,N,mass:Float64Array.from(mass),nr:Float64Array.from(nr),secs,bays,panels,seats,wheels,nL,fus,W,engs};
@@ -257,7 +257,7 @@ function buildType(id){if(CACHE[id])return CACHE[id];
  o.sp=panels.map(p=>({c:mul(add(add(N[p.a],N[p.b]),add(N[p.c],N[p.d])),.25)}));
  for(let i=0;i<o.mass.length;i++)o.mass[i]=Math.max(o.mass[i],M*.0004);
  o.wheelY=gr.y;o.half=Math.max(T.L,T.wing.span)*.55;
- {const a=[],b=[];for(let i=0;i<I.length;i+=3)(V[I[i]*22+17]===6?b:a).push(I[i],I[i+1],I[i+2]);o.mesh=meshVAO(V,a.concat(b));o.mesh.ext=a.length}if(N.length>1024||panels.length+bays.length>1024||secs.length>1024)console.error('너무 많음',N.length,panels.length);
+ {const a=[],b=[];for(let i=0;i<I.length;i+=3)(V[I[i]*22+17]>=6&&V[I[i]*22+17]<6.5?b:a).push(I[i],I[i+1],I[i+2]);const l1=lodIdx(V,a,.12),l2=lodIdx(V,a,.35),all=a.concat(b);o.mesh=meshVAO(V,all.concat(l1,l2));o.mesh.n=all.length;o.mesh.ext=a.length;o.mesh.lod=[[0,a.length],[all.length,l1.length],[all.length+l1.length,l2.length]]}if(N.length>1024||panels.length+bays.length>1024||secs.length>1024)console.error('너무 많음',N.length,panels.length);
  return CACHE[id]=o}
 /* ───────── 그림(WebGL2) ───────── */
 const cv=$('#c'),ov=$('#o'),ox=ov.getContext('2d'),gl=cv.getContext('webgl2',{antialias:false,powerPreference:'high-performance'});
@@ -276,7 +276,7 @@ vec3 lit(vec3 alb,vec3 n,vec3 w,float spec,float gl){vec3 v=normalize(uEye-w);fl
  vec3 L=uFireP-w;float d2=dot(L,L);c+=alb*uFireC*max(dot(n,normalize(L))*.6+.4,0.)*60./(d2+60.);return c;}
 vec3 tone(vec3 c){c*=.95;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);return pow(clamp(c,0.,1.),vec3(1./2.2));}
 `;
-const VPLANE=`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 aI;layout(location=3)in vec4 aS;layout(location=4)in vec4 aM;layout(location=5)in vec4 aC;
+const VPLANE=`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 aI;layout(location=3)in vec4 aS;layout(location=4)in vec4 aM;layout(location=5)in vec4 aC;uniform vec4 uPk;uniform float uEmp;
 uniform mat4 uVP;uniform sampler2D uD;uniform float uSpin,uGear,uHurt;uniform int uView;out vec3 vR,vW,vN,vC;out vec4 vX;flat out float vMat;flat out float vTorn;
 vec4 T(float x,int y){return texelFetch(uD,ivec2(int(x+.5),y),0);}
 vec3 qr(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+v*q.w);}
@@ -291,8 +291,9 @@ void main(){vec3 r=aP,p,n;vec4 st=vec4(0);float pan=aM.y;if(pan>=0.)st=T(pan,5);
   float u=aS.z;if(st.x>.5)u=step(.5,u);p=mix(rg(aS.x,r),rg(aS.y,r),u);n=qr(u<.5?T(aS.x,3):T(aS.y,3),aN);}
  else if(md==2){p=T(aI.x,0).xyz+qr(T(aS.x,3),r-T(aI.x,1).xyz);n=qr(T(aS.x,3),aN);}
  else{float v=aS.w;vec4 q=T(aS.x,3);vec3 b=mix(T(aI.x,1).xyz,T(aI.y,1).xyz,v);if(st.x>.5)p=T(aI.x,0).xyz+qr(q,r-T(aI.x,1).xyz);else p=mix(T(aI.x,0).xyz,T(aI.y,0).xyz,v)+qr(q,r-b);n=qr(q,aN);}
+ float pc=cos(uPk.w),ps=sin(uPk.w);p=vec3(p.x*pc-p.z*ps,p.y,p.x*ps+p.z*pc)+uPk.xyz;n=vec3(n.x*pc-n.z*ps,n.y,n.x*ps+n.z*pc);
  vR=aP;vW=p;vN=n;vC=aC.rgb;vX=vec4(crum,st.y,st.z,0.);vMat=aM.w;gl_Position=uVP*vec4(p,1.);
- if((md==0&&st.x>1.5)||(aM.w>7.5&&uGear<.5))gl_Position=vec4(2,2,2,1);}`;
+ if((md==0&&st.x>1.5)||(aM.w>7.5&&uGear<.5)||(uEmp>.5&&aM.w>6.2&&aM.w<6.4))gl_Position=vec4(2,2,2,1);}`;
 const PM_=prog(VPLANE,COM+`in vec3 vR,vW,vN,vC;in vec4 vX;flat in float vMat;flat in float vTorn;uniform sampler2D uLiv;uniform vec4 uLR;uniform vec3 uTail;uniform int uView;uniform float uCutS,uMil;out vec4 o;
 void main(){int m=int(vMat+.5);bool front=gl_FrontFacing;if(uView==1&&(m==0)&&vR.z*uCutS>-.05)discard;
  if(uView==3&&(m<3||m==7)&&fract((gl_FragCoord.x+gl_FragCoord.y)*.25)<.75)discard;
@@ -338,11 +339,11 @@ void main(){vec3 n=normalize(vN);vec2 p=vW.xz;mat2 rt=mat2(.8,.6,-.6,.8);X=dFdx(
  vec3 gr=mix(vec3(.085,.12,.04),vec3(.17,.17,.075),smoothstep(.3,.65,a));gr*=.7+.55*b+.25*(f-.5)*exp(-dist*.006);vec3 rock=mix(vec3(.2,.19,.17),vec3(.12,.115,.11),fbG(p*.06+vW.y*.05,.08))*(.75+.5*b);
  float hi=smoothstep(120.,420.,vW.y+a*120.);vec3 forest=vec3(.035,.06,.025)*(.6+.9*nsG(p*.35,.35));c=mix(gr,forest,smoothstep(14.,40.,vW.y)*(1.-hi*.6));c=mix(c,rock,smoothstep(.86,.72,n.y+(b-.5)*.12));
  if(vW.y<3.2)c=mix(c,vec3(.24,.22,.18)*(.7+.5*b),smoothstep(3.2,2.4,vW.y));
- as=max(bx(p,vec2(0),vec2(1560.,30.)),max(bx(p,vec2(0,-150),vec2(1500.,11.)),max(bx(p,vec2(-1450,-75),vec2(14.,75.)),max(bx(p,vec2(1450,-75),vec2(14.,75.)),bx(p,vec2(0,-255),vec2(560.,95.))))));
- if(as>0.){vec3 k=vec3(.105,.108,.112)*(.8+.3*b+.12*f);if(p.y<-161.&&q.x<560.){k=vec3(.21,.21,.205)*(.85+.25*b);vec2 j=abs(fract(p/7.5)-.5);k*=1.-.25*smoothstep(.49,.5,max(j.x,j.y));}
+ q.y=min(q.y,abs(p.y+770.));bool ap=p.y<-161.&&p.y>-609.&&q.x<1300.;as=max(max(bx(p,vec2(0),vec2(1560.,30.)),bx(p,vec2(0,-770),vec2(1560.,30.))),max(max(bx(p,vec2(0,-150),vec2(1500.,11.)),bx(p,vec2(0,-620),vec2(1500.,11.))),max(bx(vec2(q.x,p.y),vec2(1450,-385),vec2(14.,385.)),bx(p,vec2(0,-385),vec2(1300.,224.)))));
+ if(as>0.){vec3 k=vec3(.105,.108,.112)*(.8+.3*b+.12*f);if(ap){k=vec3(.21,.21,.205)*(.85+.25*b);vec2 j=abs(fract(p/7.5)-.5);k*=1.-.25*smoothstep(.49,.5,max(j.x,j.y));float e=abs(p.y+352.),gx=fract(p.x/84.),W=max(w.x,w.y),ln=0.;if(q.x<588.&&e>20.&&e<150.)ln=1.-smoothstep(.2,.2+W,abs(gx-.5)*84.);ln=max(ln,1.-smoothstep(.2,.2+W,abs(e-150.)));k=mix(k,vec3(.6,.42,.03),ln*.9);if(q.x<588.&&e>24.&&e<112.)k=mix(k,vec3(.55,.5,.48),1.-smoothstep(.12,.12+W,min(gx,1.-gx)*84.));}
   if(q.y<30.){k*=1.-.45*textureGrad(uNz,vec2(p.x*.01,p.y*.5)/8.,vec2(X.x*.01,X.y*.5)/8.,vec2(Y.x*.01,Y.y*.5)/8.).r*smoothstep(12.,0.,q.y)*smoothstep(1500.,1100.,q.x);float w=max(step(21.,q.y)*step(q.y,21.9),step(q.y,.45)*step(fract(p.x/60.),.5)*step(q.x,1380.));
    w=max(w,step(1410.,q.x)*step(q.x,1455.)*step(3.,q.y)*step(q.y,20.)*step(fract(q.y/3.4),.55));w=max(w,step(1080.,q.x)*step(q.x,1125.)*step(6.,q.y)*step(q.y,14.));w=max(w,step(1495.,q.x)*step(q.x,1498.)*step(q.y,22.));k=mix(k,vec3(.72),w*(.65+.3*b)*step(q.x,1500.));}
-  else if(abs(p.y+150.)<.35)k=vec3(.6,.42,.03);c=mix(c,k,as);sp=.08;}
+  else if(!ap&&min(abs(p.y+150.),abs(p.y+620.))<.35||!ap&&abs(q.x-1450.)<.35)k=vec3(.6,.42,.03);c=mix(c,k,as);sp=.08;}
  }else{
   bool park=me>1.5&&me<2.5;vec3 pv=vec3(.27,.265,.25)*(.8+.3*b);vec2 t=abs(fract(p/1.5)-.5);pv*=1.-.22*smoothstep(.46,.5,max(t.x,t.y))*exp(-dist*.012);
   vec3 k=park&&m>12.?vec3(.09,.14,.045)*(.7+.6*b):pv;if(park&&m>12.&&(abs(d.x-d.y)<1.6||abs(length(d-vec2(48.))-17.)<1.5))k=vec3(.34,.29,.21);
@@ -367,6 +368,12 @@ const PP=prog(`layout(location=0)in vec4 iP;layout(location=1)in vec4 iC;layout(
 const PL_=prog(`layout(location=0)in vec3 aP;layout(location=1)in vec4 aC;uniform mat4 uVP;out vec4 c;void main(){c=aC;gl_Position=uVP*vec4(aP,1.);gl_Position.z-=.0004*gl_Position.w;}`,`in vec4 c;out vec4 o;void main(){o=vec4(c.rgb*c.a,c.a);}`);
 const buf=(d,t,u)=>{const b=gl.createBuffer();t=t||gl.ARRAY_BUFFER;gl.bindBuffer(t,b);gl.bufferData(t,d,u||gl.STATIC_DRAW);return b};
 const attr=(l,n,st,of,div)=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,st*4,of*4);if(div)gl.vertexAttribDivisor(l,1)};
+/* 세워 둔 비행기를 멀리서 볼 때: 화면 한 점보다 작은 g(m) 칸 안의 점을 하나로 합친 삼각형 목록 */
+function lodIdx(V,I,g){const n=V.length/22,cap=1<<Math.ceil(Math.log2(n*2)),tab=new Int32Array(cap).fill(-1),rep=new Int32Array(n).fill(-1),K=new Int32Array(n*5);
+ const key=i=>{const o=i*22,k=i*5;K[k]=Math.round(V[o]/g);K[k+1]=Math.round(V[o+1]/g);K[k+2]=Math.round(V[o+2]/g);K[k+3]=(Math.round(V[o+3]*1.4)+2)*25+(Math.round(V[o+4]*1.4)+2)*5+Math.round(V[o+5]*1.4)+2;K[k+4]=Math.round(V[o+17]*10)*4096+Math.round(V[o+18]*7)*256+Math.round(V[o+19]*7)*16+Math.round(V[o+20]*7);
+  let h=(Math.imul(K[k],73856093)^Math.imul(K[k+1],19349663)^Math.imul(K[k+2],83492791)^Math.imul(K[k+3],2654435)^Math.imul(K[k+4],40503))&(cap-1);for(;;){const j=tab[h];if(j<0){tab[h]=i;return i}const q=j*5;if(K[q]===K[k]&&K[q+1]===K[k+1]&&K[q+2]===K[k+2]&&K[q+3]===K[k+3]&&K[q+4]===K[k+4])return j;h=(h+1)&(cap-1)}};
+ const o=[],at=(i,a)=>K[rep[i]*5+a],same=(i,j)=>at(i,0)===at(j,0)&&at(i,1)===at(j,1)&&at(i,2)===at(j,2);
+ for(let i=0;i<I.length;i+=3){const a=I[i],b=I[i+1],c=I[i+2];for(const v of[a,b,c])if(rep[v]<0)rep[v]=key(v);if(same(a,b)||same(b,c)||same(a,c))continue;o.push(rep[a],rep[b],rep[c])}return o}
 function meshVAO(V,I){const v=gl.createVertexArray();gl.bindVertexArray(v);buf(new Float32Array(V));attr(0,3,22,0);attr(1,3,22,3);attr(2,4,22,6);attr(3,4,22,10);attr(4,4,22,14);attr(5,4,22,18);buf(new Uint32Array(I),gl.ELEMENT_ARRAY_BUFFER);gl.bindVertexArray(null);return{v,n:I.length}}
 const waterV=gl.createVertexArray();{gl.bindVertexArray(waterV);const S=9000;buf(new Float32Array([-S,-S,-S,S,S,-S,S,-S,-S,S,S,S]));attr(0,2,2,0)}
 const lineV=gl.createVertexArray(),lineB=(gl.bindVertexArray(lineV),buf(4*7*9000,0,gl.DYNAMIC_DRAW));attr(0,3,7,0);attr(1,4,7,3);
@@ -374,7 +381,7 @@ const partV=gl.createVertexArray(),partB=(gl.bindVertexArray(partV),buf(4*10*409
 const nzT=gl.createTexture();{const n=512,d=new Uint8Array(n*n*2),pn=(x,y,p)=>{const a=Math.floor(x),b=Math.floor(y),f=x-a,k=y-b,u=f*f*(3-2*f),v=k*k*(3-2*k),h=(i,j)=>h2((i%p+p)%p+p*31,(j%p+p)%p);return lerp(lerp(h(a,b),h(a+1,b),u),lerp(h(a,b+1),h(a+1,b+1),u),v)};for(let j=0;j<n;j++)for(let i=0;i<n;i++){let s=0,a=.5,p=8;for(let o=0;o<5;o++){s+=pn(i/n*p,j/n*p,p)*a;a*=.5;p*=2}d[(j*n+i)*2]=s*255;d[(j*n+i)*2+1]=pn(i/16,j/16,32)*255}
  gl.bindTexture(gl.TEXTURE_2D,nzT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,n,n,0,gl.RG,gl.UNSIGNED_BYTE,d);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,nzT);gl.activeTexture(gl.TEXTURE0)}
 function instMesh(P,max){const v=gl.createVertexArray();gl.bindVertexArray(v);buf(new Float32Array(P));attr(0,3,6,0);attr(1,3,6,3);const b=buf(4*14*max,0,gl.DYNAMIC_DRAW);attr(2,3,14,0,1);attr(3,4,14,3,1);attr(4,3,14,7,1);attr(5,4,14,10,1);return{v,b,n:P.length/6,data:new Float32Array(14*max),c:0}}
-const MAXB=9000;let boxI,treeI,carI,boxS;const boxP=[];{const P=boxP;for(const n of[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){const u=n[0]?[0,1,0]:[1,0,0],w=cross(n,u);for(const[s,t]of[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])P.push(n[0]+u[0]*s+w[0]*t,n[1]+u[1]*s+w[1]*t,n[2]+u[2]*s+w[2]*t,...n)}boxI=instMesh(P,MAXB);carI=instMesh(P,1700);boxS=instMesh(P,MAXB);
+const MAXB=9000;let boxI,treeI,carI,boxS;const boxP=[];{const P=boxP;for(const n of[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){const u=n[0]?[0,1,0]:[1,0,0],w=cross(n,u);for(const[s,t]of[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])P.push(n[0]+u[0]*s+w[0]*t,n[1]+u[1]*s+w[1]*t,n[2]+u[2]*s+w[2]*t,...n)}boxI=instMesh(P,MAXB);carI=instMesh(P,1800);boxS=instMesh(P,MAXB);
  const Q=[],cone=(y0,y1,r0,r1)=>{for(let k=0;k<7;k++){const a=k/7*6.283,b=(k+1)/7*6.283,p=(t,r,y)=>[Math.cos(t)*r,y,Math.sin(t)*r],A=p(a,r0,y0),B=p(b,r0,y0),C=p(b,r1,y1),E=p(a,r1,y1);for(const[q,t]of[[A,a],[B,b],[C,b],[A,a],[C,b],[E,a]])Q.push(...q,Math.cos(t),.45,Math.sin(t))}};cone(-1,-.55,.1,.09);cone(-.62,.1,1,.35);cone(-.1,.55,.78,.2);cone(.35,1,.5,0);treeI=instMesh(Q,6000)}
 // 그림자
 /* 화면 그리는 순서: 매끈한 윤곽(MSAA 4겹)으로 물체를 그림 → 한 겹으로 합침 → 연기·불 → 화면.
@@ -391,7 +398,7 @@ function mark(x,z,r,ch,amt){const cx=x-scO[0],cz=z-scO[1],a=Math.max(0,Math.floo
 function scarUp(all){if(all)scD=[0,SC-1,0,SC-1];if(!scD)return;const[a,b,c,d]=scD;gl.bindTexture(gl.TEXTURE_2D,scT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,SC);gl.texSubImage2D(gl.TEXTURE_2D,0,a,c,b-a+1,d-c+1,gl.RG,gl.UNSIGNED_BYTE,scar,(c*SC+a)*2);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);scD=null}
 /* 도색 */
 const LIV=[{name:'춘장항공',en:'CHUNJANG AIR',a:'#16456b',b:'#d9772b'},{name:'한빛에어',en:'HANBIT AIR',a:'#8c1f2d',b:'#e0b04a'}];
-function liveryTex(T,k){const W=4096,H=1024,c=document.createElement('canvas');c.width=W;c.height=H*2;const x=c.getContext('2d'),A=LIV[k],top=T.vt.h+T.h+.6,bot=-T.h-.4,sx=W/T.L,sy=H/(top-bot),B=buildType(T.id);
+function liveryTex(T,k,sc=1){const W=4096,H=1024,c=document.createElement('canvas');c.width=W*sc;c.height=H*2*sc;const x=c.getContext('2d'),A=LIV[k],top=T.vt.h+T.h+.6,bot=-T.h-.4,sx=W/T.L,sy=H/(top-bot),B=buildType(T.id);x.scale(sc,sc);
  for(let sd=0;sd<2;sd++){x.save();x.translate(0,sd?0:H);x.beginPath();x.rect(0,0,W,H);x.clip();// 텍스처 v는 아래→위. 위쪽 절반(sd=1)은 왼쪽 면
   const X=s=>(T.L-s)*sx,Y=y=>H-(y-bot)*sy;
   if(T.mil){x.fillStyle='#8b939b';x.fillRect(0,0,W,H);x.fillStyle='#717a83';x.fillRect(0,0,W,Y(-.1));x.fillStyle='#4d555d';x.fillRect(X(.9),0,W,H)}
@@ -422,14 +429,15 @@ const GN=400,GC=25,GO=-GN*GC/2;let GH;
 /* 도시 지도: 언덕 없이 평평하고 산 봉우리만 남긴 땅. 도로는 96 m마다(x, z가 96의 배수인 줄) */
 const CY={x:-192,z:1344,P:96};
 function rawH1(x,z){let h=4,m=Math.exp(-((x+100)**2/1500**2+(z+2500)**2/800**2)),m2=Math.exp(-((x+3600)**2/900**2+(z-1500)**2/1700**2));m=Math.max(0,m-.25)/.75;m2=Math.max(0,m2-.25)/.75;if(m+m2>0){const r=1-Math.abs(fbm(x*.0021+3,z*.0021,5)*2-.95);h+=(m*620+m2*380)*(.35+.75*r)}
- const s=sst(120,700,Math.abs(z)),c=x-1705-s*(fbm(z*.002,3,3)-.45)*420;if(c>0)h=lerp(h,-16,sst(0,lerp(26,260,s),c));return h}
-function rawH(x,z){const flat=Math.max(sst(420,900,Math.abs(z+80)),sst(1750,2500,-x)),n=fbm(x*.0017+5,z*.0017+9,4);let h=4+flat*Math.max(0,n-.3)*42;
- const m=Math.exp(-((x+100)**2/1500**2+(z+2500)**2/800**2)),m2=Math.exp(-((x+3600)**2/900**2+(z-1500)**2/1700**2));if(m+m2>.01){const r=1-Math.abs(fbm(x*.0021+3,z*.0021,5)*2-.95);h+=(m*620+m2*380)*(.35+.75*r)*sst(420,1100,Math.abs(z+80)+Math.max(0,-x-2300))}
- const coast=1705+sst(120,700,Math.abs(z))*(fbm(z*.002,3,3)-.45)*420,c=x-coast;if(c>0){const s=sst(120,700,Math.abs(z));h=lerp(h,-16,sst(0,lerp(26,260,s),c))}return h}
+ const s=sst(120,700,dzC(z)),c=x-1705-s*(fbm(z*.002,3,3)-.45)*420;if(c>0)h=lerp(h,-16,sst(0,lerp(26,260,s),c));return h}
+const dzF=z=>z<-80?Math.max(0,-z-480):z+80,dzC=z=>z<0?Math.max(0,-z-770):z;// 공항 터에서 얼마나 떨어졌나
+function rawH(x,z){const flat=Math.max(sst(420,900,dzF(z)),sst(1750,2500,-x)),n=fbm(x*.0017+5,z*.0017+9,4);let h=4+flat*Math.max(0,n-.3)*42;
+ const m=Math.exp(-((x+100)**2/1500**2+(z+2500)**2/800**2)),m2=Math.exp(-((x+3600)**2/900**2+(z-1500)**2/1700**2));if(m+m2>.01){const r=1-Math.abs(fbm(x*.0021+3,z*.0021,5)*2-.95);h+=(m*620+m2*380)*(.35+.75*r)*sst(420,1100,dzF(z)+Math.max(0,-x-2300))}
+ const coast=1705+sst(120,700,dzC(z))*(fbm(z*.002,3,3)-.45)*420,c=x-coast;if(c>0){const s=sst(120,700,dzC(z));h=lerp(h,-16,sst(0,lerp(26,260,s),c))}return h}
 function hAt(x,z){let a=(x-GO)/GC,b=(z-GO)/GC;if(a<0||b<0||a>=GN||b>=GN)return a>=GN?-16:4;const i=a|0,j=b|0;a-=i;b-=j;const k=j*(GN+1)+i,p=GH[k],q=GH[k+1],r=GH[k+GN+1],s=GH[k+GN+2];return a+b<1?p+(q-p)*a+(r-p)*b:s+(r-s)*(1-a)+(q-s)*(1-b)}
 function gN(x,z){const e=3,a=hAt(x-e,z)-hAt(x+e,z),b=hAt(x,z-e)-hAt(x,z+e),l=Math.hypot(a,2*e,b);return[a/l,2*e/l,b/l]}
 const cityRoad=(x,z)=>{const f=v=>Math.abs(v-Math.round(v/96)*96)<8;return(f(x)||f(z))&&(cellAt(x+12,z+12)||cellAt(x-12,z-12)||cellAt(x+12,z-12)||cellAt(x-12,z+12))>0};
-const paved=(x,z)=>{const a=Math.abs(x);return S.map&&cityRoad(x,z)||(a<1560&&Math.abs(z)<30)||(a<1500&&Math.abs(z+150)<11)||(a<560&&z<-160&&z>-350)};
+const paved=(x,z)=>{const a=Math.abs(x);return S.map&&cityRoad(x,z)||(a<1560&&(Math.abs(z)<30||Math.abs(z+770)<30))||(a<1500&&(Math.abs(z+150)<11||Math.abs(z+620)<11))||(a<1300&&z<-160&&z>-610)||(Math.abs(a-1450)<14&&z<0&&z>-770)};
 const TL=40,LODI=[],LAND=[];let TILES;
 function setLand(m){if(LAND[m]){GH=LAND[m].h;TILES=LAND[m].t;return}GH=new Float32Array((GN+1)*(GN+1));TILES=[];LAND[m]={h:GH,t:TILES};const f=m?rawH1:rawH;for(let j=0;j<=GN;j++)for(let i=0;i<=GN;i++)GH[j*(GN+1)+i]=f(GO+i*GC,GO+j*GC);
  const S=TL+1,g=(a,b)=>GH[clamp(b,0,GN)*(GN+1)+clamp(a,0,GN)],bd=[];for(let i=0;i<TL;i++)bd.push(i);for(let i=0;i<TL;i++)bd.push(i*S+TL);for(let i=TL;i>0;i--)bd.push(TL*S+i);for(let i=TL;i>0;i--)bd.push(i*S);
@@ -444,7 +452,28 @@ function seen(c,r){const d=sub(c,CAM.eye),z=dot(d,CAM.F);if(z<-r)return false;co
 const H=1/TUNE.sub,TK=5; // 5번 계산마다 한 번(1/60초) 느린 일들
 const G={state:'ready',t:0,sub:0,speed:1,pause:false,view:0,cam:'follow',tod:0,tool:null,rot:0,first:-1,ev:[],gh:[],pieces:1,end:false,hit:null,settle:0};
 const S={planes:[{type:'b737',x:-900,z:0,y:180,yaw:0,gam:-12,v:300,att:3,bank:0,roll:0,fall:1,gear:1,fuel:50}],objs:[],scn:0,ctl:1};
-let PL=[];
+let PL=[],XP=[],AP=[];// XP: 부딪힐 것 같아서 진짜 비행기로 바뀐 주기장 비행기, AP: 둘을 합친 것
+/* 공항: 터미널(z -372~-332)을 가운데 두고 양쪽에 비행기를 세운다. 자리 간격 84 m */
+const PT0={},PARK=[],GATE=[['b737','a380','tu154','b777','b737','b747','','b737','b777','atr','b737','b747','b777','tu154'],['b777','b737','b747','tu154','','b737','a380','b777','b737','tu154','b747','','b737','atr']];
+function parkTpl(ty){if(PT0[ty])return PT0[ty];const s={type:ty,x:0,y:0,z:0,yaw:0,gam:0,v:0,att:0,bank:0,roll:0,turn:0,fall:1,gear:1,fuel:30},p=mkPlane(s,0);place(p,0);secFrames(p);upTex(p);p.lt=ty;return PT0[ty]={p,box:p.box.slice(),lv:/tu154|b747|atr|a380/.test(ty)?1:0,y:4-TYPES[ty].gear.y}}
+function parkInit(){if(PARK.length)return;const put=(ty,x,z,yaw)=>{const t=parkTpl(ty),b=t.box,r=Math.max(-b[0],b[1],b[5]),n=yaw<0?[x-b[5],x+b[5],z-b[1],z-b[0]]:[x-b[5],x+b[5],z+b[0],z+b[1]];PARK.push({ty,x,z,y:t.y,yaw,r,t,on:0,b:[n[0],n[1],4,t.y+b[3],n[2],n[3]]})};
+ GATE.forEach((g,k)=>g.forEach((ty,i)=>{if(!ty)return;const b=parkTpl(ty).box;put(ty,(i-6.5)*84,k?-382-b[1]:-322+b[1],k?90:-90)}));
+ ['b737','tu154','b777','b737','b747'].forEach((t,i)=>{put(t,-1200+i*84,-290,90);put(['b777','b737','atr','tu154','b737'][i],-1200+i*84,-480,-90)});
+ for(let i=0;i<5;i++)put('c172',780+i*18,-225,90);for(let i=0;i<4;i++)put('f16',930+i*20,-225,90)}
+function airport(){parkInit();for(const k of PARK)k.on=PL.some(p=>boxNear(p.box,k.b,3))?2:0;XP=[];AP=PL;
+ const put=(X,Y,Z,a,b,c,col,mat,sup)=>{BK.push({p:[X,4+Y,Z],q:[0,0,0,1],h:[a,b,c],col,mat,m:a*b*c*8*90,st:3,acc:0,on:0,v:[0,0,0],w:[0,0,0],sup,oi:-2,city:1,nm:'공항 건물',c:1,s:0,l:[X,Y,Z],top:Y+b,bot:Y-b,rest:0});return BK.length-1},id={};
+ for(let k=0;k<3;k++)for(let i=0;i<68;i++)for(let j=0;j<2;j++){if(k===2&&Math.abs(i-33.5)>8)continue;const u=[];if(k)for(const d of[-1,0,1])if(id[[k-1,i+d,j]]!=null)u.push(id[[k-1,i+d,j]]);id[[k,i,j]]=put(-603+i*18,3.5+k*7,-362+j*20,9,3.5,10,k?[.16,.24,.28]:[.5,.52,.53],k?5:9,u)}
+ for(let i=0;i<34;i++){const mid=Math.abs(i-16.5)<4,k=mid?2:1,u=[];for(const a of[0,1])for(const j of[0,1])u.push(id[[k,i*2+a,j]]);put(-594+i*36,k*7+7.3,-352,18.3,.3,22,[.62,.64,.66],0,u);if(i%3===1)put(-594+i*36,k*7+8.6,-352,4,1,3,[.55,.56,.57],2,[BK.length-1])}
+ for(const k of PARK){if(!/b7|a380|tu/.test(k.ty)||Math.abs(k.x)>600)continue;const T=TYPES[k.ty],n=k.yaw>0,L=11+T.L*.13,x=k.x+(n?1:-1)*(T.h+1.9),z=n?-372-L/2:-332+L/2;put(x,4.9,z,1.5,1.4,L/2,[.6,.62,.64],3,[]);put(x,1.75,n?-372-L+3:-332+L-3,.45,1.75,.45,[.3,.31,.32],4,[])}}
+const nodeNear=(o,b,m)=>{for(let i=0;i<o.n;i++){if(o.w[i]&&o.x[i]>b[0]-m&&o.x[i]<b[1]+m&&o.y[i]<b[3]+m&&o.z[i]>b[4]-m&&o.z[i]<b[5]+m)return true}return false};
+const boxNear=(a,b,m)=>a[0]-m<b[1]&&a[1]+m>b[0]&&a[2]-m<b[3]&&a[3]+m>b[2]&&a[4]-m<b[5]&&a[5]+m>b[4];
+/* 움직이는 비행기가 다가오면 세워 둔 비행기를 진짜 비행기로 */
+function wakePark(p){const b=p.box;if(b[2]>40||b[5]<-520||b[4]>-150)return;for(const k of PARK)if(!k.on&&XP.length<8&&boxNear(b,k.b,6)){k.on=1;const q=mkPlane({type:k.ty,x:k.x,y:k.y,z:k.z,yaw:k.yaw,gam:0,v:0,att:0,bank:0,roll:0,turn:0,fall:1,gear:1,fuel:30},2+XP.length);q.park=1;q.lt=k.ty;place(q,0);secFrames(q);q.imp=0;q.pose.wf=null;XP.push(q);AP=PL.concat(XP)}}
+const PFAR=1300;
+/* 1.3 km보다 먼 비행기는 화면에서 20~30점이라 상자 네 개로 */
+function parkFar(L){for(const k of PARK){if(k.on)continue;const c=[k.x,k.y,k.z],d=len(sub(c,CAM.eye));if(d<=PFAR||d>5000||!seen(c,k.r+6))continue;const T=TYPES[k.ty],b=k.t.box,a=k.yaw*D,q=[0,-Math.sin(a/2),0,Math.cos(a/2)],h=T.h,m=(b[0]+b[1])/2,l=(b[1]-b[0])/2,W=[.7,.71,.72],C=T.mil?[.3,.33,.36]:k.t.lv?[.32,.02,.03]:[.01,.06,.16];
+ for(const[x,y,hx,hy,hz,col]of[[m+l*.12,0,l*.8,h*.8,h*.8,T.mil?C:W],[b[0]+l*.22,h*.3,l*.2,h*.5,h*.5,C],[m,-h*.3,l*.13,h*.12,b[5]*.93,W],[b[0]+l*.14,b[3]*.55,l*.09,b[3]*.42,h*.12,C]]){const r=qrot(q,[x,y,0]);L.push([c[0]+r[0],c[1]+r[1],c[2]+r[2],q,[0,0,0,hx,hy,hz,4],col])}}}
+function drawPark(P,cen,R){for(const k of PARK){if(k.on)continue;const c=[k.x,k.y+4,k.z];if(cen?Math.hypot(c[0]-cen[0],c[2]-cen[2])>R+k.r:!seen(c,k.r+6)||len(sub(c,CAM.eye))>PFAR)continue;const t=k.t.p;t.pk=[k.x,k.y,k.z,k.yaw*D];const d=(len(sub(c,CAM.eye))-k.r)*(cen?2.5:1);drawPlane(t,P,cen?0:1,t.broke||t.hole?0:d>400?2:d>130?1:0)}}
 /* ───────── 부서지는 물건(조각 상자) ───────── */
 const BK=[];let bGrid=new Map(),bAct=[],bDirty=true,bBox=null,TREES=[],tGrid=new Map(),tDirty=true;
 const OBJ={
@@ -465,11 +494,11 @@ const gk=(x,z)=>((x+20000)/6|0)*8192+((z+20000)/6|0);
 function gridAdd(i){const b=BK[i],r=Math.hypot(b.h[0],b.h[2])+.7;bBox[0]=Math.min(bBox[0],b.p[0]-r);bBox[1]=Math.max(bBox[1],b.p[0]+r);bBox[2]=Math.min(bBox[2],b.p[2]-r);bBox[3]=Math.max(bBox[3],b.p[2]+r);bBox[4]=Math.max(bBox[4],b.p[1]+b.h[1]+1);
   for(let x=Math.floor((b.p[0]-r+20000)/6);x<=Math.floor((b.p[0]+r+20000)/6);x++)for(let z=Math.floor((b.p[2]-r+20000)/6);z<=Math.floor((b.p[2]+r+20000)/6);z++){const k=x*8192+z;let a=bGrid.get(k);if(!a)bGrid.set(k,a=[]);a.push(i)}}
 function buildWorldObjs(){setLand(S.map?1:0);if(S.map)makeCity();BK.length=0;TREES.length=0;bAct.length=0;bGrid=new Map();tGrid=new Map();
- let n=0;for(let i=0;n<1500&&i<9000;i++){const x=(h2(i,11)-.5)*5200-700,z=(h2(i,12)-.5)*5000;if(Math.abs(z+80)<420&&x>-2300)continue;if(fbm(x*.004,z*.004,3)<.5)continue;tree(x,z,6+h2(i,13)*7);n++}
+ let n=0;for(let i=0;n<1500&&i<9000;i++){const x=(h2(i,11)-.5)*5200-700,z=(h2(i,12)-.5)*5000;if(dzF(z)<420&&x>-2300)continue;if(fbm(x*.004,z*.004,3)<.5)continue;tree(x,z,6+h2(i,13)*7);n++}
  S.objs.forEach(addObj);bFull=true;CARS.length=0;bBox=[1e9,-1e9,1e9,-1e9,-1e9];
- BK.forEach((b,i)=>gridAdd(i));TREES.forEach((t,i)=>treeGrid(i));if(S.map)buildCity();bDirty=tDirty=true}
+ airport();BK.forEach((b,i)=>gridAdd(i));TREES.forEach((t,i)=>treeGrid(i));if(S.map)buildCity();bDirty=tDirty=true}
 /* ───────── 도시 ───────── 건물은 한 층(7 m)을 네 조각으로 나눈 블록. 맞은 조각은 더 잘게 깨지고, 받치는 조각이 없으면 위가 무너진다 */
-const bName=b=>b.city?'건물':OBJ[S.objs[b.oi].k].n,CARS=[];let bFull=true;
+const bName=b=>b.nm?b.nm:b.city?'건물':OBJ[S.objs[b.oi].k].n,CARS=[];let bFull=true;
 const CN=5;// 1.3 km 길 한쪽에 차 5대
 function cityB(B){const{x,z,w,d,ht,col,mat,shop,nx,nz}=B,first=BK.length,lay=Math.round(ht/7),hx=w/nx/2,hz=d/nz/2,id=[];
  const put=(X,Y,Z,a,b,c,cl,mt,sup)=>{BK.push({p:[X,4+Y,Z],q:[0,0,0,1],h:[a,b,c],col:cl,mat:mt,m:a*b*c*8*170,st:3,acc:0,on:0,v:[0,0,0],w:[0,0,0],sup,oi:-2,city:1,c:1,s:0,l:[X,Y,Z],top:Y+b,bot:Y-b,rest:0});return BK.length-1};
@@ -481,10 +510,10 @@ const CELL=new Map(),CHUNK=[];let cmT=null,cityMod=[];
 const ck=(i,j)=>(i+64)*128+j+64;
 const CEN=[[-2,14,6],[-34,30,5],[-38,-20,5],[8,40,5],[-12,-42,5],[14,24,3.5],[-20,8,3]];
 function makeCity(){if(cityReady)return;const h=(a,b,c)=>h2(a*13+c*7+3,b*17+c*5+1),ch=new Map();
- for(let i=-52;i<52;i++)for(let j=-52;j<52;j++){const x0=i*96,z0=j*96,x=x0+48,z=z0+48;if(x0<-4985||z0<-4985||z0+96>4985)continue;if(z0<75&&z0+96>-410&&x0<1660&&x0+96>-1660||z0<75&&z0+96>-75&&x0+96>-2700&&x0<0)continue;
+ for(let i=-52;i<52;i++)for(let j=-52;j<52;j++){const x0=i*96,z0=j*96,x=x0+48,z=z0+48;if(x0<-4985||z0<-4985||z0+96>4985)continue;if(z0<75&&z0+96>-845&&x0<1760&&x0+96>-1660||(z0<75&&z0+96>-75||z0<-700&&z0+96>-845)&&x0+96>-2700&&x0<0)continue;
   let ok=true;for(let a=-12;ok&&a<=108;a+=20)for(let b=-12;b<=108;b+=20)if(Math.abs(hAt(x0+a,z0+b)-4)>.12){ok=false;break}if(!ok)continue;
   const ave=(j===13||j===14)&&i>=-11&&i<=2,park=!ave&&((i+j*3)%11+11)%11===4,L=[];CM[(j+64)*128+i+64]=park?2:1;CELL.set(ck(i,j),{i,j,L,park});if(park)continue;
-  let r=9;for(const c of CEN)r=Math.min(r,Math.hypot(i-c[0],j-c[1])/c[2]);const low=Math.abs(z+150)<750&&x>-3600;if(low)r=9;
+  let r=9;for(const c of CEN)r=Math.min(r,Math.hypot(i-c[0],j-c[1])/c[2]);const low=Math.abs(z+385)<950&&x>-3600;if(low)r=9;
   const add=(X,Z,w,d,ht,col,mat,shop,nx,nz)=>{const B={x:X,z:Z,w,d,ht,col,mat,shop,nx,nz,on:0,bx:[]},bx=(y,hy,c,m,a=w/2,b=d/2,xx=X,zz=Z)=>B.bx.push({p:[xx,4+y,zz],q:[0,0,0,1],h:[a,hy,b],col:c,mat:m});if(shop&&mat!==7){bx(3.5,3.5,col,7);bx(ht/2+3.5,ht/2-3.5,col,mat)}else bx(ht/2,ht/2,col,mat);bx(ht+1.5,1.5,[.5,.5,.48],0,3,Math.min(3.2,d*.2),X+w*.18,Z-d*.1);L.push(B)};
   if(!ave&&r>1&&h(i,j,1)<.42){const ht=low?14+Math.floor(h(i,j,2)*2)*7:35+Math.floor(h(i,j,2)*4)*7,c=[[.74,.72,.66],[.68,.7,.72],[.76,.69,.6]][Math.floor(h(i,j,3)*3)];for(let k=-1;k<=1;k++)add(x,z+k*24,60,12,ht,c,6,0,5,1)}
   else for(const a of[-1,1])for(const b of[-1,1]){if(ave&&b===(j===13?1:-1))continue;const q=k=>h(i*2+(a>0?1:0),j*2+(b>0?1:0),k+9),o=q(1)<.5?12:18,w=42-o,d=q(2)<.6?24:18;let ht,mt,c;
@@ -522,14 +551,14 @@ function stepCars(dt){if(!CARS.length)return;cityT+=dt;const ph=cityT%26;
 function knock(c,v){const h=c.bus?[5.5,1.5,1.25]:[2.2,.75,.9],b={p:[c.p[0],c.p[1]+h[1],c.p[2]],q:[0,-Math.sin(c.yaw/2),0,Math.cos(c.yaw/2)],h,col:[0,0,0],mat:4,m:c.bus?11000:1400,st:1,acc:0,on:1,v,w:[(R()-.5)*7,(R()-.5)*6,(R()-.5)*7],sup:[],oi:-2,rest:0,hid:1};c.b=b;BK.push(b);bAct.push(BK.length-1);bDirty=true;snd('hit',.5);
  for(let k=0;k<4;k++)shard([b.p[0],b.p[1]+.4,b.p[2]],[v[0]*.6+(R()-.5)*8,3+R()*6,v[2]*.6+(R()-.5)*8],[.1+R()*.35,.03,.1+R()*.3],k%2?c.col:[.1,.13,.15]);part(b.p,[v[0]*.3,2,v[2]*.3],1.2,1.6,2,[.4,.39,.37],.5,2)}
 /* 비행기와 떨어지는 조각이 차를 친다 */
-function hitCars(){if(!CARS.length)return;for(const p of PL){const B=p.box;if(B[2]>7)continue;
+function hitCars(){if(!CARS.length)return;for(const p of AP){const B=p.box;if(B[2]>7)continue;
   for(const c of CARS){if(c.b||!c.vis||c.p[0]<B[0]-6||c.p[0]>B[1]+6||c.p[2]<B[4]-6||c.p[2]>B[5]+6)continue;const co=Math.cos(c.yaw),si=Math.sin(c.yaw),l=c.bus?5.8:2.5,H2=c.bus?3.2:1.6;
    for(let i=0;i<p.n;i++){if(!p.w[i]||p.y[i]-p.B.nr[i]>4+H2)continue;const dx=p.x[i]-c.p[0],dz=p.z[i]-c.p[2];if(Math.abs(dx*co+dz*si)>l||Math.abs(-dx*si+dz*co)>1.4)continue;
     const V=p.soft?[p.vx[i],p.vy[i],p.vz[i]]:p.pose.V;if(!p.soft)goSoft(p);if(p.first==null){p.first=1;firstHit(p,[p.x[i],p.y[i],p.z[i]],'자동차에 부딪힘')}else event(p,'자동차에 부딪힘');const f=Math.min(.55,(c.bus?6000:900)*p.w[i]);p.vx[i]*=1-f;p.vz[i]*=1-f;p.cr[i]=Math.min(1,p.cr[i]+.3);
     knock(c,[V[0]*.75+(R()-.5)*4,2+R()*4+Math.hypot(V[0],V[2])*.05,V[2]*.75+(R()-.5)*4]);break}}}
  if(G.sub%30===0)for(const k of bAct){const b=BK[k];if(b.sh||b.hid||b.rest>40||b.p[1]>12||b.h[0]*b.h[2]<.4)continue;for(const c of CARS)if(!c.b&&c.vis&&Math.abs(c.p[0]-b.p[0])<3+b.h[0]&&Math.abs(c.p[2]-b.p[2])<3+b.h[2]&&len(b.v)>3){knock(c,[b.v[0]*.5,2,b.v[2]*.5]);break}}}
 const CP=[[0,.62,0,2.2,.33,.9,8],[-.25,1.16,0,1.15,.27,.78,3],[-.25,1.45,0,.95,.035,.72,4],[1.35,.33,0,.33,.33,.93,0],[-1.35,.33,0,.33,.33,.93,0]],BP=[[0,1.6,0,5.5,1.25,1.25,8],[.05,2.05,0,5.3,.45,1.27,3],[0,2.9,0,5.3,.06,1.15,4],[3.6,.48,0,.48,.48,1.27,0],[-3.4,.48,0,.48,.48,1.27,0]];
-function carUp(){const L=[];if(!CARS.length){carI.c=0;return}for(const c of CARS){if(!c.vis&&!c.b)continue;const b=c.b,q=b?b.q:[0,-Math.sin(c.yaw/2),0,Math.cos(c.yaw/2)],o=b?b.p:c.p,y0=b?-b.h[1]:0;for(const e of c.bus?BP:CP){const r=qrot(q,[e[0],e[1]*(b?.86:1)+y0,e[2]]);L.push([o[0]+r[0],o[1]+r[1],o[2]+r[2],q,e,e[6]===8||e[6]===4?(b?mul(c.col,.6):c.col):e[6]===3?[.04,.06,.08]:[.025,.025,.025]])}}
+function carUp(){const L=[];parkFar(L);for(const c of CARS){if(!c.vis&&!c.b)continue;const b=c.b,q=b?b.q:[0,-Math.sin(c.yaw/2),0,Math.cos(c.yaw/2)],o=b?b.p:c.p,y0=b?-b.h[1]:0;for(const e of c.bus?BP:CP){const r=qrot(q,[e[0],e[1]*(b?.86:1)+y0,e[2]]);L.push([o[0]+r[0],o[1]+r[1],o[2]+r[2],q,e,e[6]===8||e[6]===4?(b?mul(c.col,.6):c.col):e[6]===3?[.04,.06,.08]:[.025,.025,.025]])}}
  instUp(carI,L,(a,d,k)=>{d[k]=a[0];d[k+1]=a[1];d[k+2]=a[2];d.set(a[3],k+3);d[k+7]=a[4][3];d[k+8]=a[4][4];d[k+9]=a[4][5];d.set(a[5],k+10);d[k+13]=a[4][6]})}
 const bPut=(b,d,k)=>{d.set(b.p,k);d.set(b.q,k+3);if(b.hid)d[k+7]=d[k+8]=d[k+9]=0;else d.set(b.h,k+7);d.set(b.col,k+10);d[k+13]=b.mat};
 /* 움직이는 조각만 고쳐 쓴다(도시는 블록이 수천 개라 매번 다 쓰면 느림) */
@@ -587,19 +616,19 @@ function place(p,t){if(!(p.fly&&t>0)){const br=p.pose&&p.pose.brake;p.pose=poseO
 function bbox(p){const b=p.box;b[0]=b[2]=b[4]=1e9;b[1]=b[3]=b[5]=-1e9;for(let i=0;i<p.n;i++){if(!p.w[i])continue;if(p.x[i]<b[0])b[0]=p.x[i];if(p.x[i]>b[1])b[1]=p.x[i];if(p.y[i]<b[2])b[2]=p.y[i];if(p.y[i]>b[3])b[3]=p.y[i];if(p.z[i]<b[4])b[4]=p.z[i];if(p.z[i]>b[5])b[5]=p.z[i]}}
 function goSoft(p){if(p.soft)return;p.soft=true;const V=p.pose.V,w=p.fly?p.om:add(mul(p.pose.F,p.s.roll*D),[0,-(p.s.v<1?0:p.s.turn||0)*D,0]),P=p.pose.P;p.v0=len(V);p.pose.brake=p.v0<1;
  for(let i=0;i<p.n;i++){const r=[p.x[i]-P[0],p.y[i]-P[1],p.z[i]-P[2]],c=cross(w,r);p.vx[i]=V[0]+c[0];p.vy[i]=V[1]+c[1];p.vz[i]=V[2]+c[2]}p.sec.forEach(q=>q.v=V.slice())}
-function touchSoon(p,m){if(S.map){wakeNear(p);cityTrees(p.x[0],p.z[0])}const b=p.box;for(let i=0;i<p.n;i++){if(!p.w[i])continue;const h=Math.max(0,hAt(p.x[i],p.z[i]));if(p.y[i]-p.B.nr[i]<h+m*.25+.05)return true}
+function touchSoon(p,m){if(!p.park)wakePark(p);if(S.map){wakeNear(p);cityTrees(p.x[0],p.z[0])}const b=p.box;for(let i=0;i<p.n;i++){if(!p.w[i])continue;const h=Math.max(0,hAt(p.x[i],p.z[i]));if(p.y[i]-p.B.nr[i]<h+m*.25+.05)return true}
  if(b[1]+m>bBox[0]&&b[0]-m<bBox[1]&&b[5]+m>bBox[2]&&b[4]-m<bBox[3]&&b[2]<bBox[4]){for(let i=0;i<p.n;i+=2){const l=bGrid.get(gk(p.x[i],p.z[i]));if(l)for(const k of l)if(p.y[i]<BK[k].p[1]+BK[k].h[1]+3)return true}}
  for(let i=0;i<p.n;i+=3)if(p.y[i]<hAt(p.x[i],p.z[i])+14){const l=tGrid.get(gk(p.x[i],p.z[i]));if(l)return true}
- for(const o of PL)if(o!==p){const c=o.box;if(b[0]-m<c[1]&&b[1]+m>c[0]&&b[2]-m<c[3]&&b[3]+m>c[2]&&b[4]-m<c[5]&&b[5]+m>c[4])return true}return false}
+ for(const o of AP)if(o!==p){const c=o.box;if(b[0]-m<c[1]&&b[1]+m>c[0]&&b[2]-m<c[3]&&b[3]+m>c[2]&&b[4]-m<c[5]&&b[5]+m>c[4])return true}return false}
 function killLink(p,k){p.ok[k]=0;const B=p.B,b=B.lbay[k];if(b<0)return;
  if(B.lk[k]===1){for(const q of[B.lp0[k],B.lp1[k]])if(q>=0&&p.pst[q]===0){p.hole=1;const P=B.panels[q];p.pst[q]=1;p.sec[P.s0].leak=p.sec[P.s1].leak=1;if(p.rnd[q]<.42)debris(p,P,q)}}
  if(--p.bl[b]<=B.bayN[b]*(B.lk[k]===1?TUNE.rip:.35)&&!p.bdead[b]){p.bdead[b]=1;for(let i=0;i<B.nL;i++)if(p.ok[i]&&(B.lbay[i]===b||B.lsp[i]>1&&B.lbay[i]<b&&B.lbay[i]+B.lsp[i]>b))killLink(p,i);const Y=B.bays[b];p.bl[b]=0;
-  if(Y.kind==='att'||Y.kind==='gear')event(p,Y.part+' 떨어짐');else if(Y.kind==='wing')event(p,Y.part+' 부러짐',Y.part);else if(Y.kind==='fus')event(p,'동체 끊어짐','fus');G.pcs=true;shake(p,p.B.secs[Math.max(0,Y.s0)]?Math.max(0,Y.s0):0,.6);snd('snap',.6)}}
-function debris(p,P,q){const a=P.a,d=P.d,c=[(p.x[a]+p.x[d])/2,(p.y[a]+p.y[d])/2,(p.z[a]+p.z[d])/2],s=len(sub(p.B.N[a],p.B.N[d])),col=P.kind==='wing'||P.kind==='ht'?[.42,.45,.48]:P.kind==='fus'?(p.rnd[q]<.12?hexc(LIV[p.idx].a):[.68,.7,.72]):[.4,.42,.45];
+  if(Y.kind==='att'||Y.kind==='gear')event(p,Y.part+' 떨어짐');else if(Y.kind==='wing')event(p,Y.part+' 부러짐',Y.part);else if(Y.kind==='fus'){p.cut=1;event(p,'동체 끊어짐','fus')}G.pcs=true;shake(p,p.B.secs[Math.max(0,Y.s0)]?Math.max(0,Y.s0):0,.6);snd('snap',.6)}}
+function debris(p,P,q){const a=P.a,d=P.d,c=[(p.x[a]+p.x[d])/2,(p.y[a]+p.y[d])/2,(p.z[a]+p.z[d])/2],s=len(sub(p.B.N[a],p.B.N[d])),col=P.kind==='wing'||P.kind==='ht'?[.42,.45,.48]:P.kind==='fus'?(p.rnd[q]<.12?hexc(LIV[p.lt?PT0[p.lt].lv:p.idx].a):[.68,.7,.72]):[.4,.42,.45];
  const m=p.rnd[q]<.15?3:p.rnd[q]<.3?2:1;for(let i=0;i<m;i++)shard([c[0]+(R()-.5)*s,c[1]+(R()-.5)*s,c[2]+(R()-.5)*s],[p.vx[a]*(.65+R()*.4)+(R()-.5)*9,p.vy[a]*.4+R()*9,p.vz[a]*(.65+R()*.4)+(R()-.5)*9],[s*(.12+R()*.25),.025,s*(.1+R()*.2)],col)}
 const hexc=h=>[1,3,5].map(i=>Math.pow(parseInt(h.substr(i,2),16)/255,2.2));
-function event(p,t,key){const k=p.idx+(key||t);if(G.ev.some(e=>e.k===k))return;G.ev.push({t:G.first<0?G.t:Math.max(0,G.t-G.first),s:(PL.length>1?(p.idx+1)+'번 ':'')+t,k});G.evD=true}
-function firstHit(p,pos,what){if(G.first<0){G.first=G.t;G.hit=pos.slice();event(p,what);snd('boom',clamp(p.v0/70,.25,1.3))}else event(p,what)}
+function event(p,t,key){if(p.park)return;const k=p.idx+(key||t);if(G.ev.some(e=>e.k===k))return;G.ev.push({t:G.first<0?G.t:Math.max(0,G.t-G.first),s:(PL.length>1?(p.idx+1)+'번 ':'')+t,k});G.evD=true}
+function firstHit(p,pos,what){if(p.park)return;if(G.first<0){G.first=G.t;G.hit=pos.slice();event(p,what);snd('boom',clamp(p.v0/70,.25,1.3))}else event(p,what)}
 /* 한 걸음 */
 function stepPlane(p){const B=p.B,n=p.n,{x,y,z,px,py,pz,vx,vy,vz,ax,ay,az,w,L,ok,cr,mn}=p,nr=B.nr;
  const objs=bBox&&p.box[1]+6>bBox[0]&&p.box[0]-6<bBox[1]&&p.box[5]+6>bBox[2]&&p.box[4]-6<bBox[3]&&p.box[2]<bBox[4]+4;
@@ -616,7 +645,7 @@ function stepPlane(p){const B=p.B,n=p.n,{x,y,z,px,py,pz,vx,vy,vz,ax,ay,az,w,L,ok
   const f=lam/d,wa=w[a]*f,wb=w[b]*f;x[a]+=dx*wa;y[a]+=dy*wa;z[a]+=dz*wa;x[b]-=dx*wb;y[b]-=dy*wb;z[b]-=dz*wb}
  const iH=1/H;for(let i=0;i<n;i++){if(!w[i])continue;let ux=(x[i]-px[i])*iH,uy=(y[i]-py[i])*iH,uz=(z[i]-pz[i])*iH;const h=hAt(x[i],z[i]),r=nr[i];
   if(y[i]<h+r){const N=h>40||h<3.9||h>4.1?gN(x[i],z[i]):UP,vn=ux*N[0]+uy*N[1]+uz*N[2];const wh=r>.1,pen=h+r-y[i];if(wh)p.gndT=G.t;
-   if(vn<0){ux-=vn*N[0];uy-=vn*N[1];uz-=vn*N[2];p.imp+=-vn/w[i];if(!wh&&p.fly&&!p.lost&&p.first==null&&p.sec[B.fus.first+(B.fus.n>>1)].v[1]>-3.5&&G.t-p.gndT<1)event(p,B.np[i]+' 바닥이 긁힘');else if(p.first==null&&(!wh||p.sec[B.fus.first+(B.fus.n>>1)].v[1]<-3.5)){p.first=1;firstHit(p,[x[i],h,z[i]],wh?'바퀴가 세게 땅에 닿음':B.np[i]+((B.np[i].charCodeAt(B.np[i].length-1)-44032)%28?'이':'가')+' 땅에 부딪힘')}}
+   if(vn<0){if(!wh&&-vn>4){const V=p.sec[B.fus.first+(B.fus.n>>1)].v,q=-(V[0]*N[0]+V[1]*N[1]+V[2]*N[2]);if(q>(p.gv||.1))p.gv=q}ux-=vn*N[0];uy-=vn*N[1];uz-=vn*N[2];p.imp+=-vn/w[i];if(!wh&&p.fly&&!p.lost&&p.first==null&&p.sec[B.fus.first+(B.fus.n>>1)].v[1]>-3.5&&G.t-p.gndT<1)event(p,B.np[i]+' 바닥이 긁힘');else if(p.first==null&&(!wh||p.sec[B.fus.first+(B.fus.n>>1)].v[1]<-3.5)){p.first=1;firstHit(p,[x[i],h,z[i]],wh?'바퀴가 세게 땅에 닿음':B.np[i]+((B.np[i].charCodeAt(B.np[i].length-1)-44032)%28?'이':'가')+' 땅에 부딪힘')}}
    y[i]+=Math.min(pen,wh?pen:.5);const pv=paved(x[i],z[i]);let mu=pv?TUNE.muRun:TUNE.muGrass;const sp=Math.hypot(ux,uy,uz);
    if(wh&&!p.bdead[B.lbay[B.wl[i]]]){const f=p.pose.wf?(i===B.wheels[0]?p.pose.wn:p.pose.wf):p.pose.F,s=ux*f[0]+uz*f[2],l=Math.min(1,.10*(pv?1:.6)),br=p.pose.brake?.45:.02;const sx=ux-s*f[0],sz=uz-s*f[2];ux-=sx*l;uz-=sz*l;const dv=Math.min(1,(br+(pv?0:.1))*g0*H*3/(Math.abs(s)+.01));ux-=f[0]*s*dv;uz-=f[2]*s*dv}
    else if(sp>.01){const dv=Math.min(1,(mu*(Math.max(0,-vn)+g0*H*1.5)+(pv?0:Math.min(pen,.2)*2))/sp);ux*=1-dv;uy*=1-dv;uz*=1-dv;
@@ -642,7 +671,7 @@ function planeVsPlane(A,B){const a=A.box,b=B.box,m=1;if(a[0]-m>b[1]||a[1]+m<b[0]
  pt(A,(x,y,z,r,i,t)=>{if(x<b[0]-m||x>b[1]+m||y<b[2]-m||y>b[3]+m||z<b[4]-m||z>b[5]+m)return;
   for(let u=-1;u<2;u++)for(let v=-1;v<2;v++)for(let w=-1;w<2;w++){for(let gi=GH0[key(x+u*C,y+v*C,z+w*C)];gi>=0;gi=GNX[gi]){const q=gi*6,dx=x-l[q],dy=y-l[q+1],dz=z-l[q+2],rr=r+l[q+3],d2=dx*dx+dy*dy+dz*dz;if(d2>rr*rr||d2<1e-8)continue;
    const d=Math.sqrt(d2),I=ids(A,i,t),J=ids(B,l[q+4],l[q+5]);if(l[q+5]<0&&!B.w[l[q+4]])continue;const va=vel(A,I),vb=vel(B,J),N=[dx/d,dy/d,dz/d],rv=[va[0]-vb[0],va[1]-vb[1],va[2]-vb[2]],vn=dot(rv,N)-Math.min(2,(rr-d)*4);if(vn>=0)continue;
-   if(A.first==null){A.first=1;firstHit(A,[x,y,z],'비행기끼리 부딪힘')}B.first=1;const M=va[3]+vb[3],ka=vb[3]/M,kb=va[3]/M,s=-vn,fr=.12;
+   if(A.first==null){A.first=1;firstHit(A,[x,y,z],B.park?'세워 둔 비행기에 부딪힘':'비행기끼리 부딪힘')}else if(B.park)event(A,'세워 둔 비행기에 부딪힘');B.first=1;const M=va[3]+vb[3],ka=vb[3]/M,kb=va[3]/M,s=-vn,fr=.12;
    for(const j of I){A.vx[j]+=(N[0]*s-rv[0]*fr)*ka;A.vy[j]+=(N[1]*s-rv[1]*fr)*ka;A.vz[j]+=(N[2]*s-rv[2]*fr)*ka;A.cr[j]=Math.min(1,A.cr[j]+s*.0015)}
    for(const j of J){B.vx[j]-=(N[0]*s-rv[0]*fr)*kb;B.vy[j]-=(N[1]*s-rv[1]*fr)*kb;B.vz[j]-=(N[2]*s-rv[2]*fr)*kb;B.cr[j]=Math.min(1,B.cr[j]+s*.0015)}
    if(s>12&&R()<.02){part([x,y,z],[va[0]*.6+(R()-.5)*30,va[1]*.6+(R()-.5)*30,va[2]*.6+(R()-.5)*30],.5+R(),.12,0,[1,.72,.35],1,3)}}}})}
@@ -664,9 +693,11 @@ function tickPlane(p){const B=p.B,dt=H*TK,{x,y,z,vx,vy,vz,ax,ay,az,w}=p;ax.fill(
    e.burn=p.fire?Math.min(1,e.burn+dt*.5):e.burn}
   if(p.fire&&e.leak&&e.c[1]>hAt(e.c[0],e.c[2])-2&&!(hAt(e.c[0],e.c[2])<0&&e.c[1]<-1)){e.ig=Math.min(1,e.ig+dt*.4);const sz=(q.kind==='wing'?1:.55)*clamp(B.T.L/38,.25,1.3)*(e.fuel>1||G.t-p.fireT<25?1:Math.max(0,1-(G.t-p.fireT-25)/25)),W=Math.max(1,p.nleak||1);if(sz>.05){if(R()<Math.min(.5,9/W))part(add(e.c,[(R()-.5)*4,R(),(R()-.5)*4]),[v[0]*.5+(R()-.5)*2,3+R()*4,v[2]*.5+(R()-.5)*2],.7+R()*.7,(1.6+R()*1.6)*sz,.6,[1,1,1],.75,1);if(R()<Math.min(.16,2.4/W))part(add(e.c,[(R()-.5)*3,2.5*sz,(R()-.5)*3]),[v[0]*.4,4+R()*3,v[2]*.4],9+R()*9,2.2*sz,2.1,[.045,.043,.04],.72,0);if(R()<.05&&s<3)mark(e.c[0]+(R()-.5)*9,e.c[2]+(R()-.5)*9,3+R()*3,1,50);FL[0]+=e.c[0]*sz;FL[1]+=e.c[1]*sz;FL[2]+=e.c[2]*sz;FL[3]+=sz}e.burn=Math.min(1,e.burn+dt*.12)}});
  if(p.fire&&G.sub%60===0){p.nleak=p.sec.filter(e=>e.leak).length;for(let b=0;b<B.bays.length;b++){const Y=B.bays[b];if(Y.s0<0||p.bdead[b])continue;const a=p.sec[Y.s0],c=p.sec[Y.s1],m=Math.max(a.burn,c.burn);a.burn=Math.max(a.burn,m*.93-.02);c.burn=Math.max(c.burn,m*.93-.02);if(m>.9&&R()<.03)a.leak=c.leak=1}}
+ if(!p.boom&&!p.park&&p.fuel0>0&&p.gv&&(p.gv>TUNE.boomV||p.cut&&p.v0>45)){p.boom=G.t;p.bq=1}
+ if(p.bq===1&&G.t-p.boom>.1){p.bq=2;explode(p)}else if(p.bq===2&&G.t-p.boom<.9){const k=boomK(p),c=p.bc,v=vCtr(p);if(R()<.55)fireball(add(c,[v[0]*(G.t-p.boom)*.6+(R()-.5)*16*k,2+R()*9*k,v[2]*(G.t-p.boom)*.6+(R()-.5)*16*k]),mul(v,.4),B.T.L,0)}
  if(p.gNow>25)p.ign+=.06;if(p.gNow>8&&p.v0>40)p.ign+=.004;
  if(!p.fire&&p.fuel0>0&&p.rel>0&&p.ign>0&&R()<p.ign){p.fire=true;p.fireT=G.t;event(p,'연료에 불이 붙음');const c=ctr(p),v=p.sec[0].v;const f=Math.min(1,p.rel/p.fuel0*3+p.v0/250);if(p.v0>45)for(let i=0;i<50*f;i++)fireball(add(c,[(R()-.5)*14,R()*4,(R()-.5)*14]),vCtr(p),B.T.L,p.v0);snd('boom',.5+f)}
- p.ign*=.97;p.mv=mv;if(mv<.25&&!(p.fly&&p.thr>0&&!p.lost))p.still=(p.still||0)+1;else p.still=p.still>60&&!PL.some(o=>o!==p&&o.soft&&o.mv>1)?p.still:0;const ga=gsum/gn;p.gNow=ga;if(ga>p.maxG)p.maxG=ga;if(ga>6)shake(p,0,Math.min(1,ga/60));
+ p.ign*=.97;p.mv=mv;if(mv<.25&&!(p.fly&&p.thr>0&&!p.lost))p.still=(p.still||0)+1;else p.still=p.still>60&&!AP.some(o=>o!==p&&o.soft&&o.mv>1)?p.still:0;const ga=gsum/gn;p.gNow=ga;if(ga>p.maxG)p.maxG=ga;if(ga>6)shake(p,0,Math.min(1,ga/60));
  p.broke=p.bdead.some((b,i)=>b&&B.bays[i].kind==='fus');
  // 사람
  if(G.sub%60===0||p.gNow>10){let de=0,hu=0;p.seat.forEach((st,i)=>{const e=p.sec[B.seats[i].sec],t=p.tol[i];if(st<2){if(e.pk>TUNE.deathG*t||(e.sy<.42&&e.pk>12)||e.burn>.92&&e.pk>9&&t<1.05)st=2;else if(e.pk>TUNE.injG*t||e.sy<.6)st=1;p.seat[i]=st}if(st===2)de++;else if(st===1)hu++});p.dead=de;p.hurt=hu}
@@ -710,6 +741,19 @@ function toggleGear(p){if(!p.fly||p.lost)return;const B=p.B;if(p.gear&&G.t-p.gnd
  for(let k=0;k<B.nL;k++)if(B.lk[k]===3){p.ok[k]=p.gear?1:0;if(p.gear){p.L[k]=p.mn[k]=B.L0[k]}}for(let b=0;b<B.bays.length;b++)if(B.bays[b].kind==='gear'){p.bdead[b]=p.gear?0:1;p.bl[b]=p.gear?B.bayN[b]:0}}
 let FL=[0,0,0,0],fireL=[0,-999,0,0];
 function fireball(c,v,L,s){const k=clamp(L/38,.22,1.45);part(add(c,[(R()-.5)*5*k,R()*3,(R()-.5)*5*k]),[v[0]*(.3+R()*.5)+(R()-.5)*16*k,4+R()*14*k,v[2]*(.3+R()*.5)+(R()-.5)*16*k],.7+R()*1.2,(2.4+R()*3)*k,5,[1,1,1],.9,1);if(R()<.3)part(add(c,[0,4,0]),[v[0]*(.2+R()*.4)+(R()-.5)*9,7+R()*9,v[2]*(.2+R()*.4)+(R()-.5)*9],8+R()*9,3.2*k,3.2,[.05,.045,.04],.8,0);const h=hAt(c[0],c[2]);if(c[1]<h+6&&R()<.4)mark(c[0]+(R()-.5)*14,c[2]+(R()-.5)*14,4+R()*5,1,40)}
+/* 땅에 세게 부딪혔을 때 연료 폭발: 불덩이·버섯 연기·흙먼지 고리·밀려나는 기체와 물건 */
+const boomK=p=>clamp(p.B.T.L/38,.3,1.45)*(.6+.4*Math.sqrt(clamp(p.s.fuel/40,0,1)));
+function explode(p){const k=boomK(p),c=ctr(p),v=vCtr(p),h=Math.max(0,hAt(c[0],c[2]));c[1]=Math.max(c[1],h+1);p.bc=c;event(p,'연료 폭발');if(!p.fire){p.fire=true;p.fireT=G.t}p.rel=(p.rel||0)+1;
+ p.sec.forEach((e,i)=>{if(e.fuel>0||i<p.B.fus.first+p.B.fus.n&&R()<.4)e.leak=1;e.burn=Math.max(e.burn,.25+R()*.4)});
+ for(let i=0;i<p.n;i++){if(!p.w[i])continue;const a=p.x[i]-c[0],b=p.y[i]-c[1]+1.5,d=p.z[i]-c[2],r=Math.hypot(a,b,d)+.5,s=16*Math.sqrt(k)/(1+r/(9*k));p.vx[i]+=a/r*s;p.vy[i]+=Math.max(.25,b/r)*s*.8;p.vz[i]+=d/r*s}
+ for(let i=0;i<p.B.nL;i++)if(p.ok[i]&&p.B.lk[i]){const a=p.B.la[i],r=Math.hypot(p.x[a]-c[0],p.y[a]-c[1],p.z[a]-c[2]);if(R()<.3*Math.exp(-r/(8*k)))killLink(p,i)}
+ for(let i=0,n=BK.length;i<n;i++){const b=BK[i];if(b.on)continue;const a=b.p[0]-c[0],d=b.p[2]-c[2],e=b.p[1]-c[1],r=Math.hypot(a,e,d);if(r<13*k)release(i,[a/r*11,4+R()*5,d/r*11])}
+ for(let i=0;i<70;i++)fireball(c,mul(v,.5),p.B.T.L,0);
+ for(let i=0;i<26;i++){const u=i/26;part(add(c,[(R()-.5)*6*k,2+u*14*k,(R()-.5)*6*k]),[v[0]*.2+(R()-.5)*5,(9+u*17)*Math.sqrt(k),v[2]*.2+(R()-.5)*5],1.1+u*1.3,(3+u*3.5)*k,5,[1,1,1],.95,1);part(add(c,[(R()-.5)*7*k,3+u*16*k,(R()-.5)*7*k]),[v[0]*.15+(R()-.5)*(3+u*10),(8+u*16)*Math.sqrt(k),v[2]*.15+(R()-.5)*(3+u*10)],11+R()*9,(3.5+u*3)*k,3.4,[.045,.04,.037],.85,0)}
+ for(let i=0;i<36;i++){const a=i/36*6.283+R()*.15,s=(24+R()*16)*Math.sqrt(k);part([c[0]+Math.cos(a)*4*k,h+1,c[2]+Math.sin(a)*4*k],[Math.cos(a)*s,1+R()*2.5,Math.sin(a)*s],2.2+R()*2,2.2*k,4.5,[.46,.4,.32],.42,2)}
+ for(let i=0;i<70;i++){const a=R()*6.283,s=(14+R()*38)*Math.sqrt(k);part(add(c,[0,1.5,0]),[v[0]*.3+Math.cos(a)*s,8+R()*28,v[2]*.3+Math.sin(a)*s],1.2+R()*2,.12+R()*.14,0,[1,.7,.3],1,3)}
+ for(let i=0;i<14;i++)mark(c[0]+(R()-.5)*22*k,c[2]+(R()-.5)*22*k,(5+R()*6)*k,1,70);
+ fireL=[c[0],c[1]+8,c[2],26];shake(p,p.B.fus.first+(p.B.fus.n>>1),1);snd('boom',2)}
 function ctr(p){let a=[0,0,0];const f=p.B.fus;for(let i=0;i<f.n;i++)a=add(a,p.sec[f.first+i].c);return mul(a,1/f.n)}
 function vCtr(p){let a=[0,0,0];const f=p.B.fus;if(!p.soft)return p.pose.V;for(let i=0;i<f.n;i++)a=add(a,p.sec[f.first+i].v);return mul(a,1/f.n)}
 function secFrames(p){const B=p.B,N=B.N,{x,y,z}=p;for(let i=0;i<B.secs.length;i++){const q=B.secs[i],e=p.sec[i],n=q.ids.length;let cx=0,cy=0,cz=0;for(const j of q.ids){cx+=x[j];cy+=y[j];cz+=z[j]}cx/=n;cy/=n;cz/=n;
@@ -728,15 +772,14 @@ function stepParts(dt){for(let i=PT.length-1;i>=0;i--){const q=PT[i];q.t+=dt;if(
   q.x+=q.a*dt;q.y+=q.b*dt;q.z+=q.c*dt;const h=Math.max(0,hAt(q.x,q.z));if(q.y<h+.05){q.y=h+.05;if(q.k===3){q.b*=-.35;q.a*=.7;q.c*=.7}else q.b=Math.abs(q.b)*.2}q.s+=q.g*dt/(1+q.t*.35);q.r+=q.w*dt}}
 /* ───────── 진행 ───────── */
 let shk=0;function shake(p,s,a){const c=p.sec[s].c,d=len(sub(c,CAM.eye));shk=Math.min(1,Math.max(shk,a*60/(60+d)))}
-function reset(){seed=20261223;for(const p of PL)gl.deleteTexture(p.tex);G.state='ready';G.t=0;G.sub=0;G.first=-1;G.ev=[];G.evD=true;G.gh=[];G.end=false;G.hit=null;G.pieces=1;PT.length=0;fireL=[0,-999,0,0];shk=0;acc=0;buildWorldObjs();
- PL=S.planes.map((s,i)=>mkPlane(s,i));for(const p of PL){secFrames(p);p.imp=0;p.pose.wf=null}if(S.ctl){const p=PL[0];p.fly=true;p.om=mul(p.pose.F,p.s.roll*D);p.thr=p.s.v<1?0:.5}
+function reset(){seed=20261223;for(const p of AP)gl.deleteTexture(p.tex);G.state='ready';G.t=0;G.sub=0;G.first=-1;G.ev=[];G.evD=true;G.gh=[];G.end=false;G.hit=null;G.pieces=1;PT.length=0;fireL=[0,-999,0,0];shk=0;acc=0;setLand(S.map?1:0);PL=S.planes.map((s,i)=>mkPlane(s,i));for(const p of PL)place(p,0);buildWorldObjs();for(const p of PL){secFrames(p);p.imp=0;p.pose.wf=null}if(S.ctl){const p=PL[0];p.fly=true;p.om=mul(p.pose.F,p.s.roll*D);p.thr=p.s.v<1?0:.5}
  predict();const h=G.pred[0].end;scO[0]=Math.round(h[0]-SC/2+Math.cos(S.planes[0].yaw*D)*180);scO[1]=Math.round(h[2]-SC/2+Math.sin(S.planes[0].yaw*D)*180);scar.fill(0);scarUp(true)}
 function predict(){G.pred=S.planes.map(s=>{const B=buildType(s.type),pts=[];let end=null,t=0;const low=s.gear?-B.wheelY:B.T.h;for(;t<60;t+=.1){const o=poseOf(s,t);pts.push(o.P);if(o.P[1]-low<Math.max(0,hAt(o.P[0],o.P[2]))||s.v<1){end=o.P;break}}return{pts,end:end||pts[pts.length-1],t}})}
 let acc=0;
 function substep(){G.sub++;G.t+=H;const tk=G.sub%TK===0;let soft=0;
- for(const p of PL){if(p.soft){soft++;if(p.still>60&&!(p.fly&&!p.lost&&(KEYS.KeyW||TCH.t>0)))continue;stepPlane(p)}else if(tk){if(p.fly)flyRigid(p,H*TK);place(p,G.t);secFrames(p);if(touchSoon(p,Math.max(.6,len(p.pose.V)/60*1.3+(PL.length>1?p.B.T.v/200:0)))){if(p.fly||len(p.pose.V)>1||PL.some(o=>o!==p&&o.soft))goSoft(p)}}}
- if(PL.length>1){const[a,b]=PL;if(a.soft&&b.soft)planeVsPlane(a,b)}
- if(tk){FL=[0,0,0,0];for(const p of PL)if(p.soft){if(S.map)wakeNear(p);tickPlane(p)}if(FL[3]>0){for(let k=0;k<3;k++)fireL[k]=FL[k]/FL[3]+(k===1?3:0);fireL[3]=lerp(fireL[3],Math.min(14,FL[3]*2.2),.1)}else fireL[3]*=.97;
+ for(const p of AP){if(p.soft){soft++;if(p.still>60&&!(p.fly&&!p.lost&&(KEYS.KeyW||TCH.t>0)))continue;stepPlane(p)}else if(p.park){if(tk&&AP.some(o=>o!==p&&o.soft&&o.mv>.5&&boxNear(o.box,p.box,1.5)&&nodeNear(o,p.box,1.5)))goSoft(p)}else if(tk){if(p.fly)flyRigid(p,H*TK);place(p,G.t);secFrames(p);if(touchSoon(p,Math.max(.6,len(p.pose.V)/60*1.3+(PL.length>1?p.B.T.v/200:0)))){if(p.fly||len(p.pose.V)>1||PL.some(o=>o!==p&&o.soft))goSoft(p)}}}
+ for(let i=0;i<AP.length;i++)if(AP[i].soft)for(let j=i+1;j<AP.length;j++)if(AP[j].soft)planeVsPlane(AP[i],AP[j]);
+ if(tk){FL=[0,0,0,0];for(const p of AP)if(p.soft){if(S.map)wakeNear(p);if(p.mv>1)wakePark(p);tickPlane(p)}if(FL[3]>0){for(let k=0;k<3;k++)fireL[k]=FL[k]/FL[3]+(k===1?3:0);fireL[3]=lerp(fireL[3],Math.min(14,FL[3]*2.2),.1)}else fireL[3]*=.97;
   stepCars(H*TK);hitCars();stepBlocks(H*TK);if(G.first>=0){const g=Math.max(...PL.map(p=>p.gNow||0));G.gh.push(g)}
   if(G.pcs&&G.sub%60===0){G.pcs=false;G.pieces=PL.reduce((a,p)=>a+pieces(p),0)}
   if(!G.end&&G.first>=0&&PL.every(p=>!p.soft||p.stop!=null)){G.end=true}}
@@ -763,7 +806,7 @@ function camera(dt){let t=null,k=1-Math.exp(-dt*9),i=G.cam==='other'&&PL[1]?1:0;
  if(G.cam==='chase'){const V=vCtr(p),hv=Math.hypot(V[0],V[2]),f=p.lost||p.first&&!p.fly?null:p.pose.F;let d=f||(hv>3?mul(V,1/len(V)):null);if(d){const h=Math.hypot(d[0],d[2]);if(h>.15)CAM.cd=nrm(mix3(CAM.cd||nrm(d),nrm([d[0],clamp(d[1],-.6,.6)*.75,d[2]]),1-Math.exp(-dt*3)))}const T=p.B.T,D0=Math.max(T.L,T.wing.span*.8)*1.45*CAM.zm+4,cd=CAM.cd||p.pose.F,ya=Math.atan2(cd[2],cd[0])+Math.PI+CAM.cy,pi=clamp(.17-Math.asin(cd[1])*.8+CAM.cp,-.6,1.5),q=Math.cos(pi);CAM.t=add(c,[0,T.h+T.L*.07,0]);CAM.eye=add(CAM.t,[Math.cos(ya)*q*D0,Math.sin(pi)*D0,Math.sin(ya)*q*D0]);CAM.d=D0;const h=Math.max(0,hAt(CAM.eye[0],CAM.eye[2]))+1.2;if(CAM.eye[1]<h)CAM.eye[1]=h;t=null}
  else if(G.cam==='hit')t=G.hit||add(G.pred[0].end,[0,2,0]);else if(G.cam==='tv'){const h=G.hit||G.pred[0].end,s=S.planes[0],r=[-Math.sin(s.yaw*D),0,Math.cos(s.yaw*D)],L=p.B.T.L,q=add(h,add(mul(r,L*1.6+45),[Math.cos(s.yaw*D)*70,0,Math.sin(s.yaw*D)*70]));q[1]=Math.max(0,hAt(q[0],q[2]))+3.5;CAM.eye=q;CAM.t=mix3(CAM.t,c,k);const d=len(sub(CAM.t,q));CAM.fov=clamp(2*Math.atan(L*.95/d)/D,7,62)*clamp(CAM.d/100,.4,2)}else t=c;
  if(t){t=add(t,CAM.off);CAM.t=G.state==='run'&&G.cam!=='hit'?t:mix3(CAM.t,t,len(sub(t,CAM.t))>3000?1:k);const q=Math.cos(CAM.pit);CAM.eye=add(CAM.t,mul([Math.cos(CAM.yaw)*q,Math.sin(CAM.pit),Math.sin(CAM.yaw)*q],CAM.d));const h=Math.max(0,hAt(CAM.eye[0],CAM.eye[2]))+1.2;if(CAM.eye[1]<h)CAM.eye[1]=h}
- if(S.map&&G.cam!=='tv')camClear(dt);
+ if(G.cam!=='tv')camClear(dt);
  CAM.F=nrm(sub(CAM.t,CAM.eye));CAM.R=nrm(cross(CAM.F,UP));CAM.U=cross(CAM.R,CAM.F);CAM.near=clamp(len(sub(CAM.t,CAM.eye))*.02,.25,3);
  if(shk>.01&&!G.pause){const a=shk*.02;CAM.F=nrm(add(CAM.F,add(mul(CAM.R,(Math.random()-.5)*a),mul(CAM.U,(Math.random()-.5)*a))));shk*=Math.exp(-dt*4)}}
 function matVP(F,R,U,E,pr){const v=[R[0],U[0],-F[0],0,R[1],U[1],-F[1],0,R[2],U[2],-F[2],0,-dot(R,E),-dot(U,E),dot(F,E),1],o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=pr[r]*v[c*4]+pr[4+r]*v[c*4+1]+pr[8+r]*v[c*4+2]+pr[12+r]*v[c*4+3];return o}
@@ -777,31 +820,31 @@ let tFr=99,VP=new Float32Array(16),SVP,DPR=1;
 function resize(){DPR=Math.min(devicePixelRatio||1,1.5);for(const c of[cv]){const w=Math.max(2,Math.round(innerWidth*DPR)),h=Math.max(2,Math.round(innerHeight*DPR));if(c.width!==w||c.height!==h){c.width=w;c.height=h}}const r=Math.min(devicePixelRatio||1,2);if(ov.width!==Math.round(innerWidth*r)){ov.width=Math.round(innerWidth*r)}if(ov.height!==Math.round(innerHeight*r))ov.height=Math.round(innerHeight*r)}
 function common(P){const L=TOD[G.tod],u=P.u;gl.useProgram(P.p);gl.uniformMatrix4fv(u.uVP,false,VP);const s3=(k,v)=>u[k]&&gl.uniform3fv(u[k],v);s3('uEye',CAM.eye);s3('uSun',nrm(L.s));s3('uSunC',L.c);s3('uSkyC',L.k);s3('uGndC',L.g);s3('uFogC',L.f);s3('uFireP',fireL.slice(0,3));const fl=fireL[3]*(.9+.1*Math.sin(G.t*23));s3('uFireC',[fl*1.0,fl*.42,fl*.12]);s3('uR',CAM.R);s3('uU',CAM.U);
  if(u.uSh)gl.uniformMatrix4fv(u.uSh,false,SVP);if(u.uTime)gl.uniform1f(u.uTime,performance.now()/1000%5000);if(u.uShT)gl.uniform1i(u.uShT,3);if(u.uNz)gl.uniform1i(u.uNz,2)}
-function drawPlane(p,P,cut){const B=p.B,u=P.u;if(u.uLiv){gl.activeTexture(gl.TEXTURE1);liv(p)}gl.uniform1i(u.uD,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.tex);gl.uniform1f(u.uSpin,p.spin);gl.uniform1f(u.uGear,p.gear?1:0);gl.uniform1f(u.uHurt,Math.min(.34,.05+B.T.h*.07));if(u.uCutS)gl.uniform1f(u.uCutS,cut);
- if(u.uLiv){const l=liv(p);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,l.t);gl.uniform1i(u.uLiv,1);gl.uniform4fv(u.uLR,l.r);gl.uniform1i(u.uView,G.cam==='cabin'&&G.view===1?0:G.view);gl.uniform1f(u.uMil,B.T.mil?1:0)}gl.bindVertexArray(B.mesh.v);const all=P!==PMS&&(G.view===1||G.view===3||G.cam==='cabin'||p.broke||p.hole);gl.drawElements(gl.TRIANGLES,all?B.mesh.n:B.mesh.ext,gl.UNSIGNED_INT,0)}
-const LT={};function liv(p){const k=p.s.type+p.idx;if(LT[k])return LT[k];const ks=Object.keys(LT);if(ks.length>3){const o=ks.find(q=>!PL.some(r=>r.s.type+r.idx===q));if(o){gl.deleteTexture(LT[o].t);delete LT[o]}}return LT[k]=liveryTex(p.B.T,p.idx)}
+function drawPlane(p,P,cut,lod){const B=p.B,u=P.u;if(u.uLiv){gl.activeTexture(gl.TEXTURE1);liv(p)}gl.uniform1i(u.uD,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.tex);gl.uniform4f(u.uPk,...(p.pk||P0k));gl.uniform1f(u.uEmp,p.lt?1:0);gl.uniform1f(u.uSpin,p.spin);gl.uniform1f(u.uGear,p.gear?1:0);gl.uniform1f(u.uHurt,Math.min(.34,.05+B.T.h*.07));if(u.uCutS)gl.uniform1f(u.uCutS,cut);
+ if(u.uLiv){const l=liv(p);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,l.t);gl.uniform1i(u.uLiv,1);gl.uniform4fv(u.uLR,l.r);gl.uniform1i(u.uView,G.cam==='cabin'&&G.view===1?0:G.view);gl.uniform1f(u.uMil,B.T.mil?1:0)}gl.bindVertexArray(B.mesh.v);const all=P!==PMS&&(G.view===1||G.view===3||G.cam==='cabin'||p.broke||p.hole);const L=lod&&!all?B.mesh.lod[lod]:null;gl.drawElements(gl.TRIANGLES,L?L[1]:all?B.mesh.n:B.mesh.ext,gl.UNSIGNED_INT,L?L[0]*4:0)}
+const LT={},P0k=[0,0,0,0];function liv(p){if(p.lt!=null){const t=PT0[p.lt];return t.tx||(t.tx=liveryTex(p.B.T,t.lv,.5))}const k=p.s.type+p.idx;if(LT[k])return LT[k];const ks=Object.keys(LT);if(ks.length>3){const o=ks.find(q=>!PL.some(r=>r.s.type+r.idx===q));if(o){gl.deleteTexture(LT[o].t);delete LT[o]}}return LT[k]=liveryTex(p.B.T,p.idx)}
 function instUp(I,list,f){let n=0;for(const b of list){if(n*14+14>I.data.length)break;f(b,I.data,n*14);n++}I.c=n;gl.bindBuffer(gl.ARRAY_BUFFER,I.b);if(n)gl.bufferData(gl.ARRAY_BUFFER,I.data.subarray(0,n*14),gl.STREAM_DRAW)}
 function drawInst(sh){const boxI=sh&&S.map?boxS:boxI0;gl.enable(gl.CULL_FACE);if(carI.c){gl.bindVertexArray(carI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,carI.n,carI.c)}if(boxI.c){gl.bindVertexArray(boxI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,boxI.n,boxI.c)}if(!sh&&S.map)for(const C of FAR)if(C.I.c){gl.bindVertexArray(C.I.v);gl.drawArraysInstanced(gl.TRIANGLES,0,C.I.n,C.I.c)}gl.disable(gl.CULL_FACE)}
 function lines(a){if(!a.length)return;gl.useProgram(PL_.p);gl.uniformMatrix4fv(PL_.u.uVP,false,VP);gl.bindVertexArray(lineV);gl.bindBuffer(gl.ARRAY_BUFFER,lineB);const f=new Float32Array(a.slice(0,7*9000));gl.bufferData(gl.ARRAY_BUFFER,f,gl.STREAM_DRAW);gl.drawArrays(gl.LINES,0,f.length/7)}
 const pB=new Float32Array(4096*10);
-function render(){resize();const L=TOD[G.tod],sun=nrm(L.s);for(const p of PL)upTex(p);
+function render(){resize();const L=TOD[G.tod],sun=nrm(L.s);for(const p of AP)upTex(p);
  if(S.map){cityTrees(CAM.t[0],CAM.t[2]);boxSort();bFull=true}else if(bDirty){bDirty=false;boxUp()}carUp();
  if(tDirty||++tFr>12){tDirty=false;tFr=0;instUp(treeI,TREES.filter(t=>{const dx=t.b[0]-CAM.eye[0],dy=t.b[1]-CAM.eye[1],dz=t.b[2]-CAM.eye[2],d=dx*dx+dy*dy+dz*dz;return d<2200*2200&&(d<14400||dx*CAM.F[0]+dy*CAM.F[1]+dz*CAM.F[2]>Math.sqrt(d)*.45)}),(t,d,k)=>{d.set(t.p,k);d.set(t.q,k+3);d[k+7]=d[k+9]=t.h*.26;d[k+8]=t.h/2;const q=h2(t.b[0]*7,t.b[2]*7);d[k+10]=.045+q*.03;d[k+11]=.075+q*.035;d[k+12]=.025;d[k+13]=0})}
  // 그림자
  const fp=G.cam==='hit'?CAM.t:PL[G.cam==='other'&&PL[1]?1:0].soft?ctr(PL[G.cam==='other'&&PL[1]?1:0]):PL[G.cam==='other'&&PL[1]?1:0].pose.P,gy=Math.max(0,hAt(fp[0],fp[2])),w=clamp(Math.max(PL[0].B.half*1.5,CAM.d*.7),18,170);let f=mul(sun,-1),alt=fp[1]-gy,cen=alt<w*1.2?fp:fp;const r=nrm(cross(f,UP)),up=cross(r,f);const far=Math.min(900,alt/Math.max(.15,sun[1])+w*2+50);
  const tx=2*w/SHN,sx=Math.round(dot(cen,r)/tx)*tx-dot(cen,r),su=Math.round(dot(cen,up)/tx)*tx-dot(cen,up);cen=add(cen,add(mul(r,sx),mul(up,su)));SVP=matVP(f,r,up,add(cen,mul(sun,w*2)),ortho(w,0,far+w*2));
  gl.bindFramebuffer(gl.FRAMEBUFFER,shF);gl.viewport(0,0,SHN,SHN);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);const keep=VP;
- gl.useProgram(PMS.p);gl.uniformMatrix4fv(PMS.u.uVP,false,SVP);for(const p of PL)drawPlane(p,PMS,0);gl.useProgram(PBS.p);gl.uniformMatrix4fv(PBS.u.uVP,false,SVP);if(S.map)boxShadow(cen,sun,w);drawInst(1);if(alt<60){gl.bindVertexArray(treeI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,treeI.n,treeI.c)}
+ gl.useProgram(PMS.p);gl.uniformMatrix4fv(PMS.u.uVP,false,SVP);for(const p of AP)drawPlane(p,PMS,0);drawPark(PMS,cen,w*1.5);gl.useProgram(PBS.p);gl.uniformMatrix4fv(PBS.u.uVP,false,SVP);if(S.map)boxShadow(cen,sun,w);drawInst(1);if(alt<60){gl.bindVertexArray(treeI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,treeI.n,treeI.c)}
  gl.disable(gl.POLYGON_OFFSET_FILL);fbSize(cv.width,cv.height);gl.bindFramebuffer(gl.FRAMEBUFFER,FB.a.f);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(...L.f,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  VP=matVP(CAM.F,CAM.R,CAM.U,CAM.eye,persp(CAM.fov,cv.width/cv.height,CAM.near,14000));gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,shTex);
- common(PM_);for(const p of PL){const s=p.soft?p.sec[p.B.fus.first+(p.B.fus.n>>1)]:null,Rz=s?qrot(s.q,[0,0,1]):p.pose.R,c=s?s.c:p.pose.P;drawPlane(p,PM_,G.cam==='cabin'?0:dot(sub(CAM.eye,c),Rz)>0?1:-1)}
+ common(PM_);drawPark(PM_);for(const p of AP){const s=p.soft?p.sec[p.B.fus.first+(p.B.fus.n>>1)]:null,Rz=s?qrot(s.q,[0,0,1]):p.pose.R,c=s?s.c:p.pose.P;drawPlane(p,PM_,G.cam==='cabin'?0:dot(sub(CAM.eye,c),Rz)>0?1:-1)}
  common(PB);gl.uniform1f(PB.u.uTree,0);gl.uniform1f(PB.u.uNight,G.tod===2?1:G.tod===1?.35:0);drawInst();gl.uniform1f(PB.u.uTree,1);gl.bindVertexArray(treeI.v);gl.drawArraysInstanced(gl.TRIANGLES,0,treeI.n,treeI.c);
  common(PG);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,scT);gl.uniform1i(PG.u.uScar,0);gl.uniform1f(PG.u.uCity,S.map?1:0);gl.uniform1i(PG.u.uCM,5);if(cmT){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,cmT);gl.activeTexture(gl.TEXTURE0)}gl.uniform2fv(PG.u.uSO,scO);for(const t of TILES)if(seen(t.c,t.r)){const d=Math.max(0,len(sub(t.c,CAM.eye))-t.r),l=d<900?0:d<2200?1:2;gl.bindVertexArray(t.va[l]);gl.drawElements(gl.TRIANGLES,LODI[l].n,gl.UNSIGNED_SHORT,0)}
  common(PW);gl.bindVertexArray(waterV);gl.drawArrays(gl.TRIANGLES,0,6);
  common(PK);const t=Math.tan(CAM.fov*D/2),a=cv.width/cv.height;gl.uniform3fv(PK.u.uR,mul(CAM.R,t*a));gl.uniform3fv(PK.u.uU,mul(CAM.U,t));gl.uniform3fv(PK.u.uF,CAM.F);gl.depthFunc(gl.LEQUAL);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthFunc(gl.LESS);
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
  const A=[];if(G.state==='ready'){G.pred.forEach((q,i)=>{const c=i?[.95,.8,.2]:[1,.42,.1];for(let k=0;k+1<q.pts.length;k+=2)A.push(...q.pts[k],...c,.9,...q.pts[k+1],...c,.9);const e=q.end,y=Math.max(0,hAt(e[0],e[2]))+.3;if(S.planes[i].v>1)for(let k=0;k<32;k++)for(const o of[0,1]){const an=(k+o)/32*6.283;A.push(e[0]+Math.cos(an)*9,y,e[2]+Math.sin(an)*9,...c,1)}})}
- if(G.view===3)for(const p of PL){const B=p.B;for(let k=0;k<B.nL;k++){if(!p.ok[k])continue;const i=B.la[k],j=B.lb[k],e=clamp(Math.abs(p.L[k]/B.L0[k]-1)*3,0,1),c=[.15+.85*e,.75*(1-e*.8),.9*(1-e)];A.push(p.x[i],p.y[i],p.z[i],...c,.8,p.x[j],p.y[j],p.z[j],...c,.8)}}
+ if(G.view===3)for(const p of AP){const B=p.B;for(let k=0;k<B.nL;k++){if(!p.ok[k])continue;const i=B.la[k],j=B.lb[k],e=clamp(Math.abs(p.L[k]/B.L0[k]-1)*3,0,1),c=[.15+.85*e,.75*(1-e*.8),.9*(1-e)];A.push(p.x[i],p.y[i],p.z[i],...c,.8,p.x[j],p.y[j],p.z[j],...c,.8)}}
  lines(A);fbBlit(FB.a.f,FB.b.f,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bindFramebuffer(gl.FRAMEBUFFER,FB.b.f);
  if(PT.length){const E=CAM.eye,F=CAM.F;for(const q of PT)q.d=(q.x-E[0])*F[0]+(q.y-E[1])*F[1]+(q.z-E[2])*F[2];PT.sort((m,n)=>n.d-m.d);let n=0;for(const q of PT){if(n>=4096||q.d<.5)continue;const e=q.t/q.l,al=q.al*(q.k===1?1-e:q.k===3?1:Math.min(1,q.t*5)*(1-e)*(1-e*.3))*sst(1,2+q.s*2.2,q.d);pB.set([q.x,q.y,q.z,q.k===3?q.s*(1+q.d*.012):q.s,q.col[0],q.col[1],q.col[2],al,q.k===2?0:q.k===3?2:q.k,q.r],n*10);n++}
   common(PP);gl.bindVertexArray(partV);gl.bindBuffer(gl.ARRAY_BUFFER,partB);gl.bufferData(gl.ARRAY_BUFFER,pB.subarray(0,n*10),gl.STREAM_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n)}
@@ -844,7 +887,7 @@ cv.addEventListener('pointerup',pu);cv.addEventListener('pointercancel',pu);cv.a
 cv.addEventListener('wheel',e=>{e.preventDefault();CAM.zm=clamp(CAM.zm*Math.exp(e.deltaY*.0011),.3,6);if(G.cam!=='chase')CAM.d=clamp(CAM.d*Math.exp(e.deltaY*.0011),4,2500)},{passive:false});
 /* ───────── 상황 ───────── */
 const P0={type:'b737',x:-900,z:0,y:180,yaw:0,gam:-12,v:300,att:3,bank:0,roll:0,fall:1,gear:1,fuel:50};
-const AIRF=[{k:'tower',x:-420,z:-370},{k:'hangar',x:420,z:-330,rot:Math.PI/2}];
+const AIRF=[{k:'tower',x:-690,z:-352},{k:'hangar',x:720,z:-350,rot:Math.PI/2},{k:'hangar',x:790,z:-350,rot:Math.PI/2}];
 const up=(s,m)=>{s.y=wheelH(s)+Math.max(0,hAt(s.x,s.z))+m;return s};
 const SCN=[
  ['공중에서 출발',()=>[[{...P0,x:-4300,z:60,y:420,gam:0,v:330,att:4,gear:0,fuel:40}],AIRF]],
@@ -857,13 +900,14 @@ const SCN=[
  ['공중 충돌',()=>[[{...P0,x:-520,z:0,y:420,gam:0,v:520,att:2,gear:0},{...P0,type:'tu154',gam:0,v:520,att:2,gear:0}],AIRF,{t:3.4,a:90,r:[0,0]}]],
  ['활주로에서 두 대 충돌',()=>[[up({...P0,type:'b747',x:-300,gam:0,v:250,att:0,fuel:40},0),up({...P0,type:'b777',x:-90,z:0,yaw:90,gam:0,v:0,att:0},0)],AIRF]],
  ['콘크리트 벽 충돌',()=>[[up({...P0,x:-160,gam:0,v:220,att:0},0)],[{k:'wall',x:0,z:0},...AIRF]]],
- ['격납고 충돌',()=>[[up({...P0,type:'c172',x:180,z:-330,gam:-3,v:170,att:3},8)],[{k:'hangar',x:330,z:-330}]]],
+ ['격납고 충돌',()=>[[up({...P0,type:'c172',x:1000,z:-330,gam:-3,v:170,att:3},8)],[{k:'hangar',x:1150,z:-330}]]],
  ['한쪽 날개부터 닿음',()=>[[up({...P0,type:'b747',x:-560,z:60,gam:-9,v:330,att:4,bank:48,gear:0},85)],AIRF]],
- ['거의 수직으로 추락',()=>[[up({...P0,type:'f16',x:-150,z:560,gam:-72,v:700,att:0,gear:0,roll:120},900)],[]]]];
+ ['거의 수직으로 추락',()=>[[up({...P0,type:'f16',x:-150,z:560,gam:-72,v:700,att:0,gear:0,roll:120},900)],[]]],
+ ['주기장에 추락',()=>[[up({...P0,x:-1010,z:-268,gam:-1.5,v:360,att:2,gear:0,fuel:40},16)],AIRF]]];
 function setCtl(v){S.ctl=v;G.cam=v?'chase':'follow';$('#cam').value=G.cam}
 $$('#ctl button').forEach(b=>b.onclick=()=>{setCtl(+b.dataset.c);if(!S.ctl&&S.scn<2)loadScn(2);else if(S.ctl&&S.scn>1)loadScn(0);else{reset();ui();save()}});
 /* 고른 상황을 도시로 옮긴다: 떨어질 자리가 도시 가운데가 되게 */
-function toCity(i){if(i===1)return;const a=S.planes[0];let e=[a.x,0,a.z];if(i===0){const dx=CY.x-1900-a.x,dz=CY.z+100-a.z;a.x+=dx;a.z+=dz;a.y=260;return}
+function toCity(i){if(i===1||i===13)return;const a=S.planes[0];let e=[a.x,0,a.z];if(i===0){const dx=CY.x-1900-a.x,dz=CY.z+100-a.z;a.x+=dx;a.z+=dz;a.y=260;return}
  if(i!==7&&a.v>1){const low=a.gear?-buildType(a.type).wheelY:TYPES[a.type].h;for(let t=0;t<60;t+=.05){const o=poseOf(a,t);e=o.P;if(o.P[1]-low<4+(i===2||i===5||i===11?16:0))break}}
  const road=i===3||i>=8&&i<=10,q=[CY.x+(road?-60:-30),CY.z+(road?0:-30)];if(i===8){e=[a.x,0,a.z];q[0]=CY.x-330}if(i===7){e=[a.x+a.v/3.6*3.4,0,a.z];q[0]=CY.x-350;q[1]=CY.z-350;a.y=220}
  const dx=q[0]-e[0],dz=q[1]-e[2],hs=S.planes.map(altOf);S.planes.forEach((s,k)=>{s.x+=dx;s.z+=dz;s.y=wheelH(s)+Math.max(0,hAt(s.x,s.z))+hs[k]});if((i===4||i===6||i===11)&&hs[0]<100){const u=(100-hs[0])/Math.tan(-a.gam*D);a.x-=Math.cos(a.yaw*D)*u;a.z-=Math.sin(a.yaw*D)*u;a.y+=100-hs[0]}if(i===9||i===10){const o=S.objs[0];o.x+=dx;o.z+=dz}}
@@ -916,7 +960,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000|
 for(const k in TYPES){}
 {const B0=buildType;buildType=function(id){const B=B0(id);if(!B.wl){B.wl={};for(let k=0;k<B.nL;k++)if(B.lk[k]===3)B.wl[B.la[k]]=k;B.np=[];for(const q of B.secs)for(const i of q.ids)B.np[i]=q.part;B.isW=new Uint8Array(B.N.length);for(const w of B.wheels)B.isW[w]=1;let a=0,n=0;for(const P of B.panels){a+=len(sub(B.N[P.a],B.N[P.d]));n++}B.cr=clamp(a/n*.3,.3,.95)}return B}}
 let sv=null;try{sv=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;for(const s of S.planes)s.turn=0;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;S.map=sv.g?1:0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();ui()}else{setCtl(1);loadScn(0)}
+if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;for(const s of S.planes)s.turn=0;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);if(S.objs.some(o=>o.k==='tower'&&o.x===-420&&o.z===-370))S.objs=S.objs.filter(o=>!(o.x===-420&&o.z===-370||o.x===420&&o.z===-330)).concat(AIRF.map(a=>({...a})));S.scn=sv.s||0;S.map=sv.g?1:0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();ui()}else{setCtl(1);loadScn(0)}
 if(innerWidth<900){$('#left').classList.add('hide');$('#fold').textContent='▶'}
 {// 첫 폭발 때 멈칫하지 않게 미리 한 번씩 그려 둔다
  const v=G.view,k=G.cam;for(let i=0;i<8;i++)PT.push({x:PL[0].pose.P[0],y:PL[0].pose.P[1]+i,z:PL[0].pose.P[2],a:0,b:0,c:0,t:.2,l:9,s:2,g:0,col:[1,1,1],al:.5,k:i%4,gr:0,r:0,w:0});shard(PL[0].pose.P.slice(),[0,0,0],[.1,.1,.1],[1,1,1]);G.view=3;camera(.1);render();G.view=1;render();G.view=v;gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));PT.length=0;reset()}
