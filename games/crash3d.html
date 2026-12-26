@@ -1631,7 +1631,7 @@ const WT={b737:{st:'shaker',ov:'clack',fi:'bell',mc:'beeper',ap:'wail',vm:630},b
  c172:{st:'reed',ov:'beeper',fi:'beeper',mc:'chime',ap:'beeper',vm:302},f16:{st:'tone',ov:'beeper',fi:'warble',mc:'beeper',ap:'beeper',vm:1480,w:1}};
 const WA={t:0,vol:.6,p:null,msg:null,html:''},CALL=[[2500,'TWENTY FIVE HUNDRED'],[1000,'ONE THOUSAND'],[500,'FIVE HUNDRED'],[400,'FOUR HUNDRED'],[300,'THREE HUNDRED'],[200,'TWO HUNDRED'],[100,'ONE HUNDRED'],[50,'FIFTY'],[40,'FORTY'],[30,'THIRTY'],[20,'TWENTY'],[10,'TEN']];
 /* 가까운 활주로로 내려오는 중이면 [남은 거리, 옆으로 벗어난 각도, 내려오는 길 각도와의 차이] */
-function ilsOf(c,V,ra){let b=null;for(const a of APTS){const ex=c[0]-a.x,ez=c[2]-a.z;if(ex*ex+ez*ez>2.6e8)continue;const X=ex*a.c+ez*a.s,Z=-ex*a.s+ez*a.c,vx=V[0]*a.c+V[2]*a.s;for(const z0 of a.big?[0,-770]:[0]){const d=vx>0?-1200-X:X-1200;if(d<150||d>16000)continue;const l=Math.atan2(Math.abs(Z-z0),d+900)/D;if(l>4||b&&b[1]<l)continue;b=[d,l,Math.atan2(ra,d+300)/D-3]}}return b}
+function ilsOf(c,V,ra){let b=null;for(const a of APTS){const ex=c[0]-a.x,ez=c[2]-a.z;if(ex*ex+ez*ez>2.6e8)continue;const X=ex*a.c+ez*a.s,Z=-ex*a.s+ez*a.c,vx=V[0]*a.c+V[2]*a.s;for(const z0 of a.big?[0,-770]:[0]){const d=vx>0?-1200-X:X-1200;if(d<150||d>16000)continue;const l=Math.atan2(Math.abs(Z-z0),d+900)/D;if(l>4||b&&b[1]<l)continue;b=[d,l,Math.atan2(ra,d+300)/D-3,(Z-z0)*(vx>0?1:-1)]}}return b} // il[3]
 function warnStep(){const now=performance.now();if(now-WA.t<90)return;const dt=Math.min(.4,(now-WA.t)/1000);WA.t=now;const on={},L=[],p=PL[G.cam==='other'&&PL[1]?1:0],run=G.state==='run'&&!G.pause&&p;
  WA.vol=WA.try||G.cam==='nose'||G.cam==='pit'?1:G.cam==='walk'||G.cam==='cabin'?.3:G.cam==='chase'?.62:.42;if(AU.w)AU.w.gain.setTargetAtTime(AU.on?WA.vol:0,AU.c.currentTime,.08);
  if(WA.p!==p||G.state!=='run'){WA.p=p;if(p)p.wa=null;WA.msg=null}
@@ -3474,14 +3474,14 @@ function bxWarn(p,on,L,run){if(!run||p!==PL[0]||!bxOk())return;const a=Object.ke
 const bxCan=()=>G.state==='run'&&!BRD.on&&BX.n>20&&!RP.on&&(!!BX.end||BX.hit!=null&&G.t-BX.hit>1.5||PL[0].stop!=null);
 
 /* ───────── 조종실에서 오가는 말 ───────── */
-/* 비행기에 일어난 일을 보고 정해진 말을 차례로 한다. 0 기장(혼자 타는 비행기는 조종사), 1 부기장, 2 관제탑, 3 승무원 */
+/* 비행기에 일어난 일을 보고 그때그때 다른 말로 주고받는다. 0 기장(혼자 타는 비행기는 조종사), 1 부기장, 2 관제탑, 3 승무원 */
 const TLK={q:[],free:0,k:{},ei:0,lt:-1,cap:null,st:null,n:0,us:new Set(),sx:0},TWHO=['기장','부기장','관제탑','승무원'],tkOne=p=>p.B.T.id==='c172'||!!p.B.T.mil,tkName=(w,p)=>w===0&&tkOne(p)?'조종사':TWHO[w];
 const tkDur=s=>.5+s.replace(/[^가-힣A-Za-z]/g,'').length*.158+s.replace(/[^0-9]/g,'').length*.25,jo=(s,a,b)=>{const c=s.charCodeAt(s.length-1);return s+(c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28?a:b)},oneOf=a=>a[Math.random()*a.length|0];
 const tkCall=p=>p.B.T.mil?'전투기 1호':p.B.T.id==='c172'?'연습기 3호':LIV[lvOf(p)].n+' '+(100+(p.B.T.id.charCodeAt(1)*37+lvOf(p)*151)%800)+'편';
 /* k 같은 말은 cd초 안에 다시 하지 않는다. o.p 중요한 정도, o.d 몇 초 뒤, o.w 몇 초 안에 못 하면 그만둠 */
-function talk(k,cd,L,o){const t=G.t,K=TLK.k;if(t-(K[k]==null?-1e9:K[k])<cd)return 0;K[k]=t;o=o||{};const p=o.p||1,n=++TLK.n,d=t+(o.d==null?.6:o.d);if(p>1)TLK.q=TLK.q.filter(a=>a.p>=p);L.forEach((a,i)=>TLK.q.push({t:d+i*.1,w:a[0],s:a[1],p,n,i,x:t+(o.w||5)+i*3}));TLK.q.sort((a,b)=>b.p-a.p||a.n-b.n||a.i-b.i);return 1}
+function talk(k,cd,L,o){const t=G.t,K=TLK.k;if(t-(K[k]==null?-1e9:K[k])<cd)return 0;K[k]=t;o=o||{};const p=o.p||1,n=++TLK.n,d=t+(o.d==null?.6:o.d);if(p>1)TLK.q=TLK.q.filter(a=>a.p>=p);L.forEach((a,i)=>TLK.q.push({t:d+i*.1,w:a[0],s:vary(a[1]),p,n,i,x:t+(o.w||5)+i*3}));TLK.q.sort((a,b)=>b.p-a.p||a.n-b.n||a.i-b.i);return 1}
 function talkStep(p){const t=G.t;while(TLK.q.length&&t>TLK.q[0].x){const n=TLK.q[0].n;TLK.q=TLK.q.filter(a=>a.n!==n)}const q=TLK.q,hr=G.cam==='pit'||G.cam==='nose';if(!q.length||t<q[0].t||performance.now()<VO.t&&VO.p>=7)return;const cut=q[0].p>=3&&TLK.cap&&TLK.cap.p<q[0].p&&t<TLK.free;if(!cut&&(t<TLK.free||hr&&tkBusy()))return;if(cut)tkCut(t);
- const a=q.shift(),d=tkDur(a.s);TLK.free=t+d+.1+.22*Math.random();const v={t,k:'v',w:a.w,s:a.s,d,p:a.p};BX.ev.push(v);TLK.cap={w:a.w,s:a.s,t,d,p:a.p,e:t+d+.6,v};if(hr){tkSay(a.w,a.s,p);VO.p=5.5;VO.t=performance.now()+d*1000}}
+ const a=q.shift(),d=tkDur(a.s);TLK.free=t+d+.1+.22*Math.random();const v={t,k:'v',w:a.w,s:a.s,d,p:a.p};BX.ev.push(v);TLK.cap={w:a.w,s:a.s,t,d,p:a.p,e:t+d+.6,v};if(hr){tkSay(a.w,a.s,p,a.p>=3?1.09:1);VO.p=5.5;VO.t=performance.now()+d*1000}}
 /* 말하는 도중에 급한 말이 끼어들면 하던 말은 거기서 끊긴다 */
 function tkCut(t){const v=TLK.cap.v,W=v.s.split(' '),n=Math.floor(W.length*clamp((t-v.t-.2)/v.d,0,1));if(TLK.us.size){try{speechSynthesis.cancel()}catch(e){}TLK.us.clear()}if(n<1){const i=BX.ev.lastIndexOf(v);if(i>=0)BX.ev.splice(i,1)}else if(n<W.length){v.s=W.slice(0,n).join(' ').replace(/[.,?!]$/,'')+'…';v.d=t-v.t}TLK.cap=null}
 /* 한국어 목소리 고르기: 진짜 사람처럼 들리는 것(엣지의 인준, 선히, 현수, 크롬의 구글 목소리)부터 쓰고, 없으면 컴퓨터에 깔린 것을 쓴다 */
@@ -3498,52 +3498,85 @@ function tkSay(w,s,p,rt){if(noSay())return;const y=speechSynthesis,q=tkV(w,p);if
  u.onerror=e=>{TLK.us.delete(u);if(!/cancel|interrupt/.test(e.error||'')&&q[0].localService===false&&!KV.off){KV.off=1;KV.t=-1e9;tkSay(w,s,p,rt)}};y.speak(u)}
 /* 앞이 막혔는지: 가는 길을 따라 5초 앞까지 훑는다. 다른 비행기와 세워 둔 비행기도 본다 */
 function tkAhead(p,c,V,v){{const R0=p.B.T.wing.span*.42,L=PARK.filter(k=>!k.on).map(k=>[k.x,k.y,k.z,k.r*.55,0,0,0]),o=PL[1];if(o){const q=o.soft?ctr(o):o.pose.P,u=vCtr(o);L.push([...q,o.B.T.wing.span*.42,...u])}let m=9;for(const k of L){const r=[k[0]-c[0],k[1]-c[1],k[2]-c[2]],w=[k[4]-V[0],k[5]-V[1],k[6]-V[2]],W=dot(w,w);if(W<1)continue;const t=-dot(r,w)/W;if(t<.05||t>6||t>m)continue;const d=add(r,mul(w,t));if(Math.hypot(d[0],d[2])<R0+k[3]&&Math.abs(d[1])<14)m=t}if(m<6)return[Math.max(0,m-R0/v),'비행기']}const n=Math.min(150,Math.ceil(v*5/4)),r=p.B.half*.25+2;for(let i=3;i<n;i++){const t=i*4/v,x=c[0]+V[0]*t,y=c[1]+V[1]*t,z=c[2]+V[2]*t;const C=CELL.get(ck(Math.floor(x/96),Math.floor(z/96)));if(C)for(const B of C.L)if(!B.on&&y<B.ht+2&&Math.abs(x-B.x)<B.w/2+r&&Math.abs(z-B.z)<B.d/2+r)return[t,'건물'];const l=bGrid.get(gk(x,z));if(l)for(const j of l){const b=BK[j];if(b&&!b.on&&!b.hid&&Math.abs(x-b.p[0])<b.h[0]+r&&Math.abs(z-b.p[2])<b.h[2]+r&&y-3<b.p[1]+b.h[1])return[t,b.city?'건물':'물건']}}return null}
+/* {가|나|다} 가운데 하나를 고른다. 다 쓸 때까지 같은 말은 다시 하지 않는다. 비행을 새로 시작해도 기억한다 */
+const TKU={};function tkOf(b,a){const L=TKU[b]||(TKU[b]=[]),l=L[L.length-1];let c=a.map((x,i)=>i).filter(i=>!L.includes(i));if(!c.length){L.length=0;c=a.map((x,i)=>i).filter(i=>i!==l||a.length<2)}const i=oneOf(c);L.push(i);return a[i]}
+const vary=s=>s.replace(/\{([^{}]*)\}/g,(m,b)=>tkOf(b,b.split('|')));
+/* 기장은 부기장에게 편하게, 부기장은 기장에게 해요체로, 관제탑과 방송은 합니다체로 말한다 */
 const TKW={// 경고마다 [부기장, 기장]
- FIRE:[8,30,[[1,'불이 났습니다.'],[0,'소화기 작동하세요.'],[1,'작동했습니다.']],2],
- STALL:[9,12,[[1,'실속입니다.'],[0,'기수 내리고 추력 올립니다.']],3],
- OVERSPEED:[4,25,[[1,'속도가 너무 빠릅니다.'],[0,'추력 줄입니다.']],1],
- 'PULL UP':[9,11,[[1,'땅이 너무 가깝습니다. 올리세요.'],[0,'올립니다.']],3],
- TERRAIN:[8,16,[[1,'앞에 산이 있습니다.'],[0,'보입니다. 피하겠습니다.']],3],
- 'SINK RATE':[7,12,[[1,'너무 빨리 내려갑니다.'],[0,'줄이겠습니다.']],2],
- "DON'T SINK":[5,14,[[1,'고도가 떨어집니다.'],[0,'다시 올립니다.']],2],
- 'TOO LOW, TERRAIN':[6,18,[[1,'너무 낮습니다.'],[0,'올라가겠습니다.']],2],
- GLIDESLOPE:[3,20,[[1,'내려오는 길보다 낮습니다.'],[0,'맞추겠습니다.']],1],
- 'BANK ANGLE':[5,12,[[1,'너무 기울었습니다.'],[0,'바로 세웁니다.']],2],
- TRAFFIC:[7,40,[[1,'앞에 다른 비행기가 있습니다.'],[0,'보입니다.']],3],CLIMB:[9,15,[[0,'올라갑니다.']],3],DESCEND:[9,15,[[0,'내려갑니다.']],3],
- 'CABIN ALTITUDE':[7,60,[[1,'객실 공기가 빠집니다.'],[0,'산소마스크 쓰세요. 고도 내리겠습니다.']],2],
- 'CONFIG BRAKES':[4,30,[[1,'브레이크가 걸려 있습니다.'],[0,'풀겠습니다.']],2]};
+ FIRE:[8,30,[[1,'{불났어요!|불이에요, 기장님!}'],[0,'{침착하게. 소화기부터 써.|알았어. 소화기 써.}'],[1,'{썼어요. 지켜볼게요.|네, 썼어요.}']],2],
+ STALL:[9,12,[[1,'{속도가 너무 느려요!|떨어져요! 속도가 없어요!}'],[0,'{기수 내린다. 추력 올려.|알았어, 기수 내릴게.}']],3],
+ OVERSPEED:[4,25,[[1,'{너무 빨라요, 기장님.|속도 넘었어요.}'],[0,'{알았어, 줄일게.|어, 추력 뺀다.}']],1],
+ 'PULL UP':[9,11,[[1,'{올려요! 땅이에요!|땅이에요, 올려요!}'],[0,'{올린다!|당기고 있어!}']],3],
+ TERRAIN:[8,16,[[1,'{앞에 산이에요!|산이 가까워요!}'],[0,'{봤어. 피할게.|보여. 올라간다.}']],3],
+ 'SINK RATE':[7,12,[[1,'{너무 빨리 내려가요.|내려가는 게 너무 빨라요.}'],[0,'{응, 줄일게.|알았어, 천천히.}']],2],
+ "DON'T SINK":[5,14,[[1,'{어, 다시 내려가고 있어요.|높이가 떨어져요.}'],[0,'{봤어. 올릴게.|다시 올린다.}']],2],
+ 'TOO LOW, TERRAIN':[6,18,[[1,'{너무 낮아요.|기장님, 낮아요.}'],[0,'{응, 올라갈게.|올릴게.}']],2],
+ GLIDESLOPE:[3,20,[[1,'{조금 낮아요.|내려오는 길보다 밑이에요.}'],[0,'{맞출게.|알았어, 조금 올릴게.}']],1],
+ 'BANK ANGLE':[5,12,[[1,'{너무 기울었어요!|기울었어요, 기장님!}'],[0,'{바로 세울게.|알아, 세우고 있어.}']],2],
+ TRAFFIC:[7,40,[[1,'{저기 비행기 있어요!|앞에 비행기요!}'],[0,'{봤어.|어, 보여.}']],3],CLIMB:[9,15,[[0,'{위로 피한다!|올라간다!}']],3],DESCEND:[9,15,[[0,'{아래로 피한다!|내려간다!}']],3],
+ 'CABIN ALTITUDE':[7,60,[[1,'{객실 공기가 빠져요!|기압이 떨어져요!}'],[0,'산소마스크 써. {얼른 내려갈게.|빨리 내려가자.}'],[1,'{네, 썼어요.|썼어요.}']],2],
+ 'CONFIG BRAKES':[4,30,[[1,'{브레이크 걸려 있어요.|기장님, 브레이크요.}'],[0,'{아, 풀게.|어, 지금 푼다.}']],2]};
+/* 가장 가까운 공항: 이름, 거리, 어느 쪽 */
+function tkNear(c,V){let b=null;for(const a of APTS){const x=a.x-c[0],z=a.z-c[2],d=Math.hypot(x,z);if(!b||d<b.d)b={d,n:a.n,x,z}}const v=(Math.hypot(V[0],V[2])||1)*(b.d||1),f=(b.x*V[0]+b.z*V[2])/v,r=b.z*V[0]-b.x*V[2];b.w=f>.92?'앞쪽':f<-.88?'뒤쪽':r>0?'오른쪽':'왼쪽';b.k=Math.max(1,Math.round(b.d/1000));b.s=b.d<1800?jo(b.n,'이','가')+' 바로 밑이에요.':b.n+'이요. '+b.w+'으로 '+b.k+'킬로예요.';return b}
+const TSK=[[[0,'{오늘 날씨 괜찮네.|하늘이 깨끗하네.}'],[1,'{네, 멀리까지 다 보여요.|그러게요. 흔들리지도 않고요.}']],[[0,'{해 지는 거 보여?|노을 좀 봐.}'],[1,'{네, 하늘이 빨개요.|와, 진짜 예쁘네요.}']],[[0,'{밤이라 불빛이 잘 보이네.|밤하늘이 조용하네.}'],[1,'{네, 도시 불빛이 예뻐요.|네, 별도 보이고요.}']]];
 /* 새로 일어난 일 */
 function tkEv(p,s){const one=tkOne(p),B=p.B;let m;if(BX.hit!=null)return;const left=bxEb(B).some(b=>!p.bdead[b]);
- if(m=s.match(/^(.+)에 불이 붙음$/))one?talk('fire',25,[[0,'관제탑, '+m[1]+'에 불이 붙었습니다. 바로 내리겠습니다.'],[2,'알겠습니다. 활주로를 비웠습니다.']],{p:2,w:9}):talk('w:FIRE',25,[[1,m[1]+'에 불이 붙었습니다.'],[0,'소화기 작동하세요.'],[1,'작동했습니다.']],{p:2,w:8});
- else if(m=s.match(/^(.+) 폭발$/))talk('boom',12,one?[[0,m[1]+'에서 폭발이 있었습니다.']]:[[1,m[1]+'에서 폭발이 있었습니다.'],[0,'경고등 확인하세요.']],{p:2,w:8});
- else if(m=s.match(/^(.+) (떨어짐|부러짐)$/)){const x=jo(m[1],'이','가'),v=m[2]==='떨어짐'?'떨어졌습니다.':'부러졌습니다.';if(/엔진/.test(s))talk('e'+m[1],20,[[1,x+' '+v],[0,left?'남은 엔진 추력을 올리겠습니다.':'엔진이 없습니다. 이대로 내리겠습니다.']],{p:2,w:8});else if(/바퀴/.test(s))talk('gearoff',30,one?[[0,x+' '+v]]:[[1,x+' '+v],[0,'알겠습니다. 바퀴 없이 내리겠습니다.']],{p:2,w:8});else talk('part',9,one?[[0,x+' '+v]]:[[1,x+' '+v],[0,'조종간이 무겁습니다. 계속 잡고 있겠습니다.']],{p:2,w:8})}
- else if(s==='조종 불능')talk('lost',60,one?[[0,'조종이 듣지 않습니다.']]:[[0,'조종이 듣지 않습니다.'],[1,'같이 당기겠습니다.']],{p:3,w:6})}
-function talkThink(p){const t=G.t;if(t-TLK.lt<.12)return;const dt=t-TLK.lt;TLK.lt=t;const T=p.B.T,one=tkOne(p),c=p.soft?ctr(p):p.pose.P,V=vCtr(p),v=len(V),gy=Math.max(0,hAt(c[0],c[2])),sea=hAt(c[0]+V[0]*4,c[2]+V[2]*4)<-1,ra=Math.max(0,c[1]-gy-(p.gear?Math.abs(T.gear.y)+T.gear.r:T.h)),gnd=G.t-p.gndT<.3||ra<.5,cs=tkCall(p);
- const s=TLK.st||(TLK.st={gear:p.gear,gnd,air:gnd?0:9,run:gnd?1:0,idle:18+Math.random()*10,ab:0,ah:null});
+ if(m=s.match(/^(.+)에 불이 붙음$/))one?talk('fire',25,[[0,'관제탑, '+m[1]+'에 불이 붙었습니다. {바로|지금} 내리겠습니다.'],[2,'알겠습니다. 활주로 비웠습니다.']],{p:2,w:9}):talk('w:FIRE',25,[[1,m[1]+'에 불났어요!'],[0,'{침착하게. 소화기부터 써.|알았어. 소화기 써.}'],[1,'{썼어요. 지켜볼게요.|네, 썼어요.}']],{p:2,w:8});
+ else if(m=s.match(/^(.+) 폭발$/))talk('boom',12,one?[[0,m[1]+'에서 폭발이 있었습니다.']]:[[1,'{방금 무슨 소리예요?|어, 뭐가 터졌어요!}'],[0,m[1]+' 쪽이야. {계기 좀 봐 줘.|경고등 확인해.}'],[1,'{네, 보고 있어요.|네, 확인할게요.}']],{p:2,w:8});
+ else if(m=s.match(/^(.+) (떨어짐|부러짐)$/)){const x=jo(m[1],'이','가'),f=m[2]==='떨어짐',v=f?'떨어졌어요!':'부러졌어요!',w=f?'떨어졌습니다.':'부러졌습니다.';if(/엔진/.test(s)&&!one)talk('e'+m[1],20,[[1,x+' '+v],[0,left?'{괜찮아, 남은 엔진으로 가자.|남은 거 추력 올릴게.}':'{엔진이 하나도 없어. 이대로 미끄러져 내려간다.|침착하게. 엔진 없이 내려가 보자.}']],{p:2,w:8});else if(/바퀴/.test(s))talk('gearoff',30,one?[[0,x+' '+w]]:[[1,x+' '+v],[0,'{알았어. 바퀴 없이 내려야겠다.|그럼 배로 내리자. 부드럽게 댈게.}']],{p:2,w:8});else talk('part',9,one?[[0,x+' '+w]]:[[1,x+' '+v],[0,'{조종간이 무거워. 같이 잡아 줘.|말을 잘 안 듣네. 같이 잡자.}'],[1,'{네, 잡았어요.|네, 같이 잡을게요.}']],{p:2,w:8})}
+ else if(s==='조종 불능')talk('lost',60,one?[[0,'조종이 듣지 않습니다.']]:[[0,'{조종이 안 먹어.|말을 안 들어.}'],[1,'{저도 당기고 있어요.|같이 당길게요.}']],{p:3,w:6})}
+/* 조용할 때 나누는 말. 연료, 높이, 손님 수처럼 지금 비행기 사정에 맞는 것만 고른다 */
+function tkIdle(p,c,V,v,ra,dam){const T=p.B.T,n=p.B.seats.length-p.dead,nr=tkNear(c,V),fu=p.s.fuel||0,A=dam?{d1:[[1,'{아직 잘 버티고 있어요.|그래도 잘 날고 있어요.}'],[0,'{좋아. 무리하지 말고 가자.|그래, 천천히 가자.}']],d2:[[0,'{가까운 공항이 어디야?|어디 내릴지 정하자.}'],[1,nr.s],[0,'{좋아, 그쪽으로 가자.|알았어. 거기로 간다.}']],d3:[[0,'{손님들은 괜찮대?|객실은 어때?}'],[1,'{다들 벨트 매고 앉아 있대요.|승무원들이 잘 챙기고 있대요.}'],[0,'{다행이다.|좋아.}']]}:
+ {h:[[1,'지금 '+Math.round(c[1]/100)*100+'미터예요.'],[0,'{응, 이 높이로 가자.|좋아, 이대로 가.}']],e:[[1,'{엔진 온도 좋아요.|엔진 소리 좋아요.}'],[0,'{좋아, 계속 봐 줘.|오케이.}']],a:[[0,'{여기서 제일 가까운 공항이 어디지?|가까운 공항 좀 봐 줘.}'],[1,nr.s],[0,'{응, 고마워.|알아 두자.}']],c:[[1,'{커피 한 잔 드릴까요?|물 좀 드릴까요?}'],[0,'{이따가. 지금은 손이 없어.|좋지. 고마워.}']],m:[[0,'{밥은 먹었어?|뭐 좀 먹었어?}'],[1,'{김밥 먹었어요. 기장님은요?|비빔밥이요. 기장님은요?}'],[0,'{나는 아직. 배고프다.|나도 그거 먹었는데.}']],v:[[1,'시속 '+Math.round(v*.36)*10+'킬로예요.'],[0,'{딱 좋아.|이 속도로 가자.}']],s:TSK[G.tod]||TSK[0]};
+ if(!dam){if(fu>15)A.f=[[1,'연료는 '+Math.max(1,Math.round(fu/100*T.fuel))+'톤 남았어요.'],[0,'{넉넉하네.|그 정도면 충분해.}']];if(n>9){A.p=[[0,'{오늘 손님 몇 명이지?|뒤에 몇 명 탔지?}'],[1,n+'명이요.'],[0,'{그럼 살살 가야겠네.|부드럽게 가자.}']];A.k=[[1,'{객실은 조용하대요.|손님들 다 자리에 앉아 있대요.}'],[0,'{다행이네.|좋아, 안 흔들리게 갈게.}']]}}
+ const L=TKU['#idle']||(TKU['#idle']=[]),K=Object.keys(A);let k=K.filter(a=>!L.includes(a));if(!k.length){for(const a of K)L.splice(L.indexOf(a),1);k=K}k=oneOf(k);L.push(k);return A[k]}
+function talkThink(p){const t=G.t;if(t-TLK.lt<.12)return;const dt=Math.min(.3,t-TLK.lt);TLK.lt=t;const T=p.B.T,one=tkOne(p),c=p.soft?ctr(p):p.pose.P,V=vCtr(p),v=len(V),gy=Math.max(0,hAt(c[0],c[2])),sea=hAt(c[0]+V[0]*4,c[2]+V[2]*4)<-1,ra=Math.max(0,c[1]-gy-(p.gear?Math.abs(T.gear.y)+T.gear.r:T.h)),gnd=G.t-p.gndT<.3||ra<.5,cs=tkCall(p),up=plF(p,0).U[1],dam=p.bdead.some((b,i)=>b&&p.B.bays[i].kind!=='gear'),me=!!S.ctl&&p.fly;
+ const s=TLK.st||(TLK.st={gear:p.gear,gnd,air:gnd?0:9,run:gnd?1:0,idle:14+Math.random()*8,ah:null,inv:0,hg:0,vs:0,sea:sea?1:0,km:Math.max(0,Math.floor(c[1]/1000)),ap:!!p.apl,fi:0,gu:0});
  for(;TLK.ei<G.ev.length;TLK.ei++){const e=G.ev[TLK.ei].s;if(PL.length<2||/^1번 /.test(e))tkEv(p,e.replace(/^1번 /,''))}
- // 부딪힌 뒤: 멈추면 엔진을 끄고 탈출시킨다
- if(BX.hit!=null){if(p.stop==null&&v>2.5||t-BX.hit<1.4||one)return;if(p.wetT!=null&&hAt(c[0],c[2])<-.5)talk('stop',1e9,[[0,'물 위에 멈췄습니다. 엔진 끄세요.'],[1,'껐습니다.'],[0,'구명보트 펴고 모두 탈출하십시오.']],{p:5,d:.2,w:12});else talk('stop',1e9,[[0,'멈췄습니다. 엔진 끄세요.'],[1,'껐습니다.'],[0,'모두 탈출하십시오.']],{p:5,d:.2,w:12});return}
+ // 부딪힌 뒤: 멈추면 서로 괜찮은지 묻고, 엔진을 끄고 탈출시킨다
+ if(BX.hit!=null){if(p.stop==null&&v>2.5||t-BX.hit<1.4||one)return;const wt=p.wetT!=null&&hAt(c[0],c[2])<-.5;talk('stop',1e9,[[0,wt?'{물 위야. 괜찮아?|떠 있어. 괜찮아?}':'{멈췄다. 괜찮아?|다 멈췄어. 괜찮아?}'],[1,'{네, 괜찮아요.|네, 저는 괜찮아요.}'],[0,'엔진 꺼.'],[1,'껐어요.'],[0,wt?'구명보트 펴고 모두 탈출하십시오.':'모두 탈출하십시오.']],{p:5,d:.2,w:12});return}
  const il=!gnd?ilsOf(c,V,ra):null,land=il&&il[1]<3&&p.gear&&V[1]>-7,W=G.cam!=='other'?(WA.L||[]):[];
  // 첫마디
- if(t>.35&&!TLK.k.hello){if(gnd&&v<4){if(p.fly)talk('hello',1e9,[[2,cs+', 이륙해도 좋습니다.'],[0,'이륙하겠습니다. '+cs+'.']],{d:.1});else TLK.k.hello=t}else if(gnd)TLK.k.hello=t;else if(one)talk('hello',1e9,[[2,cs+', 잘 들립니까?'],[0,'네, 잘 들립니다.']],{d:.1,w:3});else if(il&&V[1]<-1)talk('hello',1e9,il[0]<3500?[[1,'활주로가 보입니다.'],[0,'네, 보입니다.']]:[[1,'활주로까지 '+(il[0]/1000).toFixed(0)+'킬로미터입니다.'],[0,'네, 계속 내려갑니다.']],{d:.1,w:3});else talk('hello',1e9,ra>900?[[1,'고도 '+Math.round(c[1]/100)*100+'미터, 속도 '+Math.round(v*.36)*10+'입니다.'],[0,'확인했습니다.']]:[[1,'지금 높이 '+Math.round(ra/10)*10+'미터입니다.'],[0,'알겠습니다.']],{d:.1,w:3})}
+ if(t>.35&&!TLK.k.hello){if(gnd&&v<4){if(p.fly){const L=[[2,cs+', {이륙해도 좋습니다|활주로 비었습니다. 이륙해도 좋습니다}.'],[0,'{이륙하겠습니다|네, 이륙합니다}. '+cs+'.']];if(!one)L.push([0,'{자, 가 보자.|준비됐지? 가자.|그럼 출발할까?}'],[1,'{네, 준비됐어요.|네, 가요.|좋아요, 기장님.}']);talk('hello',1e9,L,{d:.1,w:9})}else TLK.k.hello=t}else if(gnd)TLK.k.hello=t;
+  else if(one)talk('hello',1e9,[[2,cs+', {잘 들립니까?|들리면 대답해 주세요.}'],[0,'네, {잘 들립니다.|크게 잘 들립니다.}']],{d:.1,w:3});
+  else if(V[1]<-22)talk('hello',1e9,[[1,'{기장님, 너무 빨리 떨어져요!|계속 떨어지고 있어요!}'],[0,'{당기고 있어. 같이 당겨.|알아. 같이 당기자.}'],[1,'{네, 당길게요!|네!}']],{p:3,d:.1,w:3});
+  else if(il&&V[1]<-1)talk('hello',1e9,il[0]<3500?[[1,'{활주로 보여요.|기장님, 활주로 보여요.}'],[0,'{어, 나도 보여.|응, 봤어. 잘 맞춰 가자.}']]:[[1,'활주로까지 '+(il[0]/1000).toFixed(0)+'킬로 남았어요.'],[0,'{좋아, 천천히 내려가자.|그래, 이대로 가자.}']],{d:.1,w:3});
+  else{const A=TSK[G.tod]||TSK[0],B_=[[1,'지금 '+Math.round(ra/10)*10+'미터예요. {좀 낮아요.|낮게 가고 있어요.}'],[0,'{알아. 잘 보면서 갈게.|응, 조심해서 갈게.}']],C=[[0,'{자, 어디로 가 볼까?|오늘은 어디로 가지?}'],[1,'{기장님 가고 싶은 데로요.|바다 쪽은 어때요?}'],[0,'{좋아.|그래, 가 보자.}']],e=!W.length&&(S.scn===0||ra>900);talk('hello',1e9,e?tkOf('#hi',me?[A,C,ra>900?A:B_]:[A,ra>900?A:B_]):B_,{d:.1,w:3})}}
  // 이륙
- if(gnd)s.run+=dt;else s.air+=dt;if(gnd&&p.fly&&p.thr>.6&&v>12&&v<45&&s.air<2&&!one)talk('thr',1e9,[[1,'엔진 정상입니다.']],{d:.2,w:4});
- if(!gnd&&s.run>1.5&&ra>5&&V[1]>1&&!TLK.k.up){talk('up',1e9,one?[[0,'이륙했습니다.'],[2,'네, 확인했습니다.']]:p.gear?[[1,'떴습니다. 올라갑니다.'],[0,'바퀴 올려 주세요.']]:[[1,'떴습니다. 올라갑니다.']],{d:.3});s.run=0}
- if(!!p.gear!==!!s.gear){s.gear=p.gear;if(T.id!=='c172'&&!gnd)talk('gr'+(p.gear?1:0),6,one?[[0,p.gear?'바퀴 내렸습니다.':'바퀴 올렸습니다.']]:[[1,p.gear?'바퀴 내렸습니다. 초록불 세 개 확인.':'바퀴 올렸습니다.']],{p:2,d:1.7,w:6})}
+ if(gnd)s.run+=dt;else s.air+=dt;if(gnd&&p.fly&&p.thr>.6&&s.air<2&&!one){if(v>12&&v<VR[T.id]*.85&&!TLK.q.length&&t>TLK.free)talk('thr',1e9,[[1,'{엔진 좋아요. 속도 올라가요.|추력 정상이에요. 잘 달리고 있어요.}']],{d:.2,w:4});if(v>VR[T.id]*.98)talk('rot',1e9,[[1,'{지금이에요. 올리세요!|속도 됐어요. 당기세요!}'],[0,'{올린다.|간다.}']],{p:2,d:0,w:2.5})}
+ if(!gnd&&s.run>1.5&&ra>5&&V[1]>1&&!TLK.k.up){talk('up',1e9,one?[[0,'이륙했습니다.'],[2,'{네, 확인했습니다.|네, 잘 다녀오세요.}']]:p.gear?[[1,'{떴어요! 올라가요.|떴어요. 잘 올라가요.}'],[0,'{좋아. 바퀴 올리자.|그래, 바퀴 올려.}']]:[[1,'{떴어요! 올라가요.|떴어요. 잘 올라가요.}'],[0,'{좋아.|그래, 이대로 올라가자.}']],{d:.3});s.run=0;s.gu=t}
+ if(!!p.gear!==!!s.gear){s.gear=p.gear;if(T.id!=='c172'&&!gnd)talk('gr'+(p.gear?1:0),6,one?[[0,p.gear?'바퀴 내렸습니다.':'바퀴 올렸습니다.']]:p.gear?[[1,'{바퀴 내려왔어요. 초록불 세 개요.|바퀴 다 내려왔어요. 초록불 들어왔어요.}'],[0,'{좋아.|오케이.}']]:[[1,'{바퀴 올라갔어요.|바퀴 다 들어갔어요.}']],{p:2,d:1.7,w:6})}
+ if(me&&!one&&!gnd&&p.gear&&s.gu&&t-s.gu>17&&ra>160&&V[1]>0)talk('gearup',1e9,[[1,'{기장님, 바퀴 아직 안 올렸어요.|바퀴가 아직 내려와 있어요.}'],[0,'{아, 맞다.|어, 그러네. 올릴게.}']],{d:.1,w:4});
  // 경고마다 정해진 말
  let nb=0;for(const q of W){const e=TKW[q[2]];if(!e||one)continue;const k='w:'+q[2];if(q[2]==='FIRE'&&TLK.k['w:FIRE']==null&&nb)continue;if(talk(k,e[1],e[2],{p:e[3],d:.5,w:q[2]==='FIRE'?9:3}))nb++}
- if(W.some(q=>q[2]==='TOO LOW, GEAR')&&!one)talk('nogear',40,S.ctl?[[1,'바퀴가 안 내려와 있습니다.'],[0,'바퀴 내려 주세요.']]:[[1,'바퀴가 안 내려옵니다.'],[0,'다시 해 보세요.'],[1,'안 됩니다.'],[0,'알겠습니다. 바퀴 없이 내리겠습니다.']],{p:2,d:.3,w:7});
+ if(W.some(q=>q[2]==='TOO LOW, GEAR')&&!one)talk('nogear',40,S.ctl?[[1,'기장님, {바퀴요. 아직 안 내렸어요.|바퀴 안 내려왔어요.}'],[0,'{아, 내려 줘.|어, 지금 내릴게.}']]:[[1,'{바퀴가 안 내려와요.|어, 바퀴가 안 나와요.}'],[0,'{한 번 더 해 봐.|다시 해 봐.}'],[1,'{안 돼요. 그대로예요.|안 내려와요.}'],[0,'{알았어. 배로 내리자. 부드럽게 댈게.|괜찮아. 바퀴 없이 내려 보자.}']],{p:2,d:.3,w:7});
  // 앞이 막힘, 충격 대비
  s.ah=v>18&&ra<260?tkAhead(p,c,V,v):null;const th=p.wa&&p.wa.hit<99?p.wa.hit:99,ti=Math.min(V[1]<-2&&!land?ra/-V[1]:99,s.ah?s.ah[0]:99,th);
- if(s.ah&&s.ah[0]<4.5&&!one)talk('block',14,[[1,s.ah[1]==='물건'?'앞이 막혔습니다.':jo('앞에 '+s.ah[1],'이','가')+' 있습니다.'],[0,gnd?'세게 멈춥니다.':'피하겠습니다.']],{p:3,d:.05,w:1.5});
+ if(s.ah&&s.ah[0]<4.5&&!one)talk('block',14,[[1,s.ah[1]==='물건'?'{앞이 막혔어요!|앞에 뭐 있어요!}':'앞에 '+jo(s.ah[1],'이에요!','예요!')],[0,gnd?'{세운다!|브레이크!}':'{피한다!|돌린다!}']],{p:3,d:.05,w:1.5});
  if(t>1.2&&ti<(sea?6:4.6)&&v>24&&!(gnd&&!s.ah)){if(one)talk('brace',40,[[0,'비상 착륙하겠습니다.']],{p:4,d:.05,w:2});else talk('brace',40,[[0,sea&&ra<300?'물 위에 내립니다. 충격에 대비하십시오.':'충격에 대비하십시오.'],[3,'머리 숙이세요. 그대로 계세요.']],{p:4,d:.05,w:2.4})}
- // 비상 신호와 관제탑 대답
- const dead=bxEb(p.B).length>0&&bxEb(p.B).every(b=>p.bdead[b]),ctlB=p.bdead.some((b,i)=>b&&/날개/.test(p.B.bays[i].part)),why=p.fire?'불이 났습니다.':dead?'엔진이 모두 꺼졌습니다.':ctlB?'날개가 상해서 조종이 어렵습니다.':'';if(why&&ra>120&&ti>9&&t>2)talk('may',1e9,[[0,'메이데이, 메이데이, 메이데이. '+cs+'. '+why],[2,cs+', 확인했습니다. 활주로를 비우고 소방차를 보내겠습니다.'],[0,'고맙습니다.']],{p:2,d:2.2,w:14});
- // 착륙
- if(land&&il[0]<7000&&ra>70&&p.fly)talk('clr',1e9,[[2,cs+', 착륙해도 좋습니다.'],[0,'착륙하겠습니다.']],{d:.4});if(gnd&&p.fly&&s.air>6&&v>25&&!TLK.k.td)talk('td',30,one?[[0,'닿았습니다.']]:[[1,'닿았습니다. 속도 줄입니다.']],{p:2,d:.4});if(gnd)s.air=v<20?0:s.air;
- if(p.fly&&gnd&&TLK.k.td&&v<1.5)talk('halt',1e9,one?[[0,'착륙했습니다.'],[2,'네, 수고하셨습니다.']]:[[0,'착륙했습니다. 수고하셨습니다.'],[1,'수고하셨습니다.']],{d:.6});
- // 조용할 때 나누는 확인 말
- if(!gnd&&!W.length&&!TLK.q.length&&t-TLK.free>s.idle&&ra>250&&!one){s.idle=34+Math.random()*26;let a=null;for(const q of APTS){const d=Math.hypot(q.x-c[0],q.z-c[2]);if(!a||d<a.d)a={d,n:q.n}}const L=['연료 '+Math.max(1,Math.round((p.s.fuel||0)/100*T.fuel))+'톤 남았습니다.','고도 '+Math.round(c[1]/100)*100+'미터입니다.','엔진 온도 정상입니다.'];if(a&&a.d>6000)L.push(a.n+'까지 '+Math.round(a.d/1000)+'킬로미터입니다.');talk('idle'+(s.ab++),1,[[1,L[s.ab%L.length]],[0,oneOf(['네, 확인했습니다.','알겠습니다.','확인.'])]],{d:0})}}
+ // 비상 신호와 관제탑 대답, 그 뒤에 어디로 갈지
+ const dead=bxEb(p.B).length>0&&bxEb(p.B).every(b=>p.bdead[b]),ctlB=p.bdead.some((b,i)=>b&&/날개/.test(p.B.bays[i].part)),why=p.fire?'불이 났습니다.':dead?'엔진이 모두 꺼졌습니다.':ctlB?'날개가 상해서 조종이 어렵습니다.':'',ok=ra>120&&ti>9&&!gnd;
+ if(why&&ok&&t>2){const n=tkNear(c,V),L=[[0,'메이데이, 메이데이, 메이데이. '+cs+'. '+why],[2,cs+', 확인했습니다. '+n.n+' 활주로를 비우고 소방차를 보내겠습니다.'],[0,'고맙습니다.']];if(!one)L.push([0,'{제일 가까운 데가 어디야?|거기까지 얼마나 돼?}'],[1,n.s],[0,'{좋아, 거기로 가자.|알았어. 그쪽으로 간다.}']);talk('may',1e9,L,{p:2,d:2.2,w:14})}
+ s.fi=p.fire?s.fi+dt:0;if(s.fi>15&&ok&&!one)talk('fire2',45,[[1,'{불이 아직 안 꺼져요.|아직 타고 있어요.}'],[0,'{그럼 빨리 내리자.|알았어. 서둘러 내려가자.}']],{p:2,d:0,w:6});
+ if(dead&&ok&&!one)talk('dead',1e9,[[1,'{엔진이 다 꺼졌어요.|추력이 하나도 없어요.}'],[0,'{괜찮아. 미끄러지듯 내려가면 돼.|침착하게. 내릴 데를 찾자.}']],{p:2,d:1,w:9});
+ // 착륙: 길에 맞게 오는지 알려 준다
+ if(land&&il[0]<7000&&ra>70&&p.fly)talk('clr',1e9,[[2,cs+', {착륙해도 좋습니다.|활주로 비었습니다. 착륙해도 좋습니다.}'],[0,'{착륙하겠습니다.|네, 착륙합니다.}']],{d:.4});
+ if(me&&il&&!one&&!W.length&&!why&&il[0]<9000&&il[0]>900&&V[1]<1&&il[1]<3.4&&t-TLK.free>5&&t-(s.gt||-99)>9){const g=il[2],k=il[1]>1.1?'s':g>1.1?'h':g<-.8?'l':v>VR[T.id]*1.7&&il[0]<5000?'v':'g';if(talk('g'+k,k==='g'?38:12,k==='s'?[[1,il[3]>0?'{왼쪽으로 조금만요.|조금 더 왼쪽이요.}':'{오른쪽으로 조금만요.|조금 더 오른쪽이요.}'],[0,'{응.|오케이.}']]:k==='h'?[[1,'{조금 높아요.|살짝 높아요.}'],[0,'{응, 더 내릴게.|알았어, 내린다.}']]:k==='l'?[[1,'{조금 낮아요.|살짝 낮아요.}'],[0,'{응, 올릴게.|알았어, 조금 올린다.}']]:k==='v'?[[1,'{좀 빨라요.|속도 줄여야 해요.}'],[0,'{추력 뺄게.|알았어, 줄인다.}']]:[[1,'{딱 좋아요. 그대로 가세요.|지금 아주 좋아요.}'],[0,'{좋아.|고마워.}']],{d:0,w:3}))s.gt=t}
+ if(!gnd)s.vs=V[1];if(gnd&&p.fly&&s.air>6&&v>25&&!TLK.k.td)talk('td',30,one?[[0,'닿았습니다.']]:s.vs>-1.7?[[1,'{닿았어요. 부드러웠어요.|내렸어요. 하나도 안 흔들렸어요.}'],[0,'{고마워. 이제 세우자.|좋아, 속도 줄인다.}']]:s.vs<-3.4?[[1,'{닿았어요! 좀 셌어요.|쿵 했어요!}'],[0,'{미안, 좀 셌다. 세울게.|나도 느꼈어. 속도 줄인다.}']]:[[1,'{닿았어요. 속도 줄여요.|내렸어요. 브레이크요.}'],[0,'{오케이.|줄이고 있어.}']],{p:2,d:.4});if(gnd)s.air=v<20?0:s.air;
+ if(p.fly&&gnd&&TLK.k.td&&v<1.5)talk('halt',1e9,one?[[0,'착륙했습니다.'],[2,'네, 수고하셨습니다.']]:[[0,'{다 왔다. 수고했어.|잘 내렸다. 고생했어.}'],[1,'{기장님도 수고하셨어요.|네, 수고하셨습니다.}']],{d:.6});
+ if(gnd)return;
+ // 조종이 거칠 때: 뒤집힘, 한 바퀴, 몸이 눌림, 낮게 지나감
+ if(!one){if(up<-.4){s.inv+=dt;if(s.inv>.5){s.rb=1;talk('inv',22,[[1,'{지금 거꾸로예요!|뒤집혔어요!}'],[0,'{알아. 꽉 잡아.|알아, 다시 돌린다.}']],{p:2,d:0,w:2})}}else{if(up>.75&&s.rb){s.rb=0;if(me&&!dam&&ra>120)talk('rb',12,[[1,'{휴, 다시 바로 섰어요.|돌아왔어요. 깜짝 놀랐어요.}'],[0,'{재밌지?|봐, 되잖아.}']],{d:.3,w:4})}if(up>0)s.inv=0}
+  s.hg=BX.g>2.4&&!dam?s.hg+dt:0;if(s.hg>.5)talk('hg',35,[[1,'{으, 몸이 눌려요.|몸이 무거워요, 기장님.}'],[0,'{조금만 참아.|미안, 살살 할게.}']],{d:0,w:2.5});
+  if(me&&ra<75&&v>50&&s.air>7&&!p.gear&&!il&&!W.length&&V[1]>-6)talk('low',28,[[1,sea?'{바로 밑이 물이에요.|물 튀겠어요.}':'{너무 낮아요. 지붕 닿겠어요.|바로 밑이 땅이에요.}'],[0,'{알아, 금방 올라갈게.|조금만. 이제 올라간다.}']],{p:2,d:0,w:3})}
+ const fu=p.s.fuel;if(!one&&ok&&!why&&fu!=null&&fu<8&&fu>0){const n=tkNear(c,V);talk('fuel',1e9,[[1,'{연료가 얼마 안 남았어요.|연료 거의 다 썼어요.}'],[0,'{가까운 데 내리자. 어디야?|그럼 내려가자. 제일 가까운 데가 어디지?}'],[1,n.s]],{p:2,d:.2,w:9})}
+ // 조용할 때: 지나가는 곳, 높이, 자동 조종, 이런저런 이야기
+ const ap=!!(p.apl&&!p.apl.to),calm=ok&&!W.length&&!TLK.q.length&&!why;if(ap!==s.ap){s.ap=ap;if(calm&&!one)talk('ap'+(ap?1:0),15,ap?[[0,'{자동으로 돌려 놓을게.|자동 조종 켠다.}'],[1,'{네, 보고 있을게요.|네, 확인했어요.}']]:[[0,'{다시 내가 잡을게.|자동 끄고 내가 할게.}'],[1,'{네, 기장님.|네, 알겠어요.}']],{d:.3,w:4})}
+ if(!calm||t-TLK.free<6||!TLK.k.hello)return;
+ if(!one&&!dam&&!il){if(sea!==!!s.sea&&ra>200&&t-(s.st||0)>25){s.sea=sea?1:0;s.st=t;talk('sea',60,sea?tkOf('#sea',[[[1,'{이제 바다예요.|아래가 바다예요.}'],[0,'{오늘 바다 잔잔하네.|넓다. 시원하네.}']],[[0,'바다로 나왔네. 구명조끼 어디 있는지 알지?'],[1,'네, 의자 밑이요.']]]):[[1,'{이제 땅 위예요.|육지로 들어왔어요.}'],[0,'{좋아.|금방이네.}']],{d:.2,w:5});return}
+  const km=Math.floor(c[1]/1000);if(km>s.km&&V[1]>1){s.km=km;if(talk('km',25,[[1,(km>1?km:'')+'천 미터 넘었어요.'],[0,'{좋아, 잘 올라간다.|귀가 먹먹하네.}']],{d:0,w:4}))return}
+  if(t-(TLK.k.city||-99)>45)for(const q of PLC)if(!q.a&&TLK.k['c:'+q.id]==null&&Math.hypot(q.x-c[0],q.z-c[2])<2800){TLK.k.city=t;talk('c:'+q.id,1e9,[[1,'{밑에 '+q.n+' 보여요.|지금 '+q.n+' 위예요.}'],[0,'{오, 벌써?|그러네. 건물이 장난감 같다.|잘 보인다.}']],{d:0,w:4});return}}
+ if(t-TLK.free>s.idle&&ra>220){s.idle=14+Math.random()*20;if(one)talk('idle',1,[[2,cs+', {지금 고도 알려 주세요.|고도 확인 부탁합니다.}'],[0,Math.round(c[1]/100)*100+'미터입니다.'],[2,'{네, 확인했습니다.|네, 좋은 비행 되세요.}']],{d:0});else talk('idle',1,tkIdle(p,c,V,v,ra,dam),{d:0})}}
 /* 장면마다: 말을 정하고, 말하고, 적는다 */
 function bxStep(){const p=PL[0];if(!p||BX.end||BRD.on||RP.on||G.state!=='run'||G.pause||window.__wu)return;bxRec();if(BX.end)return;talkThink(p);talkStep(p)}
 /* ───────── 블랙박스: 듣고 보기 ───────── */
