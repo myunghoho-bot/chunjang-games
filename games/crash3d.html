@@ -63,6 +63,7 @@ body.wk #pad .pb{display:none}
 <h2>물건 놓기</h2><div class="row" id="objs"></div><p class="note">고른 뒤 땅을 누르면 그 자리에 놓입니다.</p>
 <h2>시간</h2><div class="row eq" id="tod"><button data-t="0" class="on">낮</button><button data-t="1">해 질 녘</button><button data-t="2">밤</button></div>
 <h2>경고음 듣기</h2><select id="wsl" aria-label="경고음 듣기"></select>
+<h2>들리는 소리</h2><div class="row eq" id="hv"><button data-v="0">말소리</button><button data-v="1">비명</button></div>
 </div><button id="fold" aria-label="설정 판 접기">◀</button>
 <div id="bar"><button id="go">시작</button><button id="pause">일시정지</button>
 <select id="spd" aria-label="배속"><option value="8">8배속</option><option value="4">4배속</option><option value="2">2배속</option><option value="1" selected>1배속</option><option value=".5">0.5배속</option><option value=".25">0.25배속</option><option value=".1">0.1배속</option><option value=".03">0.03배속</option></select>
@@ -1208,7 +1209,7 @@ function tickPlane(p){const B=p.B,dt=H*TK,{x,y,z,vx,vy,vz,ax,ay,az,w}=p;ax.fill(
  p.ign*=.97;p.mv=mv;if(mv<.25&&!(p.fly&&p.thr>0&&!p.lost)&&!(p.wetT!=null&&p.flo))p.still=(p.still||0)+1;else p.still=p.still>60&&!AP.some(o=>o!==p&&o.soft&&o.mv>1)?p.still:0;const ga=gsum/gn;p.gNow=ga;if(ga>p.maxG)p.maxG=ga;if(ga>6)shake(p,0,Math.min(1,ga/60));
  p.broke=p.bdead.some((b,i)=>b&&B.bays[i].kind==='fus');
  // 사람
- if(G.sub%60===0||p.gNow>10){let de=0,hu=0;p.seat.forEach((st,i)=>{const e=p.sec[B.seats[i].sec],t=p.tol[i];if(st<2&&!(p.gone&&p.gone[i])){if(e.pk>TUNE.deathG*t||(e.sy<.42&&e.pk>12)||e.burn>.92&&e.pk>9&&t<1.05)st=2;else if(e.pk>TUNE.injG*t||e.sy<.6)st=1;if(st>p.seat[i])smWhy(p,i,st===2?e.pk>TUNE.deathG*t?1:e.sy<.42&&e.pk>12?2:3:e.pk>TUNE.injG*t?1:2);p.seat[i]=st}if(st===2)de++;else if(st===1)hu++});p.dead=de;p.hurt=hu}
+ if(G.sub%60===0||p.gNow>10){let de=0,hu=0;p.seat.forEach((st,i)=>{const e=p.sec[B.seats[i].sec],t=p.tol[i];if(st<2&&!(p.gone&&p.gone[i])){if(e.pk>TUNE.deathG*t||(e.sy<.42&&e.pk>12))st=2;else if(e.pk>TUNE.injG*t||e.sy<.6)st=1;if(st>p.seat[i])smWhy(p,i,st===2?e.pk>TUNE.deathG*t?1:e.sy<.42&&e.pk>12?2:3:e.pk>TUNE.injG*t?1:2);p.seat[i]=st}if(st===2)de++;else if(st===1)hu++});p.dead=de;p.hurt=hu}
  if(p.gNow>8)p.hardT=G.t;
  if(p.first==null&&p.fire&&mv<.8&&G.sub%60===0)accNow(p);if(p.stop==null&&mv<1&&G.t-G.first>1&&p.first){p.stop=G.t;if(!G.nohit)event(p,'멈춤')}
  // 다른 고리끼리 납작해지지 않는 나무
@@ -1348,7 +1349,7 @@ function substep(){G.sub++;G.t+=H;const tk=G.sub%TK===0;let soft=0;
   if(!G.end&&G.first>=0&&PL.every(p=>!p.soft||p.stop!=null)){G.end=true}}
  }
 function pieces(p){const f=new Int32Array(p.B.secs.length).map((_,i)=>i),o=new Int32Array(p.n).fill(-1);p.B.secs.forEach((q,i)=>q.ids.forEach(j=>o[j]=i));const find=i=>{while(f[i]!==i)i=f[i]=f[f[i]];return i};for(let k=0;k<p.B.nL;k++)if(p.ok[k]&&p.B.lk[k]&&p.B.lk[k]<3){const a=o[p.B.la[k]],b=o[p.B.lb[k]];if(a>=0&&b>=0)f[find(a)]=find(b)}let n=0;for(let i=0;i<f.length;i++)if(f[i]===i)n++;return n}
-function sim(dt){if(RP.on)return;if(G.state!=='run'){stepCars(Math.min(dt,.05));return}if(G.pause)return;const d=Math.min(dt,.05)*G.speed;if(G.speed>1&&G.first>=0){G.speed=1;$('#spd').value='1'}if(BRD.on){G.t+=d;for(let q=d;q>1e-6;q-=.05)brdStep(Math.min(q,.05));stepCars(Math.min(dt,.05));return}acc+=d;const T0=performance.now();let k=0;while(acc>=H){acc-=H;substep();if(++k%4===0&&performance.now()-T0>9){acc=0;break}}stepParts(k*H);rscStep(k*H);evStep(k*H);if(k)bxStep();if(++scF%8===0)scarUp()}
+function sim(dt){if(RP.on)return;if(G.state!=='run'){stepCars(Math.min(dt,.05));return}if(G.pause)return;const d=Math.min(dt,.05)*G.speed;if(G.speed>1&&G.first>=0){G.speed=1;$('#spd').value='1'}if(BRD.on){G.t+=d;for(let q=d;q>1e-6;q-=.05)brdStep(Math.min(q,.05));stepCars(Math.min(dt,.05));return}acc+=d;const T0=performance.now();let k=0;while(acc>=H){acc-=H;substep();if(++k%4===0&&performance.now()-T0>9){acc=0;break}}stepParts(k*H);rscStep(k*H);evStep(k*H);frsStep(k*H);if(k)bxStep();if(++scF%8===0)scarUp()}
 let scF=0;
 /* ───────── 소리 ───────── */
 const AU={on:true};function auInit(){if(AU.c)return;try{const c=AU.c=new(window.AudioContext||window.webkitAudioContext)(),n=c.createBuffer(1,c.sampleRate*3,c.sampleRate),d=n.getChannelData(0);let b=0;for(let i=0;i<d.length;i++){b=b*.96+(Math.random()*2-1)*.12;d[i]=b*2}AU.n=n;AU.m=c.createGain();AU.m.gain.value=.7;const lim=AU.lim=c.createDynamicsCompressor();AU.m.connect(lim);lim.connect(c.destination);
@@ -1472,7 +1473,7 @@ function overlay(){const r=ov.width/innerWidth;ox.setTransform(r,0,0,r,0,0);ox.c
   if(h.k!=='move'){ox.beginPath();ox.moveTo(b[0],b[1]);ox.lineTo(a[0],a[1]);ox.stroke();const t=Math.atan2(a[1]-b[1],a[0]-b[0]);ox.save();ox.translate(a[0],a[1]);ox.rotate(t);ox.beginPath();ox.moveTo(15,0);ox.lineTo(-7,-9);ox.lineTo(-7,9);ox.fill();ox.restore()}
   else{ox.lineWidth=2;ox.beginPath();ox.arc(a[0],a[1],10,0,7);ox.stroke();ox.beginPath();ox.arc(a[0],a[1],3,0,7);ox.fill()}
   ox.font='12px "Malgun Gothic",sans-serif';ox.textAlign='left';const s=S.planes[h.i],t=h.k==='move'?(S.planes.length>1?(h.i+1)+'번':''):h.k==='up'?'높이 '+Math.round(altOf(s))+' m':Math.round(s.v)+' km/h, '+(s.gam<0?'하강 ':'상승 ')+Math.abs(Math.round(s.gam))+'°';if(t){ox.lineWidth=3;ox.strokeStyle='rgba(15,18,22,.75)';ox.strokeText(t,a[0]+16,a[1]-10);ox.fillStyle='#fff';ox.fillText(t,a[0]+16,a[1]-10)}}}
-function flyHud(){const p=PL[0];if(!p||!p.fly||p.lost||BRD.on)return;const F=p.pose.F,Rr=p.pose.R,V=p.pose.V,W=innerWidth,small=W<900||innerHeight<520,r=small?34:52,L=document.querySelector('#left').classList.contains('hide')?0:document.querySelector('#left').offsetWidth,sd=SMP.on&&!small&&SMP.rb>0,cx=sd?W-130:L+(W-L)/2,cy=sd?SMP.rb+26+r:innerHeight-(small?44:$('#tip').textContent?104:68)-r-10,pi=Math.asin(clamp(F[1],-1,1)),U=p.pose.U,bk=Math.atan2(-Rr[1],U[1]);
+function flyHud(){const p=PL[0];if(!p||!p.fly||p.lost||p.ev||BRD.on)return;const F=p.pose.F,Rr=p.pose.R,V=p.pose.V,W=innerWidth,small=W<900||innerHeight<520,r=small?34:52,L=document.querySelector('#left').classList.contains('hide')?0:document.querySelector('#left').offsetWidth,sd=SMP.on&&!small&&SMP.rb>0,cx=sd?W-130:L+(W-L)/2,cy=sd?SMP.rb+26+r:innerHeight-(small?44:$('#tip').textContent?104:68)-r-10,pi=Math.asin(clamp(F[1],-1,1)),U=p.pose.U,bk=Math.atan2(-Rr[1],U[1]);
  const x=ox;x.save();x.translate(cx,cy);x.beginPath();x.arc(0,0,r,0,7);x.fillStyle='#4d86b8';x.fill();x.save();x.clip();x.rotate(-bk);const o=pi/D*r/28;x.fillStyle='#7a5a38';x.fillRect(-r*2,o,r*4,r*6);x.strokeStyle='#fff';x.lineWidth=1.5;x.beginPath();x.moveTo(-r*2,o);x.lineTo(r*2,o);for(let a=-60;a<=60;a+=10)if(a){const y=o-a*r/28,w=a%20?r*.16:r*.3;x.moveTo(-w,y);x.lineTo(w,y)}x.stroke();x.restore();x.strokeStyle='#f08a3c';x.lineWidth=3;x.beginPath();x.moveTo(-r*.55,0);x.lineTo(-r*.2,0);x.lineTo(0,r*.12);x.lineTo(r*.2,0);x.lineTo(r*.55,0);x.stroke();x.strokeStyle='#14181d';x.lineWidth=3;x.beginPath();x.arc(0,0,r,0,7);x.stroke();
  const box=(X,Y,a,b,al)=>{x.textAlign=al;x.font='700 '+(small?15:20)+'px "Malgun Gothic",sans-serif';x.lineWidth=4;x.strokeStyle='rgba(15,18,22,.7)';x.strokeText(b,X,Y);x.fillStyle='#fff';x.fillText(b,X,Y);x.font=(small?10:12)+'px "Malgun Gothic",sans-serif';x.lineWidth=3;x.strokeText(a,X,Y-(small?16:22));x.fillStyle='#d3d9de';x.fillText(a,X,Y-(small?16:22))};
  const c=p.soft?ctr(p):p.pose.P,h=Math.max(0,c[1]-Math.max(0,hAt(c[0],c[2]))+p.B.wheelY);if(sd){box(-52,r+46,'추력',Math.round(p.thr*100)+' %','center');box(52,r+46,'초당 오르내림',(V[1]>0?'+':'')+V[1].toFixed(1)+' m','center')}else{box(-r-16,2,'속도 km/h',Math.round(len(V)*3.6)+'','right');box(r+16,2,'높이 m',Math.round(h)+'','left');box(-r-16,r-2,'추력',Math.round(p.thr*100)+' %','right');box(r+16,r-2,'초당 오르내림',(V[1]>0?'+':'')+V[1].toFixed(1)+' m','left')}
@@ -1553,7 +1554,7 @@ function warmUp(){window.__wu=1;const k=[S.planes,S.objs,S.ctl,S.pl,S.meet];S.ct
  reset();G.state='run';G.pause=false;G.speed=1;const t=performance.now();for(let i=0;i<80&&performance.now()-t<420;i++)sim(1/60);G.state='ready';[S.planes,S.objs,S.ctl,S.pl,S.meet]=k}
 /* ───────── 화면 글씨와 단추 ───────── */
 let sel=0;const SL=[['v','속도',0,1100,5,s=>s.v+' km/h'],['alt','높이',0,11000,1,s=>Math.round(altOf(s))+' m'],['gam','오르내림',-85,40,1,s=>s.gam+'°'],['yaw','방향',-180,180,1,s=>s.yaw+'°'],['att','기수 들기',-20,30,1,s=>s.att+'°'],['bank','돌린 각도',-180,180,1,s=>s.bank+'°'],['roll','통 구르기',-240,240,5,s=>Math.round(s.roll)+'°/초'],['fuel','연료',0,100,5,s=>s.fuel+' %']];
-const KEY='plane-crash-3d-v2';function save(){try{localStorage.setItem(KEY,JSON.stringify({c:S.ctl,p:S.planes,o:S.objs,s:S.scn,m:S.meet,pl:S.pl,fx:S.fx,fz:S.fz,l:S.lv,y:S.my,v:S.svA}))}catch(e){}}
+const KEY='plane-crash-3d-v2';function save(){try{localStorage.setItem(KEY,JSON.stringify({c:S.ctl,p:S.planes,o:S.objs,s:S.scn,m:S.meet,pl:S.pl,fx:S.fx,fz:S.fz,l:S.lv,y:S.my,v:S.svA,h:S.hv}))}catch(e){}}
 let rebuildT=0;/* S.meet: {t:만나는 시각, a:그때 두 비행기 방향이 이루는 각도, r:[1번,2번] 부딪힐 때까지 드럼통처럼 구르는 각도}. 1번이 바뀌면 2번을 다시 맞춘다 */
 const canMeet=()=>S.planes.length>1&&!S.ctl;
 function aim(){if(!S.meet||S.planes.length<2)return;const[a,b]=S.planes,{t,a:A}=S.meet,r=S.meet.r=S.meet.r||[0,0];S.planes.forEach((s,i)=>{s.turn=0;s.roll=r[i]/(t-.25)});const o=poseOf(a,t);let y=a.yaw+(a.turn||0)*t+A-(b.turn||0)*t;b.yaw=Math.round(((y+180)%360+360)%360-180);b.x=b.y=b.z=0;const q=poseOf(b,t);b.x=o.P[0]-q.P[0];b.y=o.P[1]-q.P[1]+2.6;b.z=o.P[2]-q.P[2]}
@@ -1624,7 +1625,7 @@ function shut(){try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}V
 function hush(){shut();if(AU.c&&AU.c.state==='running')AU.c.suspend()}
 addEventListener('pagehide',hush);addEventListener('beforeunload',shut);document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();else if(AU.c&&AU.c.state==='suspended')AU.c.resume()});shut();
 function vPick(w){const a=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)),M=/(^|[^e])male|david|mark|guy|daniel|alex|fred|aaron|ryan|george|james|eric|roger|brian|andrew/i,f=v=>/female|zira|susan|hazel|samantha|aria|jenny|karen|michelle/i.test(v.name);return a.find(v=>w?f(v):M.test(v.name)&&!f(v))||a.find(v=>/US/.test(v.lang))||a[0]}
-function say(s,pri,w){const n=performance.now();if(RP.on||n<VO.t&&VO.p>=pri)return;VO.p=pri;VO.t=n+300+s.length*70;bxWord(s,pri,w);if(noSay())return;const y=speechSynthesis;if(y.speaking||y.pending)y.cancel();const u=new SpeechSynthesisUtterance(s),v=vPick(w);if(v)u.voice=v;u.lang=v?v.lang:'en-US';u.rate=1.15;u.pitch=w?1:.8;u.volume=clamp(WA.vol*1.1,.15,1);y.speak(u)}
+function say(s,pri,w){const n=performance.now();if(RP.on||n<VO.t&&VO.p>=pri)return;VO.p=pri;VO.k=0;VO.t=n+300+s.length*70;bxWord(s,pri,w);if(noSay())return;const y=speechSynthesis;if(y.speaking||y.pending)y.cancel();const u=new SpeechSynthesisUtterance(s),v=vPick(w);if(v)u.voice=v;u.lang=v?v.lang:'en-US';u.rate=1.15;u.pitch=w?1:.8;u.volume=clamp(WA.vol*1.1,.15,1);y.speak(u)}
 /* 기종마다 다른 소리. st 실속, ov 너무 빠름, fi 불, mc 주의, ap 자동 조종 꺼짐, vm 넘으면 안 되는 속도(km/h) */
 const WT={b737:{st:'shaker',ov:'clack',fi:'bell',mc:'beeper',ap:'wail',vm:630},b777:{st:'shaker',ov:'siren',fi:'bell',mc:'beeper',ap:'siren',vm:611},b747:{st:'shaker',ov:'siren',fi:'bell',mc:'beeper',ap:'siren',vm:676},
  a380:{st:'cricket',sv:1,ov:'crc',fi:'crc',mc:'chime',ap:'cavalry',vm:630,air:1},atr:{st:'shaker',ov:'clack',fi:'crc',mc:'chime',ap:'cavalry',vm:463},tu154:{st:'shaker',ov:'warble',fi:'bell',mc:'chime',ap:'warble',vm:600},
@@ -1692,7 +1693,7 @@ let last=0;/* 앞 장면을 다 그리기 전에는 새 장면을 보내지 않�
 let gpuS=[],gpuW=0;function gpuFree(){while(gpuS.length){const r=gl.clientWaitSync(gpuS[0],0,0);if(r===gl.TIMEOUT_EXPIRED)break;gl.deleteSync(gpuS.shift())}if(gpuS.length<2){gpuW=0;return true}return ++gpuW>120&&!(gpuW=0)}
 function gpuMark(){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f)gpuS.push(f);gl.flush()}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();G.pause=true});cv.addEventListener('webglcontextrestored',()=>location.reload());
-function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000||.016);last=t;try{if(RP.on){rpStep(dt);if(gpuFree()){if(RP.far>0){RP.far--;cityUp(9)}render();gpuMark()}return}sim(dt);for(const p of PL)if(G.state!=='run'||!G.pause)p.spin+=dt*(p.fly&&!p.lost?6+26*p.thr:p.soft?Math.max(0,14-(G.t-(p.st=p.st||G.t))*5):p.s.v>1?26:0)*(G.state==='run'?G.speed:1);camera(dt);{const p=PL[0],on=inCab();if(BRD.on){if(!G.pause)crewStep(p,dt)}else if((on&&p.apl&&p.apl.to||G.cam==='walk'&&(on||WK.sf))&&S.ctl&&p.fly){if(!p.apl){const q=p.soft?ctr(p):p.pose.P,v=p.soft?len(vCtr(p)):len(p.pose.V);p.apl={h:q[1],v:Math.max(v,VR[p.B.T.id]*1.45)}}}else if(p.apl)p.apl=null;if((on||p.sx)&&!BRD.on&&!p.ev&&!G.pause)crewStep(p,dt)}if(MP.on)mapDraw();else if(gpuFree()){render();gpuMark()}hud(t);smTick(t);auStep();rscSnd();warnStep();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000||.016);last=t;try{if(RP.on){rpStep(dt);if(gpuFree()){if(RP.far>0){RP.far--;cityUp(9)}render();gpuMark()}return}sim(dt);for(const p of PL)if(G.state!=='run'||!G.pause)p.spin+=dt*(p.fly&&!p.lost?6+26*p.thr:p.soft?Math.max(0,14-(G.t-(p.st=p.st||G.t))*5):p.s.v>1?26:0)*(G.state==='run'?G.speed:1);camera(dt);{const p=PL[0],on=inCab();if(BRD.on){if(!G.pause)crewStep(p,dt)}else if((on&&p.apl&&p.apl.to||G.cam==='walk'&&(on||WK.sf))&&S.ctl&&p.fly){if(!p.apl){const q=p.soft?ctr(p):p.pose.P,v=p.soft?len(vCtr(p)):len(p.pose.V);p.apl={h:q[1],v:Math.max(v,VR[p.B.T.id]*1.45)}}}else if(p.apl)p.apl=null;if((on||p.sx)&&!BRD.on&&!p.ev&&!G.pause)crewStep(p,dt)}if(MP.on)mapDraw();else if(gpuFree()){render();gpuMark()}hud(t);smTick(t);auStep();yelStep();rscSnd();warnStep();cqStep();evCall();
   }catch(e){if(!loop.e)console.error(e.stack||e);loop.e=1}}
 for(const k in TYPES){}
 {const B0=buildType;buildType=function(id){const B=B0(id);if(!B.wl){B.wl={};for(let k=0;k<B.nL;k++)if(B.lk[k]===3)B.wl[B.la[k]]=k;B.np=[];for(const q of B.secs)for(const i of q.ids)B.np[i]=q.part;B.isW=new Uint8Array(B.N.length);for(const w of B.wheels)B.isW[w]=1;let a=0,n=0;for(const P of B.panels){a+=len(sub(B.N[P.a],B.N[P.d]));n++}B.cr=clamp(a/n*.3,.3,.95)}return B}}
@@ -1829,7 +1830,9 @@ vec3 uSl;uniform vec3 uEl,uDay;
 #else
 uniform vec3 uSl,uEl,uDay;
 #endif
-uniform vec4 uCb;uniform vec2 uLn;uniform float uOp;
+uniform vec4 uCb;uniform vec2 uLn;uniform float uOp;uniform vec3 uSk;
+/* 객실에 찬 연기: 천장 쪽이 더 짙다 */
+vec3 smkC(vec3 c,float y,float d){return uSk.x<.004?c:mix(c,vec3(uSk.z),1.-exp(-uSk.x*(.07+.40*smoothstep(.35,1.75,y-uSk.y))*d));}
 float rbx(vec2 p,vec2 h,float r){vec2 q=abs(p)-h+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
 /* 가장 가까운 창문: 창 가운데서 떨어진 거리(xy), 번호(z), 있으면 w=1 */
 vec4 wnear(float s,float y){vec4 W=abs(y-uWa.w)<.6?uWa:uWb;if(W.z<.5||abs(y-W.w)>.6)return vec4(0);float k=(s-W.x)/W.y,id=floor(k+.5);if(id<-.5||id>W.z-.5)return vec4(0);float cs=W.x+id*W.y;if(W.w==uWa.w){for(int i=0;i<6;i++)if(abs(cs-uDr[i])<.8)return vec4(0);}else for(int i=0;i<3;i++)if(abs(cs-uDu[i])<.8)return vec4(0);return vec4((k-id)*W.y,y-W.w,id,W.w==uWa.w?1.:2.);}
@@ -1935,7 +1938,7 @@ void main(){vM=int(vQ.y>>27);
  c=cabL(vR,m,c,ao,sss)+x0;float r=pow(1.-max(dot(n,V),0.),3.);c+=uCb.rgb*r*.03;if(vM==1){float th=dot(normalize(vT),h);c+=(hc*.5+.05)*pow(max(0.,1.-th*th),34.)*uCb.rgb*.4*ao;}else c+=uCb.rgb*sp*pow(max(dot(n,h),0.),gl)*(gl*.02+.4)*ao;}
  else{float nl=dot(n,uSun),sh=nl>-.3?shadow(vW,n):0.;vec3 wr_=vec3(.20,.08,.045)*sss,df=clamp((nl+wr_)/(1.+wr_),0.,1.);vec3 amb=mix(uGndC,uSkyC*.5+uFogC*.5,n.y*.5+.5)*(.2+.8*ao);vec3 al=c;c=c*(uSunC*df*sh+amb);vec3 h=normalize(V+uSun);if(vM==1){float th=dot(normalize(vT),h);c+=(hc*.5+.04)*pow(max(0.,1.-th*th),40.)*uSunC*sh*max(nl+.3,0.)*.32;}else c+=uSunC*sh*sp*pow(max(dot(n,h),0.),gl)*(gl*.02+.3)*step(0.,nl);
   vec3 fl=uFireP-vW;float d2=dot(fl,fl);c+=al*uFireC*max(dot(n,normalize(fl))*.6+.4,0.)*60./(d2+60.);}
- o=vec4(tone(uCb.w>.5?c:fogit(c,vW)),1.);}`];
+ o=vec4(tone(uCb.w>.5?smkC(c,vR.y,length(uEye-vW)):fogit(c,vW)),1.);}`];
 /* 관절을 구부려 자세를 만든다. r: 관절마다 3x3 돌리기, 뿌리 자리 */
 const M3={i:[1,0,0,0,1,0,0,0,1],m:(a,b)=>{const o=[];for(let r=0;r<3;r++)for(let c=0;c<3;c++)o.push(a[r*3]*b[c]+a[r*3+1]*b[c+3]+a[r*3+2]*b[c+6]);return o},v:(a,v)=>[a[0]*v[0]+a[1]*v[1]+a[2]*v[2],a[3]*v[0]+a[4]*v[1]+a[5]*v[2],a[6]*v[0]+a[7]*v[1]+a[8]*v[2]],
  x:t=>{const c=Math.cos(t),s=Math.sin(t);return[1,0,0,0,c,-s,0,s,c]},y:t=>{const c=Math.cos(t),s=Math.sin(t);return[c,0,s,0,1,0,-s,0,c]},z:t=>{const c=Math.cos(t),s=Math.sin(t);return[c,-s,0,s,c,0,0,0,1]},t:a=>[a[0],a[3],a[6],a[1],a[4],a[7],a[2],a[5],a[8]]};
@@ -2106,7 +2109,13 @@ void main(){
 #ifdef SOFT
  col+=outL(c,qr(vSq,n),vW,ao);
 #endif
-col+=uCb.rgb*sp*pow(max(dot(n,h),0.),g)*(g*.02+.4)*ao;o=vec4(tone(col+em),1.);}`;
+col+=uCb.rgb*sp*pow(max(dot(n,h),0.),g)*(g*.02+.4)*ao;col+=em;
+#ifdef SOFT
+ col=smkC(col,vR.y,length(vV));
+#else
+ col=smkC(col,vR.y,length(uEl-vR));
+#endif
+o=vec4(tone(col),1.);}`;
 /* ───────── 자세 ───────── */
 /* 자세 값: y 골반 높이, pe sp ch ne he 몸 마디 굽힘[앞뒤, 옆, 돌리기], ha 손, fo 발 */
 const Z3=[0,0,0];
@@ -2165,7 +2174,7 @@ function wkCam(dt){const p=PL[0],T=p.B.T,D_=decks(T);wkStep(dt);const ya=CAM.yaw
  const f=WK.fr=plF(p,e[0]),q=Math.cos(pi),L=[Math.cos(ya)*q,-Math.sin(pi),Math.sin(ya)*q];WK.eye=e;WK.F=L;CAM.eye=toW(f,e);CAM.F=nrm(dirW(f,L));CAM.R=nrm(cross(CAM.F,f.U));CAM.U=cross(CAM.R,CAM.F);CAM.near=.05;CAM.fov=68;CAM.t=CAM.eye;CAM.d=WK.out?50:CAM.d;CAM.under=false;camRoll(ro)}
 function wkDeck(){const D_=decks(PL[0].B.T);if(D_.length<2)return;const x=PL[0].B.xc-D_[WK.d].ss[0];WK.d=1-WK.d;const d=D_[WK.d];WK.s=clamp(WK.s,d.zn[0][0]+.2,d.zn[d.zn.length-1][1]-.2);WK.z=d.az[0];ui()}
 /* 객실 셰이더에 필요한 값 */
-function cabU(P,p,f){if(P.u.uPw)gl.uniform4f(P.u.uPw,0,0,0,0);const u=P.u,l=liv(p),T=p.B.T,L=TOD[G.tod],s=nrm(L.s);gl.uniform4fv(u.uWa,l.w.a);gl.uniform4fv(u.uWb,l.w.b);gl.uniform2fv(u.uWs,l.w.s);gl.uniform2f(u.uWH,T.w,T.h);gl.uniform1fv(u.uDr,l.dr);gl.uniform1fv(u.uDu,l.du);gl.uniform1f(u.uXc,l.xc);gl.uniform3fv(u.uSl,dirL(f,s));gl.uniform3fv(u.uEl,WK.eye);gl.uniform3fv(u.uDay,mul(add(L.k,L.f),G.tod===2?.5:.95));{const d=decks(T)[WK.d];gl.uniform2f(u.uLn,d.lz,d.ly);gl.uniform1f(u.uOp,G.cam==='cabin'?l.xc-WK.eye[0]:-99)}const c=G.tod===2?[.56,.50,.45,1]:G.tod===1?[.84,.74,.64,1]:[.84,.82,.78,1];gl.uniform4fv(u.uCb,c);if(u.uDo){gl.uniform4fv(u.uDo,BRD.on&&WK.d===0?BRD.do:P0k);if(CO){gl.uniform4f(u.uDo,BRD.do[0],BRD.do[1],BRD.do[2],2);const D0=BRD.D;gl.uniform3f(u.uDz,D0[0].zw,(D0[1]||D0[0]).zw,BRD.dt)}}const o=rel(f.O);gl.uniformMatrix3fv(u.uRm,false,[...f.F,...f.U,...f.R]);gl.uniform3fv(u.uPk,o)}
+function cabU(P,p,f){if(P.u.uPw)gl.uniform4f(P.u.uPw,0,0,0,0);const u=P.u,l=liv(p),T=p.B.T,L=TOD[G.tod],s=nrm(L.s);gl.uniform4fv(u.uWa,l.w.a);gl.uniform4fv(u.uWb,l.w.b);gl.uniform2fv(u.uWs,l.w.s);gl.uniform2f(u.uWH,T.w,T.h);gl.uniform1fv(u.uDr,l.dr);gl.uniform1fv(u.uDu,l.du);gl.uniform1f(u.uXc,l.xc);gl.uniform3fv(u.uSl,dirL(f,s));gl.uniform3fv(u.uEl,WK.eye);gl.uniform3fv(u.uDay,mul(add(L.k,L.f),G.tod===2?.5:.95));{const d=decks(T)[WK.d];gl.uniform2f(u.uLn,d.lz,d.ly);gl.uniform1f(u.uOp,G.cam==='cabin'?l.xc-WK.eye[0]:-99);smkU(u,p,WK.sf&&!inCab()?l.xc-WK.sf.x:l.xc-WK.eye[0],d.fy)}const c=G.tod===2?[.56,.50,.45,1]:G.tod===1?[.84,.74,.64,1]:[.84,.82,.78,1];gl.uniform4fv(u.uCb,c);if(u.uDo){gl.uniform4fv(u.uDo,BRD.on&&WK.d===0?BRD.do:P0k);if(CO){gl.uniform4f(u.uDo,BRD.do[0],BRD.do[1],BRD.do[2],2);const D0=BRD.D;gl.uniform3f(u.uDz,D0[0].zw,(D0[1]||D0[0]).zw,BRD.dt)}}const o=rel(f.O);gl.uniformMatrix3fv(u.uRm,false,[...f.F,...f.U,...f.R]);gl.uniform3fv(u.uPk,o)}
 const SIB=new Float32Array(4*700);
 function drawCabin(p){const T=p.B.T,D_=decks(T),d=D_[WK.d],f=WK.fr,M=cabMesh(T),E=WK.eye,A=LIV[lvOf(p)],xc=p.B.xc;cabAtlas(lvOf(p));ifeUp(p);common(PC);cabU(PC,p,f);if(PC.u.uEw)evW(p,PC.u,WK.d);const u=PC.u,sq=c=>c.map(v=>v*v),a=hexc(A.a),t=[.12,.14,.18];gl.uniform3fv(u.uCa,sq(a).map(v=>v*.9+.012));gl.uniform3fv(u.uCd,mix3(sq(a),t,.55).map(v=>v+.02));gl.uniform1f(u.uFy,d.fy);gl.uniform1f(u.uBelt,CRW.belt?1:.04);gl.uniform1i(u.uAt,15);gl.uniform1i(u.uIf,0);gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,ATL.t);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,IFE.t);
  // 의자: 가까운 줄부터
@@ -2371,9 +2380,7 @@ function brdStep(dt){const B=BRD;B.t+=dt;if(!B.m&&B.t>.3)brdMeet();if(B.ph===0){
  else if(B.ph===2){B.tt+=dt;for(const q of B.D){q.op=clamp(1-B.tt/1.6,0,1);B.do[3]=q.op>0?1:0;if(B.tt>2.2)q.off+=dt*Math.min(2.6,(B.tt-2.2)*1.1)}if(B.tt>7.4&&!B.go){B.go=1;brdLeave()}}}
 /* 화면을 잠깐 어둡게 하고 활주로로 옮긴다 */
 function brdLeave(){const f=$('#fd');f.classList.add('on');setTimeout(()=>{if(BRD.on&&G.state==='run')brdGo();setTimeout(()=>f.classList.remove('on'),120)},420)}
-function brdGo(){const s=S.planes[0],a=plc().a,w=aW(a,-1380,0),c=G.cam,ya=CAM.yaw-s.yaw*D,sit=BRD.sat;Object.assign(s,{x:w[0],z:w[1],yaw:nyaw(a.yaw),gear:1});up(s,0);BRD.fly=1;clearTimeout(rebuildT);reset();BRD.fly=0;BRD.go=0;G.state='run';G.pause=false;if(c==='walk'||c==='cabin'){if(WK.out||!walkOK(PL[0].B.T,decks(PL[0].B.T)[WK.d],WK.s,WK.z))wkHome(PL[0]);WK.out=false;CAM.yaw=ya+s.yaw*D;PL[0].apl={to:1,h:2400,v:VR[PL[0].B.T.id]*1.9,c:Math.cos(s.yaw*D),s:Math.sin(s.yaw*D)};sayK('곧 이륙하겠습니다. 좌석 벨트를 매셨는지 다시 한번 확인해 주시기 바랍니다.')}else{setCam('chase');CAM.cd=null}event(PL[0],'활주로에 섬');ui()}
-/* 객실 안내 방송(윈도우에 들어 있는 한국어 목소리) */
-function sayK(t){if(noSay())return;const y=speechSynthesis,v=koV().f;if(!v)return;const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang=v.lang;u.rate=1;u.volume=.75;y.cancel();y.speak(u)}
+function brdGo(){const s=S.planes[0],a=plc().a,w=aW(a,-1380,0),c=G.cam,ya=CAM.yaw-s.yaw*D,sit=BRD.sat;Object.assign(s,{x:w[0],z:w[1],yaw:nyaw(a.yaw),gear:1});up(s,0);BRD.fly=1;clearTimeout(rebuildT);reset();BRD.fly=0;BRD.go=0;G.state='run';G.pause=false;if(c==='walk'||c==='cabin'){if(WK.out||!walkOK(PL[0].B.T,decks(PL[0].B.T)[WK.d],WK.s,WK.z))wkHome(PL[0]);WK.out=false;CAM.yaw=ya+s.yaw*D;PL[0].apl={to:1,h:2400,v:VR[PL[0].B.T.id]*1.9,c:Math.cos(s.yaw*D),s:Math.sin(s.yaw*D)};CQ.to=G.t;sayK('곧 이륙하겠습니다. 좌석 벨트를 매셨는지 다시 한번 확인해 주시기 바랍니다.')}else{setCam('chase');CAM.cd=null}event(PL[0],'활주로에 섬');ui()}
 /* 옆으로 열린 문짝: 기체 곡면을 그대로 따라간다 */
 function slabKey(T,d,s){const k='sl'+T.id+s;if(!VMK[k])VMK[k]=()=>{const g=vehGeo(),xc=buildType(T.id).xc,N=9,c0=s-1.43,c1=s-.51,TH=WINS(T).a[3]+.88-d.fy,Z=(q,y,o)=>-(wallZ(T,s,d.fy+y)+.17+o);for(const[o,m,c]of[[.09,0,VC.A],[0,4,[.55,.55,.54]]])for(let i=0;i<N;i++){const a=i/N*TH,b=(i+1)/N*TH,za=Z(s,a,o),zb=Z(s,b,o),n=nrm([0,(zb-za)*-1,-(b-a)]);g.quad([[xc-c0,d.fy+a,za],[xc-c1,d.fy+a,za],[xc-c1,d.fy+b,zb],[xc-c0,d.fy+b,zb]],m,c,null,o?n:mul(n,-1))}
   for(let i=0;i<N;i++){const a=i/N*TH,b=(i+1)/N*TH;for(const[q,e]of[[c0,1],[c1,-1]])g.quad([[xc-q,d.fy+a,Z(s,a,0)],[xc-q,d.fy+a,Z(s,a,.09)],[xc-q,d.fy+b,Z(s,b,.09)],[xc-q,d.fy+b,Z(s,b,0)]],4,[.5,.5,.49],null,[e,0,0])}g.box([xc-s+.62,d.fy+.95,-(wallZ(T,s,d.fy+.95)+.08)],[.05,.10,.12],3,VC.gr);const y=1.42,z=Z(s,y,.095);g.cyl([xc-(c0+c1)/2,d.fy+y,z],2,.13,.006,1,VC.dk,18);return g.end()};return k}
@@ -2838,7 +2845,6 @@ function rscSnd(){const r=RSC;if(!AU.c||!r.on&&!RA.on)return;if(!RA.fire)sirMk()
  let h=null,hd=1e9;if(run)for(const q of r.H)if(!(q.w>0)){const d=Math.hypot(q.x-E[0],q.y-E[1],q.z-E[2]);if(d<hd){hd=d;h=q}}if(h){v3(RA.hel,h.x,h.y,h.z,h.vx,h.vz,2.6,60);v3(RA.tur,h.x,h.y,h.z,0,0,.16,28)}else{set(RA.hel.g.gain,0,.3);set(RA.tur.g.gain,0,.3)}
  let w=0,wp=null;if(run)for(const j of r.J)if(j.b!=null){const d=Math.hypot(j.p0[0]-E[0],j.p0[1]-E[1],j.p0[2]-E[2]);w+=(j.v?1:.5)*20/(20+d)}set(RA.wat.g.gain,Math.min(.55,w*.42),.2)}
 /* 출동 방송: 직접 만든 목소리 대신 컴퓨터의 한국어 목소리 */
-function sayR(t){if(AU.c&&WA.vol>0)sayK(t)}
 jetInit();
 /* ───────── 살아남은 사람들이 스스로 빠져나오기 ───────── */
 /* 비행기가 멈추면 문이 열리고 미끄럼틀이 펴진다. 걸을 수 있는 사람은 자리 → 통로 → 문 → 미끄럼틀 → 모일 곳으로 가고,
@@ -3507,13 +3513,15 @@ const bxCan=()=>G.state==='run'&&!BRD.on&&BX.n>20&&!RP.on&&(!!BX.end||BX.hit!=nu
 
 /* ───────── 조종실에서 오가는 말 ───────── */
 /* 비행기에 일어난 일을 보고 그때그때 다른 말로 주고받는다. 0 기장(혼자 타는 비행기는 조종사), 1 부기장, 2 관제탑, 3 승무원 */
-const TLK={q:[],free:0,k:{},ei:0,lt:-1,cap:null,st:null,n:0,us:new Set(),sx:0},TWHO=['기장','부기장','관제탑','승무원'],tkOne=p=>p.B.T.id==='c172'||!!p.B.T.mil,tkName=(w,p)=>w===0&&tkOne(p)?'조종사':TWHO[w];
+const TLK={q:[],free:0,k:{},ei:0,lt:-1,cap:null,st:null,n:0,us:new Set(),sx:0},TWHO=['기장','부기장','관제탑','승무원','구조대'],tkOne=p=>p.B.T.id==='c172'||!!p.B.T.mil,tkName=(w,p)=>w===0&&tkOne(p)?'조종사':TWHO[w];
 const tkDur=s=>.5+s.replace(/[^가-힣A-Za-z]/g,'').length*.158+s.replace(/[^0-9]/g,'').length*.25,jo=(s,a,b)=>{const c=s.charCodeAt(s.length-1);return s+(c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28?a:b)},oneOf=a=>a[Math.random()*a.length|0];
 const tkCall=p=>p.B.T.mil?'전투기 1호':p.B.T.id==='c172'?'연습기 3호':LIV[lvOf(p)].n+' '+(100+(p.B.T.id.charCodeAt(1)*37+lvOf(p)*151)%800)+'편';
 /* k 같은 말은 cd초 안에 다시 하지 않는다. o.p 중요한 정도, o.d 몇 초 뒤, o.w 몇 초 안에 못 하면 그만둠 */
 function talk(k,cd,L,o){const t=G.t,K=TLK.k;if(t-(K[k]==null?-1e9:K[k])<cd)return 0;K[k]=t;o=o||{};const p=o.p||1,n=++TLK.n,d=t+(o.d==null?.6:o.d);if(p>1)TLK.q=TLK.q.filter(a=>a.p>=p);L.forEach((a,i)=>TLK.q.push({t:d+i*.1,w:a[0],s:vary(a[1]),p,n,i,x:t+(o.w||5)+i*3}));TLK.q.sort((a,b)=>b.p-a.p||a.n-b.n||a.i-b.i);return 1}
-function talkStep(p){const t=G.t;while(TLK.q.length&&t>TLK.q[0].x){const n=TLK.q[0].n;TLK.q=TLK.q.filter(a=>a.n!==n)}const q=TLK.q,hr=G.cam==='pit'||G.cam==='nose';if(!q.length||t<q[0].t||performance.now()<VO.t&&VO.p>=7)return;const cut=q[0].p>=3&&TLK.cap&&TLK.cap.p<q[0].p&&t<TLK.free;if(!cut&&(t<TLK.free||hr&&tkBusy()))return;if(cut)tkCut(t);
- const a=q.shift(),d=tkDur(a.s);TLK.free=t+d+.1+.22*Math.random();const v={t,k:'v',w:a.w,s:a.s,d,p:a.p};BX.ev.push(v);TLK.cap={w:a.w,s:a.s,t,d,p:a.p,e:t+d+.6,v};if(hr){tkSay(a.w,a.s,p,a.p>=3?1.09:1);VO.p=5.5;VO.t=performance.now()+d*1000}}
+/* 말할 수 있는 사람인지. 숨진 조종사의 말과 그 뒤에 이어질 말은 나오지 않는다 */
+const tkOk=(w,p)=>w>1||p.seat[w]!==2;
+function talkStep(p){const t=G.t;while(TLK.q.length&&(t>TLK.q[0].x||!tkOk(TLK.q[0].w,p))){const n=TLK.q[0].n;TLK.q=TLK.q.filter(a=>a.n!==n)}const q=TLK.q;if(!q.length||t<q[0].t||performance.now()<VO.t&&VO.p>=7&&!VO.k)return;const cut=q[0].p>1&&TLK.cap&&TLK.cap.p<q[0].p&&t<TLK.free;if(!cut&&(t<TLK.free||tkBusy()))return;if(cut)tkCut(t);
+ const a=q.shift(),d=tkDur(a.s);TLK.free=t+d+.1+.22*Math.random();const v={t,k:'v',w:a.w,s:a.s,d,p:a.p};BX.ev.push(v);TLK.cap={w:a.w,s:a.s,t,d,p:a.p,e:t+d+.6,v};tkSay(a.w,a.s,p,a.p>=3?1.09:1);/* 말소리를 껐으면 경고음 자리를 차지하지 않는다 */if(!S.hv||S.hv[0]){VO.k=1;VO.p=a.p>=3?9.5:a.p>1?7.5:5.5;VO.t=performance.now()+d*1000}}
 /* 말하는 도중에 급한 말이 끼어들면 하던 말은 거기서 끊긴다 */
 function tkCut(t){const v=TLK.cap.v,W=v.s.split(' '),n=Math.floor(W.length*clamp((t-v.t-.2)/v.d,0,1));if(TLK.us.size){try{speechSynthesis.cancel()}catch(e){}TLK.us.clear()}if(n<1){const i=BX.ev.lastIndexOf(v);if(i>=0)BX.ev.splice(i,1)}else if(n<W.length){v.s=W.slice(0,n).join(' ').replace(/[.,?!]$/,'')+'…';v.d=t-v.t}TLK.cap=null}
 /* 한국어 목소리 고르기: 진짜 사람처럼 들리는 것(엣지의 인준, 선히, 현수, 크롬의 구글 목소리)부터 쓰고, 없으면 컴퓨터에 깔린 것을 쓴다 */
@@ -3521,11 +3529,13 @@ const KV={t:-1e9,f:null,m:null,m2:null,off:0};
 function koV(){const n=performance.now();if(n-KV.t<3000)return KV;KV.t=n;const ml=/인준|injoon|현수|hyunsu|국민|gookmin|봉진|bongjin|(^|[^e])male/i,L=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang)&&!(KV.off&&v.localService===false)).map(v=>{const s=v.name;return{v,m:ml.test(s),r:(/natural|neural/i.test(s)?9:0)+(/google|online/i.test(s)?4:0)+(/premium|enhanced|프리미엄|고급|향상/i.test(s)?5:0)+(/yuna|유나/i.test(s)?2:0)-(/eddy|flo|grand|reed|rocko|sandy|shelley/i.test(s)?4:0)}}).sort((a,b)=>b.r-a.r),F=L.filter(a=>!a.m),M=L.filter(a=>a.m&&a.r>=L[0].r-5),one=a=>a?a.v:null;
  KV.f=one(F[0]||L[0]);KV.m=one(M.find(a=>/인준|injoon/i.test(a.v.name))||M[0]);KV.m2=one(M.find(a=>a.v!==KV.m));return KV}
 /* 누가 어떤 목소리로 말하나: [목소리, 높낮이, 빠르기, 크기]. 남자 목소리가 없으면 여자 목소리를 조금 낮춰 쓴다 */
-function tkV(w,p){const K=koV(),g=PIT[p.B.T.id]&&pitCrew(p.B.T)[1].g,b=K.m2||K.m;if(w===0)return K.m?[K.m,.94,1.08,.95]:[K.f,.66,1.06,.95];if(w===1)return g?[K.f,1,1.1,.95]:K.m2?[K.m2,1.02,1.1,.95]:K.m?[K.m,1.14,1.14,.95]:[K.f,.8,1.12,.95];if(w===2)return b&&g?[b,K.m2?.96:1.1,1.18,.72]:b?[K.f,.9,1.18,.72]:[K.f,.72,1.18,.72];return[K.f,1.12,1.12,.6]}
+function tkV(w,p){const K=koV(),g=PIT[p.B.T.id]&&pitCrew(p.B.T)[1].g,b=K.m2||K.m;if(w===0)return K.m?[K.m,.94,1.08,.95]:[K.f,.66,1.06,.95];if(w===1)return g?[K.f,1,1.1,.95]:K.m2?[K.m2,1.02,1.1,.95]:K.m?[K.m,1.14,1.14,.95]:[K.f,.8,1.12,.95];if(w===2)return b&&g?[b,K.m2?.96:1.1,1.18,.72]:b?[K.f,.9,1.18,.72]:[K.f,.72,1.18,.72];if(w===4)return b?[b,.92,1.16,.8]:[K.f,.74,1.14,.8];return[K.f,1.12,1.12,.95]}
 const tkBusy=()=>TLK.us.size>0&&performance.now()<TLK.sx;
 /* 지금 말하는 사람: w 누구, u 말한 지 몇 초, d 길이 */
 function tkNow(){if(RP.on){for(let i=RP.ei-1;i>=0&&i>RP.ei-14;i--){const e=BX.ev[i];if(e.k==='v')return RP.t<e.t+e.d?{w:e.w,u:RP.t-e.t,d:e.d,p:e.p}:null}return null}const c=TLK.cap;return c&&G.t<c.t+c.d?{w:c.w,u:G.t-c.t,d:c.d,p:c.p}:null}
-function tkSay(w,s,p,rt){if(noSay())return;const y=speechSynthesis,q=tkV(w,p);if(!q[0])return;if(TLK.us.size>2){y.cancel();TLK.us.clear()}const u=new SpeechSynthesisUtterance(s),r=()=>(Math.random()-.5)*.06;u.voice=q[0];u.lang=q[0].lang;u.pitch=q[1]*(1+r());u.rate=q[2]*(rt||1)*(1+r());u.volume=q[3];TLK.us.add(u);TLK.sx=performance.now()+tkDur(s)*1000+2600;u.onend=()=>TLK.us.delete(u);
+/* 듣는 자리에 따른 크기: 조종실에서는 조종사가, 객실에서는 승무원이 크게 들린다 */
+const tkVol=w=>{const c=G.cam;if(RP.on||c==='pit'||c==='nose')return w===3?.7:1;if(c==='walk'||c==='cabin')return w===3?1:w===2?.6:.85;return w===2?.8:.95};
+function tkSay(w,s,p,rt){if(noSay()||S.hv&&!S.hv[0])return;const y=speechSynthesis,q=tkV(w,p);if(!q[0])return;if(TLK.us.size>2){y.cancel();TLK.us.clear()}const u=new SpeechSynthesisUtterance(s),r=()=>(Math.random()-.5)*.06;u.voice=q[0];u.lang=q[0].lang;u.pitch=q[1]*(1+r());u.rate=q[2]*(rt||1)*(1+r());u.volume=q[3]*tkVol(w);TLK.us.add(u);TLK.sx=performance.now()+tkDur(s)*1000+2600;u.onend=()=>TLK.us.delete(u);
  // 인터넷이 끊겨 사람 목소리를 못 받으면 컴퓨터에 깔린 목소리로 다시 말한다
  u.onerror=e=>{TLK.us.delete(u);if(!/cancel|interrupt/.test(e.error||'')&&q[0].localService===false&&!KV.off){KV.off=1;KV.t=-1e9;tkSay(w,s,p,rt)}};y.speak(u)}
 /* 앞이 막혔는지: 가는 길을 따라 5초 앞까지 훑는다. 다른 비행기와 세워 둔 비행기도 본다 */
@@ -3546,13 +3556,13 @@ const TKW={// 경고마다 [부기장, 기장]
  GLIDESLOPE:[3,20,[[1,'{조금 낮아요.|내려오는 길보다 밑이에요.}'],[0,'{맞출게.|알았어, 조금 올릴게.}']],1],
  'BANK ANGLE':[5,12,[[1,'{너무 기울었어요!|기울었어요, 기장님!}'],[0,'{바로 세울게.|알아, 세우고 있어.}']],2],
  TRAFFIC:[7,40,[[1,'{저기 비행기 있어요!|앞에 비행기요!}'],[0,'{봤어.|어, 보여.}']],3],CLIMB:[9,15,[[0,'{위로 피한다!|올라간다!}']],3],DESCEND:[9,15,[[0,'{아래로 피한다!|내려간다!}']],3],
- 'CABIN ALTITUDE':[7,60,[[1,'{객실 공기가 빠져요!|기압이 떨어져요!}'],[0,'산소마스크 써. {얼른 내려갈게.|빨리 내려가자.}'],[1,'{네, 썼어요.|썼어요.}']],2],
+ 'CABIN ALTITUDE':[7,60,[[1,'{객실 공기가 빠져요!|기압이 떨어져요!}'],[0,'산소마스크 써. {얼른 내려갈게.|빨리 내려가자.}'],[1,'{네, 썼어요.|썼어요.}'],[3,'산소마스크를 당겨 쓰세요! 벨트 매세요!']],2],
  'CONFIG BRAKES':[4,30,[[1,'{브레이크 걸려 있어요.|기장님, 브레이크요.}'],[0,'{아, 풀게.|어, 지금 푼다.}']],2]};
 /* 가장 가까운 공항: 이름, 거리, 어느 쪽 */
 function tkNear(c,V){let b=null;for(const a of APTS){const x=a.x-c[0],z=a.z-c[2],d=Math.hypot(x,z);if(!b||d<b.d)b={d,n:a.n,x,z}}const v=(Math.hypot(V[0],V[2])||1)*(b.d||1),f=(b.x*V[0]+b.z*V[2])/v,r=b.z*V[0]-b.x*V[2];b.w=f>.92?'앞쪽':f<-.88?'뒤쪽':r>0?'오른쪽':'왼쪽';b.k=Math.max(1,Math.round(b.d/1000));b.s=b.d<1800?jo(b.n,'이','가')+' 바로 밑이에요.':b.n+'이요. '+b.w+'으로 '+b.k+'킬로예요.';return b}
 const TSK=[[[0,'{오늘 날씨 괜찮네.|하늘이 깨끗하네.}'],[1,'{네, 멀리까지 다 보여요.|그러게요. 흔들리지도 않고요.}']],[[0,'{해 지는 거 보여?|노을 좀 봐.}'],[1,'{네, 하늘이 빨개요.|와, 진짜 예쁘네요.}']],[[0,'{밤이라 불빛이 잘 보이네.|밤하늘이 조용하네.}'],[1,'{네, 도시 불빛이 예뻐요.|네, 별도 보이고요.}']]];
 /* 새로 일어난 일 */
-function tkEv(p,s){const one=tkOne(p),B=p.B;let m;if(BX.hit!=null)return;const left=bxEb(B).some(b=>!p.bdead[b]);
+function tkEv(p,s){const one=tkOne(p),B=p.B;let m;if(BX.hit!=null||one&&p.seat[0]===2)return;const left=bxEb(B).some(b=>!p.bdead[b]);
  if(m=s.match(/^(.+)에 불이 붙음$/))one?talk('fire',25,[[0,'관제탑, '+m[1]+'에 불이 붙었습니다. {바로|지금} 내리겠습니다.'],[2,'알겠습니다. 활주로 비웠습니다.']],{p:2,w:9}):talk('w:FIRE',25,[[1,m[1]+'에 불났어요!'],[0,'{침착하게. 소화기부터 써.|알았어. 소화기 써.}'],[1,'{썼어요. 지켜볼게요.|네, 썼어요.}']],{p:2,w:8});
  else if(m=s.match(/^(.+) 폭발$/))talk('boom',12,one?[[0,m[1]+'에서 폭발이 있었습니다.']]:[[1,'{방금 무슨 소리예요?|어, 뭐가 터졌어요!}'],[0,m[1]+' 쪽이야. {계기 좀 봐 줘.|경고등 확인해.}'],[1,'{네, 보고 있어요.|네, 확인할게요.}']],{p:2,w:8});
  else if(m=s.match(/^(.+) (떨어짐|부러짐)$/)){const x=jo(m[1],'이','가'),f=m[2]==='떨어짐',v=f?'떨어졌어요!':'부러졌어요!',w=f?'떨어졌습니다.':'부러졌습니다.';if(/엔진/.test(s)&&!one)talk('e'+m[1],20,[[1,x+' '+v],[0,left?'{괜찮아, 남은 엔진으로 가자.|남은 거 추력 올릴게.}':'{엔진이 하나도 없어. 이대로 미끄러져 내려간다.|침착하게. 엔진 없이 내려가 보자.}']],{p:2,w:8});else if(/바퀴/.test(s))talk('gearoff',30,one?[[0,x+' '+w]]:[[1,x+' '+v],[0,'{알았어. 바퀴 없이 내려야겠다.|그럼 배로 내리자. 부드럽게 댈게.}']],{p:2,w:8});else talk('part',9,one?[[0,x+' '+w]]:[[1,x+' '+v],[0,'{조종간이 무거워. 같이 잡아 줘.|말을 잘 안 듣네. 같이 잡자.}'],[1,'{네, 잡았어요.|네, 같이 잡을게요.}']],{p:2,w:8})}
@@ -3560,16 +3570,16 @@ function tkEv(p,s){const one=tkOne(p),B=p.B;let m;if(BX.hit!=null)return;const l
 /* 조용할 때 나누는 말. 연료, 높이, 손님 수처럼 지금 비행기 사정에 맞는 것만 고른다 */
 function tkIdle(p,c,V,v,ra,dam){const T=p.B.T,n=p.B.seats.length-p.dead,nr=tkNear(c,V),fu=p.s.fuel||0,A=dam?{d1:[[1,'{아직 잘 버티고 있어요.|그래도 잘 날고 있어요.}'],[0,'{좋아. 무리하지 말고 가자.|그래, 천천히 가자.}']],d2:[[0,'{가까운 공항이 어디야?|어디 내릴지 정하자.}'],[1,nr.s],[0,'{좋아, 그쪽으로 가자.|알았어. 거기로 간다.}']],d3:[[0,'{손님들은 괜찮대?|객실은 어때?}'],[1,'{다들 벨트 매고 앉아 있대요.|승무원들이 잘 챙기고 있대요.}'],[0,'{다행이다.|좋아.}']]}:
  {h:[[1,'지금 '+Math.round(c[1]/100)*100+'미터예요.'],[0,'{응, 이 높이로 가자.|좋아, 이대로 가.}']],e:[[1,'{엔진 온도 좋아요.|엔진 소리 좋아요.}'],[0,'{좋아, 계속 봐 줘.|오케이.}']],a:[[0,'{여기서 제일 가까운 공항이 어디지?|가까운 공항 좀 봐 줘.}'],[1,nr.s],[0,'{응, 고마워.|알아 두자.}']],c:[[1,'{커피 한 잔 드릴까요?|물 좀 드릴까요?}'],[0,'{이따가. 지금은 손이 없어.|좋지. 고마워.}']],m:[[0,'{밥은 먹었어?|뭐 좀 먹었어?}'],[1,'{김밥 먹었어요. 기장님은요?|비빔밥이요. 기장님은요?}'],[0,'{나는 아직. 배고프다.|나도 그거 먹었는데.}']],v:[[1,'시속 '+Math.round(v*.36)*10+'킬로예요.'],[0,'{딱 좋아.|이 속도로 가자.}']],s:TSK[G.tod]||TSK[0]};
- if(!dam){if(fu>15)A.f=[[1,'연료는 '+Math.max(1,Math.round(fu/100*T.fuel))+'톤 남았어요.'],[0,'{넉넉하네.|그 정도면 충분해.}']];if(n>9){A.p=[[0,'{오늘 손님 몇 명이지?|뒤에 몇 명 탔지?}'],[1,n+'명이요.'],[0,'{그럼 살살 가야겠네.|부드럽게 가자.}']];A.k=[[1,'{객실은 조용하대요.|손님들 다 자리에 앉아 있대요.}'],[0,'{다행이네.|좋아, 안 흔들리게 갈게.}']]}}
+ if(!dam){if(fu>15)A.f=[[1,'연료는 '+Math.max(1,Math.round(fu/100*T.fuel))+'톤 남았어요.'],[0,'{넉넉하네.|그 정도면 충분해.}']];if(n>9){A.p=[[0,'{오늘 손님 몇 명이지?|뒤에 몇 명 탔지?}'],[1,n+'명이요.'],[0,'{그럼 살살 가야겠네.|부드럽게 가자.}']];A.k=[[1,'{객실은 조용하대요.|손님들 다 자리에 앉아 있대요.}'],[0,'{다행이네.|좋아, 안 흔들리게 갈게.}']];A.n=[[0,'승객 여러분, 기장입니다. 지금 시속 '+Math.round(v*.36)*10+'킬로로 날고 있습니다. {편안한 여행 되십시오.|창밖 풍경을 즐겨 보시기 바랍니다.}']];A.o=[[3,'승객 여러분, {잠시 뒤 음료를 드리겠습니다. 앞 테이블을 펴 주십시오.|자리에 앉아 계실 때는 벨트를 매 주시기 바랍니다.}']];A.q=[[3,'기장님, {객실 이상 없습니다.|승객 모두 편안히 앉아 계십니다.}'],[0,'{고마워요.|네, 수고해요.}']]}}
  const L=TKU['#idle']||(TKU['#idle']=[]),K=Object.keys(A);let k=K.filter(a=>!L.includes(a));if(!k.length){for(const a of K)L.splice(L.indexOf(a),1);k=K}k=oneOf(k);L.push(k);return A[k]}
-function talkThink(p){const t=G.t;if(t-TLK.lt<.12)return;const dt=Math.min(.3,t-TLK.lt);TLK.lt=t;const T=p.B.T,one=tkOne(p),c=p.soft?ctr(p):p.pose.P,V=vCtr(p),v=len(V),gy=Math.max(0,hAt(c[0],c[2])),sea=hAt(c[0]+V[0]*4,c[2]+V[2]*4)<-1,ra=Math.max(0,c[1]-gy-(p.gear?Math.abs(T.gear.y)+T.gear.r:T.h)),gnd=G.t-p.gndT<.3||ra<.5,cs=tkCall(p),up=plF(p,0).U[1],dam=p.bdead.some((b,i)=>b&&p.B.bays[i].kind!=='gear'),me=!!S.ctl&&p.fly;
+function talkThink(p){const t=G.t;if(t-TLK.lt<.12||tkOne(p)&&p.seat[0]===2)return;const dt=Math.min(.3,t-TLK.lt);TLK.lt=t;const T=p.B.T,one=tkOne(p),c=p.soft?ctr(p):p.pose.P,V=vCtr(p),v=len(V),gy=Math.max(0,hAt(c[0],c[2])),sea=hAt(c[0]+V[0]*4,c[2]+V[2]*4)<-1,ra=Math.max(0,c[1]-gy-(p.gear?Math.abs(T.gear.y)+T.gear.r:T.h)),gnd=G.t-p.gndT<.3||ra<.5,cs=tkCall(p),up=plF(p,0).U[1],dam=p.bdead.some((b,i)=>b&&p.B.bays[i].kind!=='gear'),me=!!S.ctl&&p.fly;
  const s=TLK.st||(TLK.st={gear:p.gear,gnd,air:gnd?0:9,run:gnd?1:0,idle:14+Math.random()*8,ah:null,inv:0,hg:0,vs:0,sea:sea?1:0,km:Math.max(0,Math.floor(c[1]/1000)),ap:!!p.apl,fi:0,gu:0});
  for(;TLK.ei<G.ev.length;TLK.ei++){const e=G.ev[TLK.ei].s;if(PL.length<2||/^1번 /.test(e))tkEv(p,e.replace(/^1번 /,''))}
  // 부딪힌 뒤: 멈추면 서로 괜찮은지 묻고, 엔진을 끄고 탈출시킨다
  if(BX.hit!=null){if(p.stop==null&&v>2.5||t-BX.hit<1.4||one)return;const wt=p.wetT!=null&&hAt(c[0],c[2])<-.5;talk('stop',1e9,[[0,wt?'{물 위야. 괜찮아?|떠 있어. 괜찮아?}':'{멈췄다. 괜찮아?|다 멈췄어. 괜찮아?}'],[1,'{네, 괜찮아요.|네, 저는 괜찮아요.}'],[0,'엔진 꺼.'],[1,'껐어요.'],[0,wt?'구명보트 펴고 모두 탈출하십시오.':'모두 탈출하십시오.']],{p:5,d:.2,w:12});return}
  const il=!gnd?ilsOf(c,V,ra):null,land=il&&il[1]<3&&p.gear&&V[1]>-7,W=G.cam!=='other'?(WA.L||[]):[];
  // 첫마디
- if(t>.35&&!TLK.k.hello){if(gnd&&v<4){if(p.fly){const L=[[2,cs+', {이륙해도 좋습니다|활주로 비었습니다. 이륙해도 좋습니다}.'],[0,'{이륙하겠습니다|네, 이륙합니다}. '+cs+'.']];if(!one)L.push([0,'{자, 가 보자.|준비됐지? 가자.|그럼 출발할까?}'],[1,'{네, 준비됐어요.|네, 가요.|좋아요, 기장님.}']);talk('hello',1e9,L,{d:.1,w:9})}else TLK.k.hello=t}else if(gnd)TLK.k.hello=t;
+ if(t>.35&&!TLK.k.hello){if(gnd&&v<4){if(p.fly){const L=[[2,cs+', {이륙해도 좋습니다|활주로 비었습니다. 이륙해도 좋습니다}.'],[0,'{이륙하겠습니다|네, 이륙합니다}. '+cs+'.']];if(!one)L.push([0,'{자, 가 보자.|준비됐지? 가자.|그럼 출발할까?}'],[1,'{네, 준비됐어요.|네, 가요.|좋아요, 기장님.}'],...(t-CQ.to<90?[]:[[3,'승객 여러분, 곧 이륙하겠습니다. 벨트를 매 주십시오.']]));talk('hello',1e9,L,{d:.1,w:9})}else TLK.k.hello=t}else if(gnd)TLK.k.hello=t;
   else if(one)talk('hello',1e9,[[2,cs+', {잘 들립니까?|들리면 대답해 주세요.}'],[0,'네, {잘 들립니다.|크게 잘 들립니다.}']],{d:.1,w:3});
   else if(V[1]<-22)talk('hello',1e9,[[1,'{기장님, 너무 빨리 떨어져요!|계속 떨어지고 있어요!}'],[0,'{당기고 있어. 같이 당겨.|알아. 같이 당기자.}'],[1,'{네, 당길게요!|네!}']],{p:3,d:.1,w:3});
   else if(il&&V[1]<-1)talk('hello',1e9,il[0]<3500?[[1,'{활주로 보여요.|기장님, 활주로 보여요.}'],[0,'{어, 나도 보여.|응, 봤어. 잘 맞춰 가자.}']]:[[1,'활주로까지 '+(il[0]/1000).toFixed(0)+'킬로 남았어요.'],[0,'{좋아, 천천히 내려가자.|그래, 이대로 가자.}']],{d:.1,w:3});
@@ -3580,12 +3590,13 @@ function talkThink(p){const t=G.t;if(t-TLK.lt<.12)return;const dt=Math.min(.3,t-
  if(!!p.gear!==!!s.gear){s.gear=p.gear;if(T.id!=='c172'&&!gnd)talk('gr'+(p.gear?1:0),6,one?[[0,p.gear?'바퀴 내렸습니다.':'바퀴 올렸습니다.']]:p.gear?[[1,'{바퀴 내려왔어요. 초록불 세 개요.|바퀴 다 내려왔어요. 초록불 들어왔어요.}'],[0,'{좋아.|오케이.}']]:[[1,'{바퀴 올라갔어요.|바퀴 다 들어갔어요.}']],{p:2,d:1.7,w:6})}
  if(me&&!one&&!gnd&&p.gear&&s.gu&&t-s.gu>17&&ra>160&&V[1]>0)talk('gearup',1e9,[[1,'{기장님, 바퀴 아직 안 올렸어요.|바퀴가 아직 내려와 있어요.}'],[0,'{아, 맞다.|어, 그러네. 올릴게.}']],{d:.1,w:4});
  // 경고마다 정해진 말
- let nb=0;for(const q of W){const e=TKW[q[2]];if(!e||one)continue;const k='w:'+q[2];if(q[2]==='FIRE'&&TLK.k['w:FIRE']==null&&nb)continue;if(talk(k,e[1],e[2],{p:e[3],d:.5,w:q[2]==='FIRE'?9:3}))nb++}
+ let nb=0;for(const q of W){const e=TKW[q[2]];if(!e||one)continue;const k='w:'+q[2];if(q[2]==='FIRE'&&(TLK.k['c:fire']!=null||TLK.k['w:FIRE']==null&&nb))continue;if(talk(k,e[1],e[2],{p:e[3],d:.5,w:q[2]==='FIRE'?9:3}))nb++}
  if(W.some(q=>q[2]==='TOO LOW, GEAR')&&!one)talk('nogear',40,S.ctl?[[1,'기장님, {바퀴요. 아직 안 내렸어요.|바퀴 안 내려왔어요.}'],[0,'{아, 내려 줘.|어, 지금 내릴게.}']]:[[1,'{바퀴가 안 내려와요.|어, 바퀴가 안 나와요.}'],[0,'{한 번 더 해 봐.|다시 해 봐.}'],[1,'{안 돼요. 그대로예요.|안 내려와요.}'],[0,'{알았어. 배로 내리자. 부드럽게 댈게.|괜찮아. 바퀴 없이 내려 보자.}']],{p:2,d:.3,w:7});
  // 앞이 막힘, 충격 대비
  s.ah=v>18&&ra<260?tkAhead(p,c,V,v):null;const th=p.wa&&p.wa.hit<99?p.wa.hit:99,ti=Math.min(V[1]<-2&&!land?ra/-V[1]:99,s.ah?s.ah[0]:99,th);
  if(s.ah&&s.ah[0]<4.5&&!one)talk('block',14,[[1,s.ah[1]==='물건'?'{앞이 막혔어요!|앞에 뭐 있어요!}':'앞에 '+jo(s.ah[1],'이에요!','예요!')],[0,gnd?'{세운다!|브레이크!}':'{피한다!|돌린다!}']],{p:3,d:.05,w:1.5});
- if(t>1.2&&ti<(sea?6:4.6)&&v>24&&!(gnd&&!s.ah)){if(one)talk('brace',40,[[0,'비상 착륙하겠습니다.']],{p:4,d:.05,w:2});else talk('brace',40,[[0,sea&&ra<300?'물 위에 내립니다. 충격에 대비하십시오.':'충격에 대비하십시오.'],[3,'머리 숙이세요. 그대로 계세요.']],{p:4,d:.05,w:2.4})}
+ if(t>1.2&&ti<(sea?6:4.6)&&v>24&&!(gnd&&!s.ah)){if(one)talk('brace',40,[[0,'비상 착륙하겠습니다.']],{p:4,d:.05,w:2});else talk('brace',40,[[0,sea&&ra<300?'물 위에 내립니다. 충격에 대비하십시오.':'충격에 대비하십시오.'],[3,'머리 숙여! 자세 낮춰!'],[3,'머리 숙여! 자세 낮춰!']],{p:4,d:.05,w:2.4})}
+ talkCrew(p,{c,V,v,ra,gnd,one,me,dam,up,il,land,W,ti,sea});
  // 비상 신호와 관제탑 대답, 그 뒤에 어디로 갈지
  const dead=bxEb(p.B).length>0&&bxEb(p.B).every(b=>p.bdead[b]),ctlB=p.bdead.some((b,i)=>b&&/날개/.test(p.B.bays[i].part)),why=p.fire?'불이 났습니다.':dead?'엔진이 모두 꺼졌습니다.':ctlB?'날개가 상해서 조종이 어렵습니다.':'',ok=ra>120&&ti>9&&!gnd;
  if(why&&ok&&t>2){const n=tkNear(c,V),L=[[0,'메이데이, 메이데이, 메이데이. '+cs+'. '+why],[2,cs+', 확인했습니다. '+n.n+' 활주로를 비우고 소방차를 보내겠습니다.'],[0,'고맙습니다.']];if(!one)L.push([0,'{제일 가까운 데가 어디야?|거기까지 얼마나 돼?}'],[1,n.s],[0,'{좋아, 거기로 가자.|알았어. 그쪽으로 간다.}']);talk('may',1e9,L,{p:2,d:2.2,w:14})}
@@ -3595,7 +3606,7 @@ function talkThink(p){const t=G.t;if(t-TLK.lt<.12)return;const dt=Math.min(.3,t-
  if(land&&il[0]<7000&&ra>70&&p.fly)talk('clr',1e9,[[2,cs+', {착륙해도 좋습니다.|활주로 비었습니다. 착륙해도 좋습니다.}'],[0,'{착륙하겠습니다.|네, 착륙합니다.}']],{d:.4});
  if(me&&il&&!one&&!W.length&&!why&&il[0]<9000&&il[0]>900&&V[1]<1&&il[1]<3.4&&t-TLK.free>5&&t-(s.gt||-99)>9){const g=il[2],k=il[1]>1.1?'s':g>1.1?'h':g<-.8?'l':v>VR[T.id]*1.7&&il[0]<5000?'v':'g';if(talk('g'+k,k==='g'?38:12,k==='s'?[[1,il[3]>0?'{왼쪽으로 조금만요.|조금 더 왼쪽이요.}':'{오른쪽으로 조금만요.|조금 더 오른쪽이요.}'],[0,'{응.|오케이.}']]:k==='h'?[[1,'{조금 높아요.|살짝 높아요.}'],[0,'{응, 더 내릴게.|알았어, 내린다.}']]:k==='l'?[[1,'{조금 낮아요.|살짝 낮아요.}'],[0,'{응, 올릴게.|알았어, 조금 올린다.}']]:k==='v'?[[1,'{좀 빨라요.|속도 줄여야 해요.}'],[0,'{추력 뺄게.|알았어, 줄인다.}']]:[[1,'{딱 좋아요. 그대로 가세요.|지금 아주 좋아요.}'],[0,'{좋아.|고마워.}']],{d:0,w:3}))s.gt=t}
  if(!gnd)s.vs=V[1];if(gnd&&p.fly&&s.air>6&&v>25&&!TLK.k.td)talk('td',30,one?[[0,'닿았습니다.']]:s.vs>-1.7?[[1,'{닿았어요. 부드러웠어요.|내렸어요. 하나도 안 흔들렸어요.}'],[0,'{고마워. 이제 세우자.|좋아, 속도 줄인다.}']]:s.vs<-3.4?[[1,'{닿았어요! 좀 셌어요.|쿵 했어요!}'],[0,'{미안, 좀 셌다. 세울게.|나도 느꼈어. 속도 줄인다.}']]:[[1,'{닿았어요. 속도 줄여요.|내렸어요. 브레이크요.}'],[0,'{오케이.|줄이고 있어.}']],{p:2,d:.4});if(gnd)s.air=v<20?0:s.air;
- if(p.fly&&gnd&&TLK.k.td&&v<1.5)talk('halt',1e9,one?[[0,'착륙했습니다.'],[2,'네, 수고하셨습니다.']]:[[0,'{다 왔다. 수고했어.|잘 내렸다. 고생했어.}'],[1,'{기장님도 수고하셨어요.|네, 수고하셨습니다.}']],{d:.6});
+ if(p.fly&&gnd&&TLK.k.td&&v<1.5)talk('halt',1e9,one?[[0,'착륙했습니다.'],[2,'네, 수고하셨습니다.']]:[[0,'{다 왔다. 수고했어.|잘 내렸다. 고생했어.}'],[1,'{기장님도 수고하셨어요.|네, 수고하셨습니다.}'],[3,'승객 여러분, 공항에 도착했습니다. 이용해 주셔서 고맙습니다.']],{d:.6});
  if(gnd)return;
  // 조종이 거칠 때: 뒤집힘, 한 바퀴, 몸이 눌림, 낮게 지나감
  if(!one){if(up<-.4){s.inv+=dt;if(s.inv>.5){s.rb=1;talk('inv',22,[[1,'{지금 거꾸로예요!|뒤집혔어요!}'],[0,'{알아. 꽉 잡아.|알아, 다시 돌린다.}']],{p:2,d:0,w:2})}}else{if(up>.75&&s.rb){s.rb=0;if(me&&!dam&&ra>120)talk('rb',12,[[1,'{휴, 다시 바로 섰어요.|돌아왔어요. 깜짝 놀랐어요.}'],[0,'{재밌지?|봐, 되잖아.}']],{d:.3,w:4})}if(up>0)s.inv=0}
@@ -3616,7 +3627,8 @@ function bxStep(){const p=PL[0];if(!p||BX.end||BRD.on||RP.on||G.state!=='run'||G
    보는 동안 진짜 장면은 멈춰 있고, 부서진 것은 부딪히기 전 모습으로 보인다. 닫으면 그대로 돌아온다 */
 const RP={on:0,t:0,play:1,sp:1,sv:null,ei:0,t0:0,t1:0,hv:null,S:{},base:null,scr:0,far:0,dr:0,ls:1,cut:0};
 document.head.insertAdjacentHTML('beforeend',`<style>
-#cap{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);background:rgba(14,17,22,.82);border-radius:4px;padding:5px 12px;font-size:14px;color:#eef1f4;pointer-events:none;white-space:nowrap;display:none;z-index:3}#cap.on{display:block}#cap b{color:#9aa5b0;font-weight:400;margin-right:9px}
+#cap{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);background:rgba(14,17,22,.82);border-radius:4px;padding:5px 12px;font-size:14px;color:#eef1f4;pointer-events:none;white-space:nowrap;display:none;z-index:3}#cap.on{display:block}
+#cap.tp{white-space:normal;width:max-content;text-align:center;word-break:keep-all}#cap b{color:#9aa5b0;font-weight:400;margin-right:9px}
 #left:not(.hide)~#cap{left:calc(50% + 136px)}
 @media(min-width:901px) and (min-height:521px){body:not(.rp) #tip:not(:empty)~#cap{bottom:102px}}
 #bxw{position:fixed;inset:0;display:none;pointer-events:none;z-index:3}body.rp #bxw{display:block}body.rp #left,body.rp #fold,body.rp #bar,body.rp #act,body.rp #wn,body.rp #rt,body.rp #pad,body.rp #tip,body.rp #sm{display:none!important}
@@ -3646,7 +3658,7 @@ function rpOpen(){if(!bxCan()||MP.on)return;RP.end=BX.end||{t:BX.T[BX.n-1],why:'
  for(const t of TREES)if(t.on){sv.T.push([t,t.p,t.q]);t.q=[0,Math.sin(t.h),0,Math.cos(t.h)];t.p=[t.b[0],t.b[1]+t.h/2-.2,t.b[2]]}for(const k of PARK)if(k.on===1){sv.K.push(k);k.on=0}bDirty=tDirty=true;scN=scN||0;
  RP.t1=RP.end.t;RP.t0=Math.max(BX.T[0],RP.t1-180);RP.base=null;RP.hv=null;$('#bxc').hidden=!PIT[PL[0].B.T.id];document.body.classList.add('rp');RP.ls=innerHeight>=520;$('#bxw').classList.toggle('ls',!!RP.ls);$('#bxls').classList.toggle('on',!!RP.ls);rpLay();
  G.cam=PIT[PL[0].B.T.id]?$('#bxc').value:'nose';CAM.cy=CAM.cp=0;rpList();rpAud(1);const h=BX.hit==null?RP.t1:BX.hit;rpSeek(Math.max(RP.t0,Math.min(h-20,RP.t1-6)));RP.play=1;rpUi()}
-function rpClose(){if(!RP.on)return;shut();for(const n in WL)wLoop(n,false);rpAud(0);const s=RP.sv;for(const p of PL)gl.deleteTexture(p.tex);RP.on=0;RP.sv=null;PL=s.PL;AP=s.AP;G.pause=s.pause;G.act=s.act;G.view=s.view;G.t=s.t;WA.L=s.L;WA.p=null;PT.length=0;for(const q of s.PT)PT.push(q);fireL=s.fi;RSC.J=s.J;BK.length=0;for(const b of s.BK)BK.push(b);for(const[t,p,q]of s.T){t.p=p;t.q=q}for(const k of s.K)k.on=1;bDirty=tDirty=true;PDC.id=null;PV.lt=0;PV.gl=null;
+function rpClose(){if(!RP.on)return;shut();yelFade(.02);for(const n in WL)wLoop(n,false);rpAud(0);const s=RP.sv;for(const p of PL)gl.deleteTexture(p.tex);RP.on=0;RP.sv=null;PL=s.PL;AP=s.AP;G.pause=s.pause;G.act=s.act;G.view=s.view;G.t=s.t;WA.L=s.L;WA.p=null;PT.length=0;for(const q of s.PT)PT.push(q);fireL=s.fi;RSC.J=s.J;BK.length=0;for(const b of s.BK)BK.push(b);for(const[t,p,q]of s.T){t.p=p;t.q=q}for(const k of s.K)k.on=1;bDirty=tDirty=true;PDC.id=null;PV.lt=0;PV.gl=null;
  document.body.classList.remove('rp');cv.style.width=cv.style.height='';setCam((s.cam==='pit'||s.cam==='nose'&&PIT[PL[0].B.T.id])&&bxBad(PL[0])>1?'chase':s.cam);Object.assign(CAM,{cy:s.cy,cp:s.cp,yaw:s.yaw,pit:s.pit});for(const p of AP)p.tR=null;capUp();ui()}
 /* 기록 소리는 조종실 마이크처럼 얇게, 쉬익 하는 잡음과 함께 */
 /* 영상 칸 크기: 대화 칸과 아래 판을 뺀 자리에 꽉 차게 그린다 */
@@ -3654,20 +3666,23 @@ function rpLay(){const h=$('#bxp').offsetHeight,w=RP.ls?innerHeight<520?236:330:
 /* 아무 자국도 없는 땅 */
 function rpNo(){if(!RP.nt){RP.nt=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,RP.nt);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,1,1);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))}return RP.nt}
 function rpAud(on){const c=AU.c;if(!c||!AU.lim)return;AU.m.disconnect();if(on){if(!AU.hp){AU.hp=c.createBiquadFilter();AU.hp.type='highpass';AU.hp.frequency.value=210;AU.lp=c.createBiquadFilter();AU.lp.type='lowpass';AU.lp.frequency.value=3300;AU.hp.connect(AU.lp);AU.lp.connect(AU.lim);const k=c.createBiquadFilter();k.type='bandpass';k.frequency.value=2300;k.Q.value=.4;AU.hs=c.createGain();AU.hs.gain.value=0;k.connect(AU.hs);AU.hs.connect(AU.lim);AU.hk=k}AU.m.connect(AU.hp);AU.hn=c.createBufferSource();AU.hn.buffer=AU.n;AU.hn.loop=true;AU.hn.connect(AU.hk);AU.hn.start()}else{AU.m.connect(AU.lim);if(AU.hs)AU.hs.gain.value=0;if(AU.hn){try{AU.hn.stop()}catch(e){}AU.hn=null}}}
-function rpSnd(){if(!AU.c)return;const t=AU.c.currentTime,on=AU.on&&RP.play&&RP.t<RP.t1,s=RP.S,set=(p,v)=>p.setTargetAtTime(v,t,.06);set(AU.eng.g,on?.16+.5*(s.fl&2?0:s.thr):0);set(AU.whi.g,on?.03+.05*clamp(s.kmh/800,0,1):0);set(AU.scr.g,on?Math.min(.9,s.scr*.00006):0);set(AU.fire.g,0);if(AU.hs)set(AU.hs.gain,on?.05:0);if(AU.w)set(AU.w.gain,on?1:0)}
+function rpSnd(){if(!AU.c)return;yelMix();const t=AU.c.currentTime,on=AU.on&&RP.play&&RP.t<RP.t1,s=RP.S,set=(p,v)=>p.setTargetAtTime(v,t,.06);set(AU.eng.g,on?.16+.5*(s.fl&2?0:s.thr):0);set(AU.whi.g,on?.03+.05*clamp(s.kmh/800,0,1):0);set(AU.scr.g,on?Math.min(.9,s.scr*.00006):0);set(AU.fire.g,0);if(AU.hs)set(AU.hs.gain,on?.05:0);if(AU.w)set(AU.w.gain,on?1:0)}
 /* 그 시각에 일어난 일 */
 function rpFire(e){if(e.k==='l'){if(RP.play)for(const n in WD)if(WD[n][1])wLoop(n,AU.on&&e.on.includes(n))}else if(e.k==='L')WA.L=e.L;else if(!RP.play||RP.sp!==1&&(e.k==='o'||e.k==='s')&&RP.sp<.5)return;
- else if(e.k==='v'){RP.vt=e.t+e.d;RP.vp=5.5;tkSay(e.w,e.s,PL[0],clamp(RP.sp,.6,1.7))}else if(e.k==='w'){if(RP.t<RP.vt&&RP.vp>=e.p)return;RP.vt=e.t+.3+e.s.length*.07;RP.vp=e.p;WA.vol=1;VO.t=0;rpSay(e)}else if(e.k==='o'){if(AU.c&&AU.on){const o=wNode(e.n);if(WD[e.n][1])o.s.stop(AU.c.currentTime+1.5)}}else if(e.k==='s')snd(e.n,e.n==='boom'?1:.7)}
+ else if(e.k==='v'){RP.vt=e.t+e.d;RP.vp=5.5;tkSay(e.w,e.s,PL[0],clamp(RP.sp,.6,1.7))}else if(e.k==='w'){if(RP.t<RP.vt&&RP.vp>=e.p)return;RP.vt=e.t+.3+e.s.length*.07;RP.vp=e.p;WA.vol=1;VO.t=0;rpSay(e)}else if(e.k==='o'){if(AU.c&&AU.on){const o=wNode(e.n);if(WD[e.n][1])o.s.stop(AU.c.currentTime+1.5)}}else if(e.k==='y')yell(e.n,e.v,1);else if(e.k==='s')snd(e.n,e.n==='boom'?1:.7)}
 function rpSay(e){if(noSay())return;const y=speechSynthesis,u=new SpeechSynthesisUtterance(e.s),v=vPick(e.g);if(y.speaking||y.pending)y.cancel();if(v)u.voice=v;u.lang=v?v.lang:'en-US';u.rate=1.15*clamp(RP.sp,.6,1.7);u.pitch=e.g?1:.8;u.volume=.9;y.speak(u)}
-function rpSeek(t){t=clamp(t,RP.t0,RP.t1);const far=Math.abs(t-RP.t)*70>2500||!RP.S.o;shut();RP.t=t;RP.vt=-1;RP.cut=0;PV.lt=0;for(const n in WL)wLoop(n,false);let l=null,L=[];RP.ei=0;for(const e of BX.ev){if(e.t>t)break;RP.ei++;if(e.k==='l')l=e;else if(e.k==='L')L=e.L}WA.L=L;if(l&&RP.play&&t<RP.t1)rpFire(l);rpApply();if(far)RP.far=60;RP.dr=1}
+function rpSeek(t){t=clamp(t,RP.t0,RP.t1);const far=Math.abs(t-RP.t)*70>2500||!RP.S.o;shut();yelFade(.02);RP.t=t;RP.vt=-1;RP.cut=0;PV.lt=0;for(const n in WL)wLoop(n,false);let l=null,L=[];RP.ei=0;for(const e of BX.ev){if(e.t>t)break;RP.ei++;if(e.k==='l')l=e;else if(e.k==='L')L=e.L}WA.L=L;if(l&&RP.play&&t<RP.t1)rpFire(l);rpApply();if(far)RP.far=60;RP.dr=1}
 function rpStep(dt){if(RP.play){RP.t+=dt*RP.sp;if(RP.t>=RP.t1){RP.t=RP.t1;RP.play=0;RP.cut=performance.now();shut();for(const n in WL)wLoop(n,false);rpUi()}while(RP.ei<BX.ev.length&&BX.ev[RP.ei].t<=RP.t)rpFire(BX.ev[RP.ei++])}
  rpApply();for(const p of PL)p.spin+=dt*RP.sp*(p===PL[0]?6+26*p.thr:20);stepCars(Math.min(dt,.05));camera(dt);rpSnd();capUp();rpDraw()}
 function rpUi(){$('#bxpl').textContent=RP.play?'멈춤':'재생'}
 const rpPlay=()=>{if(!RP.on)return;if(RP.play){RP.play=0;shut();for(const n in WL)wLoop(n,false)}else{RP.play=1;if(RP.t>=RP.t1-.05)rpSeek(BX.hit==null?RP.t0:Math.max(RP.t0,Math.min(BX.hit-20,RP.t1-6)));else rpSeek(RP.t)}rpUi()};
 /* 지금 하는 말을 아래에 적는다 */
-function capUp(){const c=$('#cap');let a=null;if(RP.on){for(let i=RP.ei-1;i>=0&&i>RP.ei-14;i--){const e=BX.ev[i];if(e.k==='v'){if(RP.t<e.t+e.d+.5)a=[tkName(e.w,PL[0]),e.s];break}}}else if(TLK.cap&&(G.cam==='pit'||G.cam==='nose')&&G.state==='run'&&G.t<TLK.cap.e)a=[tkName(TLK.cap.w,PL[0]),TLK.cap.s];const k=a?a.join('|'):'';if(k===RP.ck)return;RP.ck=k;c.classList.toggle('on',!!a);if(a){c.textContent='';const b=document.createElement('b');b.textContent=a[0];c.append(b,a[1])}}
+function capUp(){const c=$('#cap'),pt=G.cam==='pit'||G.cam==='nose';let a=null;if(RP.on){for(let i=RP.ei-1;i>=0&&i>RP.ei-14;i--){const e=BX.ev[i];if(e.k==='v'){if(RP.t<e.t+e.d+.5)a=[tkName(e.w,PL[0]),e.s];break}}}else if(TLK.cap&&G.state==='run'&&!MP.on&&(!S.hv||S.hv[0]||pt)&&(G.t<TLK.cap.e||tkBusy()))a=[tkName(TLK.cap.w,PL[0]),TLK.cap.s];const k=a?a.join('|'):'',up=!!a&&!RP.on&&!pt,n=performance.now();
+ /* 조종석이 아니면 위쪽 경고 글씨 바로 밑에 적는다. 가운데 비행기와 아래 계기, 자리 창을 가리지 않는다 */
+ if(k!==RP.ck||up!==RP.cu||up&&n>RP.cn){RP.cn=n+350;RP.cu=up;const w=$('#wn'),h=$('#act'),y=up?Math.max(h.offsetTop+h.offsetHeight,w.childElementCount?w.offsetTop+w.offsetHeight:0,12)+7+'px':'',b=up?'auto':'',R=$('#rt'),x=up&&h.offsetWidth?h.offsetLeft:0,l=x?x+'px':'',m=x&&R.offsetWidth?Math.max(240,2*(R.offsetLeft-10-x))+'px':'',z=c.style;c.classList.toggle('tp',up);if(z.top!==y)z.top=y;if(z.bottom!==b)z.bottom=b;if(z.left!==l)z.left=l;if(z.maxWidth!==m)z.maxWidth=m}
+ if(k===RP.ck)return;RP.ck=k;c.classList.toggle('on',!!a);if(a){c.textContent='';const b=document.createElement('b');b.textContent=a[0];c.append(b,a[1])}}
 /* ── 대화 기록 ── */
-function rpList(){const L=[],p=PL[0];let bt=-9,sn={};for(const e of BX.end?BX.ev:[...BX.ev,{t:RP.t1,k:'e',why:'open'}]){if(e.t<RP.t0-.01)continue;let w='',s='',c='';if(e.k==='v'){w=tkName(e.w,p);s=e.s}else if(e.k==='w'){w='경고음';s=e.s+(BXE[e.s]?' ('+BXE[e.s]+')':'');c='s'}else if(e.k==='l'){for(const n of e.on)if(e.t-(sn[n]||-99)>7){s+=(s?', ':'')+BXO[n];}for(const n of e.on)sn[n]=e.t;if(!s)continue;w='경고음';c='s'}else if(e.k==='o'){if(!BXO[e.n])continue;w='경고음';s=BXO[e.n];c='s'}else if(e.k==='h'){w='소리';s='부딪히는 소리';c='h';bt=e.t}else if(e.k==='s'){if(e.t-bt<1.2||BX.hit!=null&&Math.abs(e.t-BX.hit)<.6)continue;bt=e.t;w='소리';s={boom:'폭발음',hit:'부딪히는 소리',snap:'쇠가 뜯기는 소리',tyre:'타이어 터지는 소리'}[e.n]||'부딪히는 소리';c='s'}else if(e.k==='e'){w='끝';s=bxWhy[e.why];c='h'}else continue;const q=L[L.length-1];if(q&&q.w===w&&q.s===s&&e.t-q.t<4&&e.k!=='v')continue;L.push({t:e.t,w,s,c,d:e.d||.8})}RP.L=L;
+function rpList(){const L=[],p=PL[0];let bt=-9,sn={};for(const e of BX.end?BX.ev:[...BX.ev,{t:RP.t1,k:'e',why:'open'}]){if(e.t<RP.t0-.01)continue;let w='',s='',c='';if(e.k==='v'){w=tkName(e.w,p);s=e.s}else if(e.k==='w'){w='경고음';s=e.s+(BXE[e.s]?' ('+BXE[e.s]+')':'');c='s'}else if(e.k==='l'){for(const n of e.on)if(e.t-(sn[n]||-99)>7){s+=(s?', ':'')+BXO[n];}for(const n of e.on)sn[n]=e.t;if(!s)continue;w='경고음';c='s'}else if(e.k==='o'){if(!BXO[e.n])continue;w='경고음';s=BXO[e.n];c='s'}else if(e.k==='h'){w='소리';s='부딪히는 소리';c='h';bt=e.t}else if(e.k==='s'){if(e.t-bt<1.2||BX.hit!=null&&Math.abs(e.t-BX.hit)<.6)continue;bt=e.t;w='소리';s={boom:'폭발음',hit:'부딪히는 소리',snap:'쇠가 뜯기는 소리',tyre:'타이어 터지는 소리'}[e.n]||'부딪히는 소리';c='s'}else if(e.k==='y'){w='객실';s='승객들이 놀란 소리';c='s'}else if(e.k==='e'){w='끝';s=bxWhy[e.why];c='h'}else continue;const q=L[L.length-1];if(q&&q.w===w&&q.s===s&&e.t-q.t<4&&e.k!=='v')continue;L.push({t:e.t,w,s,c,d:e.d||.8})}RP.L=L;
  const o=$('#bxl');o.textContent='';L.forEach(a=>{const l=document.createElement('li');for(const[x,k]of[[bxClk(a.t),''],[a.w,''],[a.s,a.c]]){const n=document.createElement('span');n.textContent=x;if(k)n.className=k;l.append(n)}l.onclick=()=>{rpSeek(a.t-.05);l.blur()};o.append(l)});RP.li=-1;
  const k=$('#bxk'),one=tkOne(p),H=[[one?'조종사':'기장',BXK[0]],...(one?[]:[['부기장',BXK[1]]]),...(BX.ev.some(e=>e.k==='v'&&e.w>1)?[['관제탑, 승무원',BXK[2]]]:[]),['경고음',BXA]];k.textContent='';for(const[n,c]of H){const s=document.createElement('span'),i=document.createElement('i');i.style.background=c;s.append(i,n);k.append(s)}}
 /* ── 그래프: 소리, 높이, 속도, 충격을 한 시간 줄에 맞춰 칸을 나눠 그린다 ── */
@@ -3752,9 +3767,128 @@ function abHit(x,z){const f=BRD.ab.f,l=dirL(f,[x-f.O[0],0,z-f.O[2]]);for(const o
 /* 사고가 난 뒤에도 계단, 차, 두고 간 가방은 그 자리에 남는다 */
 function abDraw(){const B=BRD,ab=B.ab,f=ab.f,L=LIV[lvOf(PL[0])],A=hexc(L.a).map(v=>v*v),W=(x,y,z)=>toW(f,[x,y,z]),Q=a=>yawQ(ab.pw+a);for(const q of B.D)if(q.off<30)vehAdd(q.k,W(q.x,B.gy,q.zp-q.off),Q(Math.PI/2),A,null,-q.off/.4,0,q.x);
  for(const[k,x,z,a]of B.V)vehAdd(k,W(x,B.gy,z),Q(a*D),k==='push'?[.62,.40,.02]:k==='tug'?[.70,.42,.02]:k==='belt'?[.68,.68,.66]:A,[.30,.32,.34],0,k==='push'?1:0,x);for(const[x,z]of B.cone)vehAdd('cone',W(x,B.gy,z),Q(0));vehAdd('gate',W(B.gate[0]-.03,B.gy,B.gate[1]),Q(Math.PI));for(const b of ab.bg)vehAdd(b[0],b[1],b[2],b[3])}
+/* ───────── 불과 연기로 다치고 숨지는 사람 ───────── */
+/* 동체를 고리 칸으로 나눠 칸마다 연기 짙기 s(0~1)와 벽이 타서 뚫린 정도 b(0~1)를 센다. 연기는 옆 칸으로 퍼지고 열린 문과 끊어진 틈으로 빠진다.
+   사람마다 들이마신 양 d를 쌓아서 버티는 힘(tol)의 절반쯤이면 크게 다치고, 다 넘으면 숨진다. 불이 난 칸은 십몇 초, 연기만 찬 칸은 1분 안팎이다 */
+const FRS={dt:.25,hot:13,smk:36,fill:9,skin:38,mix:1.25};
+const frsOf=p=>p.frs||(p.frs={s:new Float32Array(p.B.fus.n),t:new Float32Array(p.B.fus.n),b:new Float32Array(p.B.fus.n),x:new Float32Array(p.B.fus.n),d:new Float32Array(p.B.seats.length),a:0,n:0,m:0,ev:null});
+/* 지금 객실에서 가장 짙은 연기, 그리고 한 자리(칸)의 연기 */
+const smkMax=p=>p.frs?p.frs.m:0,smkAt=(p,k)=>p.frs?p.frs.s[clamp(k,0,p.B.fus.n-1)]:0;
+function frsStep(dt){if(!dt)return;for(const p of PL){if(p.park||!p.B.seats.length||!p.fire&&!p.frs)continue;const q=frsOf(p);q.a+=dt;let n=0;while(q.a>=FRS.dt&&n++<4){q.a-=FRS.dt;frsTick(p,q,FRS.dt)}if(n>4)q.a=0}}
+function frsTick(p,q,dt){const B=p.B,T=B.T,f0=B.fus.first,n=B.fus.n,{s,t,b,x,d}=q,E=p.ev,fast=len(vCtr(p))>25,bay=p.b0f==null?p.b0f=B.bays.findIndex(b=>b.kind==='fus'):p.b0f;let lit=0;x.fill(0);
+ // 칸마다 불길이 얼마나 닿는지
+ if(p.fire)for(let i=0;i<p.sec.length;i++){const e=p.sec[i];if(!rLit(p,e)||e.ig<.2)continue;const h=e.ig*(1-(e.wet||0));if(h<.05)continue;lit=1;const k=i-f0;if(k>=0&&k<n){x[k]+=h*1.6;q.in=1;continue}
+  // 날개나 엔진의 불: 날고 있으면 불길이 뒤로 날려서 벽까지 잘 안 닿는다
+  const m=fast?.12:1,r=T.w+1.2;for(let k=0;k<n;k++){const c=p.sec[f0+k].c,D2=Math.hypot(c[0]-e.c[0],c[1]-e.c[1],c[2]-e.c[2])-r;if(D2<9)x[k]+=h*m*Math.exp(-Math.pow(Math.max(0,D2)/3.4,2))}}
+ if(!lit&&q.m<.004){q.m=0;return}
+ let op=0;if(E)for(const X of E.X)for(const o of X.S)if(o.st>1)op++;const cut=k=>k>=0&&k<n-1&&p.bdead[bay+k],air=fast&&(p.hole||p.broke)?.10:.004;let m=0;
+ for(let k=0;k<n;k++){const e=p.sec[f0+k],un=e.c[1]<-.6&&hAt(e.c[0],e.c[2])<-.5,gap=cut(k)||cut(k-1),own=e.leak&&rLit(p,e)&&e.ig>.2;if(own)b[k]=1;else if(x[k]>.02)b[k]=Math.min(1,b[k]+dt*Math.min(2,x[k])/FRS.skin);
+  const w=own?1:Math.max(b[k],gap?.75:0,.05),src=Math.min(1.25,x[k])*w,out=air+(gap?.035:0)+op*.0016;let g=s[k]+dt*(src/FRS.fill*(1-s[k]*.72)-s[k]*out);if(k&&!cut(k-1))g+=dt*FRS.mix*(s[k-1]-s[k]);if(k<n-1&&!cut(k))g+=dt*FRS.mix*(s[k+1]-s[k]);t[k]=un?0:clamp(g,0,1);if(t[k]>m)m=t[k]}
+ s.set(t);q.m=m;
+ // 사람마다 들이마신 양
+ const rate=(k,hu)=>{const e=p.sec[f0+k],h=x[k]*Math.max(b[k],.0);return(Math.pow(s[k],1.5)/FRS.smk+(h>.25?Math.min(1.3,h)/FRS.hot:0))*(hu?1.3:1)};let de=0,hu=0;
+ const hit=(i,r)=>{d[i]+=r*dt;const u=d[i]/(p.tol[i]||1);if(u>=1){de++;return 2}if(u>.55&&p.seat[i]<1){p.seat[i]=1;smWhy(p,i,3);hu++;return 1}return 0},solo=tkOne(p);
+ for(let i=0;i<d.length;i++){if(p.seat[i]===2||p.gone&&p.gone[i])continue;const k=B.seats[i].sec-f0;if(k<0||k>=n)continue;const r=rate(k,p.seat[i]===1);if(r<1e-5)continue;/* 혼자 모는 조종사는 창을 열고 버틴다 */if(hit(i,solo&&!i&&p.fly?r*.4:r)===2){p.seat[i]=2;smWhy(p,i,3);if(i<2&&p.fly&&!p.lost&&p.seat[0]===2&&(solo||p.seat[1]===2)){p.lost=true;event(p,'조종 불능')}}}
+ if(E){for(const a of E.L){if(a.i<0||a.st<0&&a.st!==-2||a.st>3)continue;if(a.st===0||a.st===-2){if(p.seat[a.i]===2)a.st=-1;else if(p.seat[a.i]===1&&!a.hu&&a.st===0){a.hu=1;a.w=E.hu?E.t+2+rnd()*5:a.w+1e9}continue}
+   // 나가는 중인 사람은 몸을 낮추고 걸어서 덜 마신다
+   if(p.seat[a.i]===2)continue;const k=clamp(Math.round((B.xc-a.x-B.sx0)*B.sxk),0,n-1),v=hit(a.i,rate(k,a.hu)*.55);if(v===2){evDown(E,a,true);smWhy(p,a.i,3)}else if(v)a.hu=1}if(hu||de)E.as=1}
+ if(de||hu){let D=0,h=0;p.seat.forEach(v=>{if(v===2)D++;else if(v===1)h++});p.dead=D;p.hurt=h}
+ if(de){q.n+=de;const w='불과 연기로 사망 '+q.n+'명';if(q.ev&&G.ev.includes(q.ev)){q.ev.s=(PL.length>1?(p.idx+1)+'번 ':'')+w;G.evD=true}else{event(p,w,'smk');q.ev=G.ev[G.ev.length-1]}}}
+/* 객실 안에서 보이는 연기: 짙기, 바닥 높이, 천장 쪽부터 찬다 */
+const SKV=new Float32Array(3);
+function smkU(u,p,s,fy){if(!u.uSk)return;let a=0;if(p.frs){const f=(s-p.B.sx0)*p.B.sxk,k=clamp(Math.floor(f),0,p.B.fus.n-2),t=clamp(f-k,0,1);a=lerp(p.frs.s[k],p.frs.s[k+1],t)}SKV[0]=a;SKV[1]=fy;SKV[2]=.05+.12*(G.tod===2?.35:1);gl.uniform3fv(u.uSk,SKV)}
+/* ───────── 객실 승무원과 구조대의 목소리 ───────── */
+/* 승무원 방송과 외침, 구조대 무전. 말하던 사람이 끝나기를 기다렸다가 말한다. w 누구, x 몇 초 안에 못 하면 그만둠 */
+const CQ=[];CQ.to=-1e9;
+function sayK(t,w=3,x=9){CQ.push({s:t,w,x:performance.now()+x*1000});if(CQ.length>3)CQ.shift()}
+function sayR(t){if(AU.c&&WA.vol>0)sayK(t,4,14)}
+function cqStep(){if(RP.on||G.state!=='run'){CQ.length=0;if(!RP.on)CQ.to=-1e9;return}if(!CQ.length||G.pause||window.__wu)return;const n=performance.now(),a=CQ[0];if(n>a.x){CQ.shift();return}if(tkBusy()||G.t<TLK.free||TLK.q.length&&TLK.q[0].p>2||n<VO.t&&VO.p>=7)return;
+ CQ.shift();const d=tkDur(a.s),v={t:G.t,k:'v',w:a.w,s:a.s,d,p:3};TLK.free=G.t+d+.15;if(a.w<4&&bxOk())BX.ev.push(v);TLK.cap={w:a.w,s:a.s,t:G.t,d,p:3,e:G.t+d+.6,v};tkSay(a.w,a.s,PL[0],1);if(S.hv[0]){VO.k=1;VO.p=7.5;VO.t=n+d*1000}}
+/* 탈출하는 동안 승무원이 문 앞에서 되풀이해 외치는 말 */
+const EVL={land:'{이쪽으로! 짐 버려!|앉아서 내려가세요! 두 팔을 앞으로!|내려가면 멀리 가세요!|멈추지 말고 계속 나가세요!|한 명씩! 빨리 나가세요!}',sea:'{구명조끼는 밖에서 부풀리세요!|한 명씩 보트로 옮겨 타세요!|짐 버려! 이쪽으로!|보트에 앉아서 꽉 잡으세요!}',smk:'{몸을 낮추세요! 코와 입을 막으세요!|바닥 불빛을 따라오세요!|연기보다 낮게 숙이고 나오세요!}'};
+function evCall(){if(G.pause||RP.on||G.speed<.4||CQ.length)return;for(const p of PL){const E=p.ev;if(!E||E.fin||E.t<8||!(E.mv>3)||!E.K.length)continue;if(E.ct==null)E.ct=8;if(E.t<E.ct)continue;E.ct=E.t+6+Math.random()*4;sayK(vary(smkMax(p)>.25&&Math.random()<.5?EVL.smk:E.sea?EVL.sea:EVL.land),3,4);return}}
+/* 객실에서 일어나는 일을 보고 기장에게 알리고, 승객에게 외친다 */
+function talkCrew(p,o){if(o.one||o.gnd||!decks(p.B.T).length)return;const t=G.t,{up,dam,il,land,W,ti,ra}=o,s=TLK.st,k=TLK.k,sm=smkMax(p),cp=p.seat[0]<2,bk=Math.abs(plF(p,0).R[1]);
+ if(sm>.06&&cp)talk('c:fire',1e9,[[3,'기장님, 객실에 {불이 났습니다.|불이 붙었습니다.} 소화기로 끄고 있습니다.'],[0,'알겠습니다. {바로 내리겠습니다.|가장 가까운 공항에 내리겠습니다.} 승객들 몸을 낮추게 해 주세요.'],[3,'네. 몸을 낮추세요! 코와 입을 막으세요!']],{p:3,d:3.3,w:13});
+ if(sm>.3&&t-k['c:fire']>14)talk('c:smk',22,[[3,'{몸을 낮추세요! 코와 입을 막으세요!|연기보다 낮게 숙이세요!|옷으로 코와 입을 가리세요!}']],{p:2,d:.2,w:6});
+ if(sm>.6&&cp&&t-k['c:fire']>25)talk('c:smk2',45,[[3,'기장님, 연기가 점점 심해집니다.'],[0,'{서두르고 있습니다. 조금만 버텨 주세요.|알겠습니다. 최대한 빨리 내리겠습니다.}']],{p:2,d:.2,w:8});
+ if(p.fire&&sm<.05&&cp)talk('c:win',1e9,[[3,'기장님, 창밖으로 불이 보입니다.'],[0,'알고 있습니다. {소화기를 썼습니다.|불을 끄는 중입니다.} 승객들을 앉혀 주세요.'],[3,'네, 알겠습니다.']],{p:2,d:5,w:13});
+ if(t>2&&(bk>.79||up<0||BX.g>2.3||BX.g<.12))talk('c:belt',26,[[3,'{벨트 꽉 매세요! 앉아 계세요!|모두 앉으세요! 벨트 매세요!|앞 의자를 꽉 잡으세요!}']],{p:2,d:.7,w:3});
+ if(dam&&ti>8)talk('c:dam',1e9,[[3,'승객 여러분, 자리에 앉아 벨트를 매 주십시오. 승무원 말을 따라 주시기 바랍니다.']],{p:2,d:7,w:15});
+ if(k.may!=null&&t-k.may>17&&ti>12)talk('c:pa',1e9,[[0,'승객 여러분, 기장입니다. 비상 착륙하겠습니다. 승무원 말을 따라 주십시오.'],[3,'벨트를 꽉 매고, 앞 의자에 손을 짚고 머리를 숙이십시오.']],{p:2,d:.2,w:14});
+ if(dam||p.fire||W.length)return;
+ if(s.gu&&t-s.gu>14&&ra>250)talk('c:up',1e9,[[3,'승객 여러분, 벨트 표시등이 꺼질 때까지 자리에 앉아 계시기 바랍니다.']],{d:.5,w:8});
+ if(land&&il[0]<6500&&ra>110)talk('c:ld',1e9,[[3,'승객 여러분, 곧 착륙하겠습니다. 벨트를 매고 등받이를 세워 주십시오.']],{d:2.5,w:9})}
+/* ── 말소리와 비명을 따로 끄고 켜기 ── */
+S.hv=S.hv||[1,1];
+const hvUi=()=>$$('#hv button').forEach(b=>b.classList.toggle('on',!!S.hv[+b.dataset.v]));
+$$('#hv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.v;b.blur();S.hv[i]=S.hv[i]?0:1;if(!i&&!S.hv[0]){TLK.us.clear();shut()}if(i&&!S.hv[1])yelFade(.1);hvUi();save()});
+/* ───────── 승객들이 놀라서 지르는 소리 ───────── */
+/* 녹음한 소리가 아니라 목청과 입 모양을 셈해서 만든 것이다. 여러 사람이 조금씩 다른 때에, 다른 높이로, 다른 자리에서 짧게 소리친다.
+   따로 도는 일꾼(Worker)이 켤 때 한 번만 만들어 두므로 게임은 멈칫하지 않는다. 떨어지거나 부딪힐 때 놀란 소리만 있고, 멈춘 뒤에는 나지 않는다 */
+function yelGen(post){
+ const SR=32000;let sd=11;const R=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},rr=(a,b)=>a+(b-a)*R(),mix=(a,b,k)=>a+(b-a)*k,cl=(x,a,b)=>x<a?a:x>b?b:x,ss=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)};
+ // 입 모양마다 울리는 높이(여자 기준, Hz)
+ const VW={a:[1000,1560,3000,4150],o:[720,1180,2850,3900],i:[430,2450,3150,4300],u:[400,980,2700,3700],m:[440,1450,2750,3800]},BW=[170,200,280,400],AM=[1,.95,1.3,.8];
+ /* 한 사람의 한 번. o: {w 사람(0 여자 1 남자 2 아이), f 가장 높은 소리(Hz), T 길이, on 첫 입 모양, tm 입 벌리는 시간, up 높아지는 데 걸리는 시간, f0 f1 처음과 끝 높이, cut 뚝 끊기는지, r 거친 정도} */
+ function voice(o){const n=Math.ceil((o.T+.12)*SR),y=new Float32Array(n),sc=o.w===1?.86:o.w===2?1.17:1,A0=VW[o.on],A1=VW[o.v||'a'],N=Math.min(40,Math.floor(11500/(o.f*1.3))),a=new Float32Array(N+1),b=new Float32Array(N+1),tr=rr(5,8.5),tp=R()*6.28,td=R()<.35?rr(.03,.07):rr(.012,.03),mu=o.T*rr(.35,.7),bt=R()<.38?o.T*rr(.3,.75):99,bk=R()<.6?rr(1.12,1.38):rr(.7,.86);
+  let ph=0,sh=1,alt=0,j1=0,j2=0,am=1,ra=0,z1=0,z2=0,F=[0,0,0,0],f=o.f,env=0,e1=0,nz=0;const fn=2*Math.PI*rr(2700,3500)*sc/SR,q=.55,al=Math.sin(fn)/(2*q),nb=al/(1+al),n1=-2*Math.cos(fn)/(1+al),n2=(1-al)/(1+al);
+  for(let s=0;s<n;s+=64){const t=s/SR,k=t/o.T;
+   // 소리 높이: 확 올라갔다가 조금씩 내려온다. 떨림과 흔들림이 섞인다
+   j1+=(R()-.5)*.022-j1*.08;j2+=(R()-.5)*.05-j2*.35;let c=k<o.up/o.T?mix(o.f0,1,Math.pow(ss(0,o.up,t),.8)):mix(1,o.f1,Math.pow(cl((t-o.up)/Math.max(.05,o.T-o.up),0,1),1.7));
+   /* 목소리가 뒤집히는 순간 */c*=mix(1,bk,ss(bt,bt+.03,t)*(1-.6*ss(bt+.1,bt+.45,t)));f=o.f*c*(1+td*Math.sin(tr*6.283*t+tp)+j1+j2*.35);
+   const m=ss(0,o.tm,t);for(let i=0;i<4;i++)F[i]=mix(A0[i],A1[i],m)*sc;
+   // 한 번에 끊기거나 숨이 다하며 잦아든다
+   const g=ss(0,o.at,t)*(o.cut?1-ss(o.T-.03,o.T,t):1-ss(o.T-Math.min(.32,o.T*.4),o.T,t))*(1-.22*ss(.3,1,k));
+   ra+=((t>mu?1:.5)*o.r*(R()<.5?1.2:.6)-ra)*.12;
+   for(let h=1;h<=N;h++){const x=h*f;let G=.03;for(let i=0;i<4;i++){const d=(x*x-F[i]*F[i])/(x*BW[i]*sc);G+=AM[i]/Math.sqrt(d*d+1)}b[h]=G*Math.pow(h,-.58)*(x>6200?6200*6200/(x*x):1)}
+   e1=g;const e=Math.min(64,n-s);for(let q_=0;q_<e;q_++){const u=q_/64;ph+=f/SR;if(ph>=1){ph-=1;alt^=1;sh=(1+(R()-.5)*.24)*(alt?1-ra:1)}am+=(sh-am)*.35;
+     const w=6.2831853*ph,s1=Math.sin(w),c2=2*Math.cos(w);let x0=0,x1=s1,v=(a[1]+(b[1]-a[1])*u)*x1;for(let h=2;h<=N;h++){const x2=c2*x1-x0;x0=x1;x1=x2;v+=(a[h]+(b[h]-a[h])*u)*x2}
+     const r=R()*2-1,bp=nb*r-n1*z1-n2*z2;y[s+q_]=(v*am+(bp-z2)*o.br*(.7+.3*s1))*(env+(e1-env)*u);z2=z1;z1=bp}
+   env=e1;a.set(b)}
+  let p=0;for(let i=0;i<n;i++)p+=y[i]*y[i];p=Math.sqrt(p/(o.T*SR));for(let i=0;i<n;i++)y[i]/=p||1;return y}
+ const F_=w=>w===1?rr(360,590):w===2?rr(1000,1500):rr(760,1240);
+ /* 종류마다 소리치는 버릇: j 짧게 놀람, d 뚝 떨어질 때 길게, l 부딪히기 직전 */
+ function one(kd,w){const f=F_(w),cu=R();if(kd==='j')return{w,f:f*(w===1?.86:.97),T:rr(.2,.58),on:cu<.4?'i':cu<.7?'m':'a',v:R()<.25?'o':'a',tm:rr(.05,.1),up:rr(.05,.11),f0:rr(.6,.8),f1:rr(.7,.92),at:rr(.012,.03),cut:R()<.55,r:rr(.08,.34),br:rr(.3,.7)};
+  if(kd==='d')return{w,f,T:rr(.8,1.9),on:cu<.35?'u':cu<.7?'m':'i',v:R()<.2?'o':'a',tm:rr(.09,.24),up:rr(.12,.42),f0:rr(.52,.74),f1:rr(.6,.88),at:rr(.02,.06),cut:R()<.3,r:rr(.06,.36),br:rr(.25,.6)};
+  return{w,f:f*1.05,T:rr(.9,2.1),on:cu<.45?'i':cu<.75?'m':'a',v:R()<.15?'o':'a',tm:rr(.06,.13),up:rr(.07,.2),f0:rr(.58,.78),f1:rr(.7,.95),at:rr(.012,.035),cut:R()<.4,r:rr(.12,.46),br:rr(.3,.7)}}
+ /* 여럿을 섞는다: 가까운 사람은 또렷하게, 먼 사람은 작고 뭉툭하게. 객실 벽에 되울리는 소리를 조금 더한다 */
+ function crowd(kd,m,len,sp){const n=Math.ceil(len*SR),L=new Float32Array(n),Q=new Float32Array(n);
+  for(let i=0;i<m;i++){const u=R(),w=u<.5?0:u<.84?1:2,ds=i<3?rr(1.2,2.8):rr(3,15),pn=rr(-.9,.9),g=(w===1?.95:w===2?.8:1)/(1+ds*.24),lp=1-Math.exp(-6.2832*Math.min(11000,15000/(1+ds*.30))/SR);let t=sp*(i<3?rr(.0,.5):Math.pow(R(),1.35)*1.3)+rr(.02,.09);const rp=kd==='l'?(R()<.55?2:1):1;
+   for(let k=0;k<rp;k++){const o=one(kd,w);if(k)o.f*=rr(.94,1.08);if(t+o.T>len-.12)o.T=len-.12-t;if(o.T<.16)break;const y=voice(o),s0=Math.round((t+ds/343)*SR),gl=g*Math.cos((pn+1)*.785),gr=g*Math.sin((pn+1)*.785);let z=0;for(let j=0;j<y.length&&s0+j<n;j++){z+=(y[j]-z)*lp;L[s0+j]+=z*gl;Q[s0+j]+=z*gr}t+=o.T+rr(.14,.4)}}
+  // 되울림
+  for(const[X,dl]of[[L,[.0191,.0237,.0273,.0311]],[Q,[.0203,.0229,.0289,.0327]]]){const d=new Float32Array(n);for(const q of dl){const N=Math.round(q*SR),g=Math.pow(10,-3*q/.34),B=new Float32Array(N);let p=0,z=0;for(let i=0;i<n;i++){const v=B[p];z+=(v-z)*.55;B[p]=X[i]+z*g;p=p+1===N?0:p+1;d[i]+=v*.25}}for(const q of[.0051,.0017]){const N=Math.round(q*SR),B=new Float32Array(N);let p=0;for(let i=0;i<n;i++){const v=B[p],x=d[i]+v*.55;B[p]=x;d[i]=v-x*.55;p=p+1===N?0:p+1}}for(let i=0;i<n;i++)X[i]+=d[i]*.42}
+  let pk=0,e=0;for(let i=0;i<n;i++){e+=L[i]*L[i]+Q[i]*Q[i]}e=Math.sqrt(e/n/2)||1;const g=.26/e,fo=.12*SR;for(let i=0;i<n;i++){const w=Math.min(1,(n-i)/fo);L[i]=Math.tanh(L[i]*g)*w;Q[i]=Math.tanh(Q[i]*g)*w}return[L,Q]}
+ for(const[k,kd,m,len,sp]of[['j','j',13,1.25,.3],['d','d',18,2.7,.75],['l','l',20,3.3,.5],['j','j',13,1.25,.26],['d','d',18,2.7,.65],['l','l',20,3.3,.42],['s','d',2,1.9,.5]]){const q=crowd(kd,m,len,sp);post(k,q[0],q[1],SR)}
+ post(null)}
+const YEL={b:{},w:null,on:0,cur:[],n:{}};
+/* 켜고 처음 누를 때 일꾼을 부른다 */
+function yelInit(){if(YEL.on||!AU.c)return;YEL.on=1;const c=AU.c;AU.y=c.createGain();AU.y.gain.value=0;AU.yf=c.createBiquadFilter();AU.yf.type='lowpass';AU.yf.frequency.value=3000;AU.yf.Q.value=.3;AU.y.connect(AU.yf);AU.yf.connect(AU.m);
+ try{const w=YEL.w=new Worker(URL.createObjectURL(new Blob(['('+yelGen+')((k,a,b,r)=>k?postMessage([k,a,b,r],[a.buffer,b.buffer]):postMessage(null))'],{type:'text/javascript'})));w.onmessage=e=>{const m=e.data;if(!m){w.terminate();YEL.w=null;return}const B=c.createBuffer(2,m[1].length,m[3]);B.copyToChannel(m[1],0);B.copyToChannel(m[2],1);(YEL.b[m[0]]=YEL.b[m[0]]||[]).push(B)};w.onerror=()=>{YEL.w=null}}catch(e){}}
+/* 비명은 기내(객실 자리와 복도)와 블랙박스 다시 듣기에서만 들린다(아이가 정함). 조종석과 바깥 화면에서는 나지 않는다 */
+const yelIn=()=>RP.on||G.cam==='cabin'||G.cam==='walk'&&!WK.out;
+function yelMix(){if(!AU.y)return;const t=AU.c.currentTime,ok=AU.on&&yelIn()&&(RP.on?RP.play:G.state==='run'&&!G.pause)&&(!S.hv||S.hv[1]);AU.y.gain.setTargetAtTime(ok?RP.on?.62:.95:0,t,ok?.04:.02);AU.yf.frequency.setTargetAtTime(RP.on?2600:15000,t,.05)}
+/* k 종류, v 크기, r 블랙박스에서 다시 듣는 중 */
+function yell(k,v,r){YEL.n[k]=(YEL.n[k]||0)+1;if(!r&&bxOk()&&PL.length)BX.ev.push({t:G.t,k:'y',n:k,v});if(window.__yl)window.__yl.push([+G.t.toFixed(2),k,+v.toFixed(2)]);if(!AU.c||!AU.on||S.hv&&!S.hv[1])return;const B=YEL.b[k];if(!B||!B.length)return;const c=AU.c,s=c.createBufferSource(),g=c.createGain();s.buffer=B[YEL.n[k]%B.length];s.playbackRate.value=.95+.1*Math.random();g.gain.value=v;s.connect(g);g.connect(AU.y);s.start();const o={s,g,k};YEL.cur.push(o);s.onended=()=>{const i=YEL.cur.indexOf(o);if(i>=0)YEL.cur.splice(i,1)}}
+/* 지금 나던 소리를 잦아들게 한다 */
+function yelFade(d){if(!AU.c)return;const t=AU.c.currentTime;for(const o of YEL.cur){o.g.gain.setTargetAtTime(0,t,d/3);try{o.s.stop(t+d*1.7)}catch(e){}}}
+/* 땅이나 다른 비행기에 몇 초 뒤에 부딪히는지 */
+function yelTi(p,c,V,v,land){let ti=99;const h=c[1]-Math.max(0,hAt(c[0]+V[0],c[2]+V[2]))-p.B.T.h;if(V[1]<-8&&!land)ti=Math.max(0,h)/-V[1];const a=p===PL[0]&&TLK.st&&TLK.st.ah;if(a&&v>32)ti=Math.min(ti,a[0]);if(v>45){const t=2.2,x=c[0]+V[0]*t,z=c[2]+V[2]*t;if(hRaw(x,z)>c[1]+V[1]*t+4)ti=Math.min(ti,t)}
+ for(const o of PL)if(o!==p&&!o.park){const Q=o.soft?ctr(o):o.pose.P,W=vCtr(o),d=sub(Q,c),r=sub(W,V),l=len(d),k=-dot(d,r)/(l||1);if(k>20&&l/k<4&&len(add(d,mul(r,l/k)))<(p.B.half+o.B.half)*.8)ti=Math.min(ti,l/k)}return ti}
+/* 장면마다: 놀랄 일이 생겼는지 본다. 자꾸 되풀이되면 익숙해져서 뜸해지고 작아진다 */
+function yelStep(){if(AU.c&&!YEL.on)yelInit();yelMix();if(G.state!=='run'&&YEL.cur.length)yelFade(.02);if(RP.on||G.state!=='run'||G.pause||BRD.on||window.__wu)return;
+ for(const p of PL){const n=p.B.seats.length;if(p.park||n<2)continue;const q=p.yl||(p.yl={t:G.t,V:null,nz:1,iv:0,dr:0,h:0,nx:0,ln:-99,hit:null,k:null,m:0}),t=G.t,dt=t-q.t;if(dt<=0)continue;q.t=t;const c=p.soft?ctr(p):p.pose.P,V=vCtr(p),v=len(V),U=plF(p,0).U;
+  if(q.V&&dt<.3){const g=(dot(mul(sub(V,q.V),1/dt),U)+g0*U[1])/g0;q.nz=lerp(q.nz,clamp(g,-5,9),1-Math.exp(-dt*7))}q.V=V.slice();q.h=Math.max(0,q.h-dt*.035);
+  let live=0;for(let i=0;i<n;i++)if(p.seat[i]<2&&!(p.gone&&p.gone[i]))live++;const f0=p.fire?1:0,bd=p.soft?p.bdead.reduce((s,b,i)=>s+(b&&p.B.bays[i].kind!=='gear'?1:0),0)+(p.hole?1:0):0,ch=q.k!=null&&(bd>q.k||f0>q.f);q.k=bd;q.f=f0;if(!live)continue;
+  const am=clamp(.5+live/260,.5,1)*(p===PL[0]?1:.35),go=(k,s,cd)=>{if(k!=='l'&&t<q.nx)return;if(live<9)k='s';yell(k,s*am/(1+.3*q.h));q.nx=t+cd*(1+.55*q.h);q.h+=.5;if(k==='l')q.ln=t};
+  // 부딪히는 순간 한 번, 미끄러지는 동안 한 번. 그 뒤로는 조용하다
+  if(p.first!=null){if(q.hit==null){q.hit=t;if(v>9&&!G.nohit){yelFade(.5);q.nx=0;go('j',1,1.3)}else if(ch)go('j',.6,3)}else if(!q.m&&t-q.hit>1.4&&t-q.hit<4&&v>16){q.m=1;q.nx=0;go('d',.6,9)}else if(ch&&t>q.nx&&t-q.hit>5&&p.ev==null)go('j',.6,6);continue}
+  const gnd=t-p.gndT<.3;if(ch)go('j',.85,2.6);if(gnd)continue;
+  const land=p.gear&&V[1]>-6.5&&U[1]>.9,ti=yelTi(p,c,V,v,land);if(ti<2.9&&v>26&&t-q.ln>7)go('l',1,5);
+  q.iv=U[1]<.28?q.iv+dt:0;q.dr=q.nz<.22&&V[1]<-3?q.dr+dt:0;if(U[1]<-.1&&q.iv>.3)go('d',.85,5);else if(q.iv>.35)go('d',.6,5.5);else if(q.dr>.35)go('d',.8,5);else if(V[1]<-58&&p.fly)go('d',.8,5.5);else if(q.nz>2.8)go('j',.4,9)}}
 landInit();vtInit();puffInit();pplInit();seatInit();poseInit();brdPose0();vehInit();PPS=prog(PSH[0],'void main(){}');PPL.ob=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ob);gl.bufferData(gl.ARRAY_BUFFER,32*2048,gl.DYNAMIC_DRAW);warmUp();window.__wu=0;
 let sv=null;try{sv=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(sv&&sv.y&&typeof sv.y==='object')S.my=sv.y;if(sv&&sv.v===0)S.svA=0;if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;for(const s of S.planes)s.turn=0;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;S.pl=PLC.some(p=>p.id===sv.pl)||sv.pl==='free'?sv.pl:'gmp';if(sv.l&&sv.l.length===2&&sv.l.every(v=>LIV[v]))S.lv=sv.l;S.fx=+sv.fx||0;S.fz=+sv.fz||0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();camera(.1);cityUp(120);ui()}else{setCtl(1);loadScn(0)}
+if(sv&&sv.y&&typeof sv.y==='object')S.my=sv.y;if(sv&&sv.v===0)S.svA=0;if(sv&&Array.isArray(sv.h))S.hv=[sv.h[0]?1:0,sv.h[1]?1:0];hvUi();if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;for(const s of S.planes)s.turn=0;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;S.pl=PLC.some(p=>p.id===sv.pl)||sv.pl==='free'?sv.pl:'gmp';if(sv.l&&sv.l.length===2&&sv.l.every(v=>LIV[v]))S.lv=sv.l;S.fx=+sv.fx||0;S.fz=+sv.fz||0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();camera(.1);cityUp(120);ui()}else{setCtl(1);loadScn(0)}
 if(innerWidth<900){$('#left').classList.add('hide');$('#fold').textContent='▶'}
 {// 첫 폭발 때 멈칫하지 않게 미리 한 번씩 그려 둔다
  const v=G.view,k=G.cam;for(let i=0;i<8;i++)PT.push({x:PL[0].pose.P[0],y:PL[0].pose.P[1]+i,z:PL[0].pose.P[2],a:0,b:0,c:0,t:.2,l:9,s:2,g:0,col:[1,1,1],al:.5,k:i%4,gr:0,r:0,w:0,u:0,p:i,ht:1,gy:0});shard(PL[0].pose.P.slice(),[0,0,0],[.1,.1,.1],[1,1,1]);G.view=3;camera(.1);render();G.view=1;render();G.view=v;gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));PT.length=0;reset()}
