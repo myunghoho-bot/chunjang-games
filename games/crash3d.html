@@ -1194,7 +1194,7 @@ function tickPlane(p){const B=p.B,dt=H*TK,{x,y,z,vx,vy,vz,ax,ay,az,w}=p;ax.fill(
   const X=(vx[a]+vx[b]+vx[c]+vx[d])/4,Y=(vy[a]+vy[b]+vy[c]+vy[d])/4,Z=(vz[a]+vz[b]+vz[c]+vz[d])/4,A=Math.sqrt(nx*nx+ny*ny+nz*nz)+1e-6,s=Math.sqrt(X*X+Y*Y+Z*Z),vn=(X*nx+Y*ny+Z*nz)/A,cn=P.kind==='fus'||P.kind==='eng'?.45:1.7,f=-.6*TUNE.aero*cn*s*vn/4;
   for(const j of[a,b,c,d]){const k2=f*w[j];ax[j]+=nx*k2-X*s*2e-5;ay[j]+=ny*k2-Y*s*2e-5;az[j]+=nz*k2-Z*s*2e-5}}
  if(!own&&p.free&&G.t<(p.fdT||0))for(let i=0;i<p.n;i++)if(p.free[i]){const s=Math.hypot(vx[i],vy[i],vz[i])*-.005;ax[i]+=vx[i]*s;ay[i]+=vy[i]*s;az[i]+=vz[i]*s}
- secFrames(p);if(p.gear&&B.wheels.length>1&&p.mv>8)tyre(p,dt);let mv=0;const imp=p.imp;p.imp=0;let gsum=0,gn=0;
+ if(!own&&p.broke&&!p.park)flgAir(p);secFrames(p);if(p.gear&&B.wheels.length>1&&p.mv>8)tyre(p,dt);let mv=0;const imp=p.imp;p.imp=0;let gsum=0,gn=0;
  B.secs.forEach((q,i)=>{const e=p.sec[i],v=[0,0,0];for(const j of q.ids){v[0]+=vx[j];v[1]+=vy[j];v[2]+=vz[j]}for(let k=0;k<3;k++)v[k]/=q.ids.length;const g=len(sub(v,e.v))/dt/g0;e.g=e.g*.6+g*.4;e.v=v;if(e.g>e.pk)e.pk=e.g;const s=len(v);if(s>mv)mv=s;if(q.kind==='fus'){gsum+=e.g;gn++}
   // 연료
   let cc=0;for(const j of q.ids)cc+=p.cr[j];if(cc/q.ids.length>.55&&q.kind==='wing')e.leak=1;
@@ -2000,7 +2000,7 @@ function pplInit(){const nW=clamp((navigator.hardwareConcurrency||4)-2,1,3),src=
  PPL.P=prog(PSH[0],COM+CABG+PSH[1]);PPL.t=gl.createTexture();gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,PPL.t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,51,PRW);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.activeTexture(gl.TEXTURE0);PPL.ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ib);gl.bufferData(gl.ARRAY_BUFFER,32*2048,gl.DYNAMIC_DRAW);
  const ws=[];for(let k=0;k<nW;k++){const w=new Worker(URL.createObjectURL(new Blob([src+k+','+nW+')'],{type:'text/javascript'})));ws.push(w);w.onmessage=e=>{const[i,l,v,x,n,nu]=e.data,vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);const A=(k,c,t,no,o)=>{gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,c,t,no,28,o)};A(0,3,gl.FLOAT,false,0);A(1,3,gl.BYTE,true,12);gl.enableVertexAttribArray(2);gl.vertexAttribIPointer(2,4,gl.UNSIGNED_BYTE,28,16);A(3,4,gl.UNSIGNED_BYTE,true,20);A(4,4,gl.UNSIGNED_BYTE,false,24);
   gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ib);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,4,gl.FLOAT,false,32,0);gl.vertexAttribDivisor(5,1);gl.enableVertexAttribArray(6);gl.vertexAttribIPointer(6,4,gl.UNSIGNED_INT,32,16);gl.vertexAttribDivisor(6,1);const ix=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ix);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,x,gl.STATIC_DRAW);gl.bindVertexArray(null);
-  (PPL.m[i]=PPL.m[i]||[])[l]={v:vao,n:x.length,t:x.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,k:n,u:nu};PPL.rdy++;if(PPL.rdy===PA.length*4)ws.forEach(w=>w.terminate())};w.onerror=e=>console.error('사람 만들기 '+e.message)}}
+  (PPL.m[i]=PPL.m[i]||[])[l]={v:vao,n:x.length,t:x.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,k:n,u:nu};PPL.rdy++;if(PPL.rdy===PA.length*4){ws.forEach(w=>w.terminate());setTimeout(()=>flgWarm(),200)}};w.onerror=e=>console.error('사람 만들기 '+e.message)}}
 /* ───────── 객실 ───────── */
 /* 층마다 바닥 높이, 천장, 좌석 자리, 통로를 정한다. s: 코에서 뒤로 잰 거리 */
 const FLY={c172:-.5,a380:-1.35,atr:-.62,b777:-.5,b747:-.8},flY=T=>FLY[T.id]!=null?FLY[T.id]:-T.h*.28;
@@ -2524,7 +2524,7 @@ function sfJ(p,x,y,z,O,k){const B=p.B,n=B.fus.n-1,f0=B.fus.first,f=clamp((B.xc-B
  O[k]=SF1[0]+(SF2[0]-SF1[0])*u-RX;O[k+1]=SF1[1]+(SF2[1]-SF1[1])*u;O[k+2]=SF1[2]+(SF2[2]-SF1[2])*u-RZ;O[k+3]=Math.floor(clamp(Math.max(p.sec[f0+i].burn||0,p.sec[f0+i+1].burn||0),0,1)*255)+Math.min(.998,p.opn?p.opn[i]:0);
  const g=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]<0?-u:u,q0=a[0]*(1-u)+b[0]*g,q1=a[1]*(1-u)+b[1]*g,q2=a[2]*(1-u)+b[2]*g,q3=a[3]*(1-u)+b[3]*g,l=1/Math.hypot(q0,q1,q2,q3);O[k+4]=q0*l;O[k+5]=q1*l;O[k+6]=q2*l;O[k+7]=q3*l}
 /* 켜 둔 비행기의 객실과 그림판을 미리 만들어 둔다 */
-function softWarm(){clearTimeout(SFX.wt);SFX.wt=setTimeout(()=>{if(G.state!=='ready'&&!BRD.on)return;for(let i=PL.length-1;i>=0;i--){const p=PL[i];if(p&&decks(p.B.T).length){cabMesh(p.B.T);cabAtlas(lvOf(p))}if(p&&PIT[p.B.T.id]){pitMesh(p.B.T);pitAtlas(p.B.T)}}},350)}
+function softWarm(){clearTimeout(SFX.wt);SFX.wt=setTimeout(()=>{if(G.state!=='ready'&&!BRD.on)return;for(let i=PL.length-1;i>=0;i--){const p=PL[i];if(p&&decks(p.B.T).length){cabMesh(p.B.T);cabAtlas(lvOf(p))}if(p&&PIT[p.B.T.id]){pitMesh(p.B.T);pitAtlas(p.B.T)}}flgWarm()},350)}
 /* 비행기 하나. p.sx 에 그렸는지 적는다(0 안 그림, 1 창문으로, 2 전부) */
 let GLS=0;
 /* 창 유리만 덧그린다 */
@@ -4135,7 +4135,7 @@ for(let n=1;n<5;n++)VMK['fb'+n]=()=>{const g=vehGeo(),F=[.11,.11,.12],M=[.46,.47
  for(let j=0;j<=n;j++){const z=(j-n/2)*.49;g.rbox([-.02,.635,z],[.20,.016,.024],.012,4,F);g.box([-.12,.52,z],[.05,.11,.012],4,F)}
  const w=(n-1)/2*.49+.17;for(const x of[.12,-.14]){g.cyl([x,.33,0],2,.022,w,3,M,10);for(const z of n>1?[-w*.72,w*.72]:[-.17,.17])g.box([x,.18,z],[.018,.18,.016],3,M)}return g.end()};
 /* 여기가 끊어졌거나(ho 0) 뚫렸다(ho 1, dir: 뚫린 쪽) */
-function flgOpen(p,F,b,ho,dir){const B=p.B,T=B.T,f=B.fus,s=p.sec[f.first+b],gy=hAt(s.c[0],s.c[2]),h=s.c[1]-Math.max(0,gy),v=len(s.v),air=h>T.h*2+8;if(p.ev||BRD.on||BRD.ab||p.stop!=null||!air&&(v<20||gy<-.3))return;
+function flgOpen(p,F,b,ho,dir){const B=p.B,T=B.T,f=B.fus,s=p.sec[f.first+b],gy=hAt(s.c[0],s.c[2]),h=s.c[1]-Math.max(0,gy),v=len(s.v),air=h>T.h*2+8;if(T.mil||p.ev||BRD.on||BRD.ab||p.stop!=null||!air&&(v<20||gy<-.3))return;
  const S2=B.seats,D_=decks(T),xb=(B.secs[f.first+b].c[0]+B.secs[f.first+b+1].c[0])/2,P0=(air?.92:clamp((v-14)/90,0,.42))*(ho?.6:1),Rr=ho?1.2:air?4.8:1.8,cap=Math.min(230,Math.ceil(S2.length*.62)),kid=i=>T.pp[i].kid,bay=x=>clamp(Math.floor((B.xc-x-B.sx0)*B.sxk),0,f.n-2),
   me=p===PL[0]&&!CABV_out()?(G.cam==='walk'?B.xc-WK.s:S2[WK.seat]?S2[WK.seat].p[0]:1e9):1e9;
  for(const c of flgBench(T,S2)){const dx=Math.abs(c.x-xb);if(dx>Rr*2.4||Math.abs(c.x-me)<1.5)continue;const k=bay(c.x);let cut=0;for(let j=Math.min(k,b);j<=Math.max(k,b);j++)if(j!==b&&p.bdead[j])cut=1;if(cut||ho&&S2.length>9&&c.z*dir[2]<-.25)continue;
@@ -4146,9 +4146,28 @@ function flgOpen(p,F,b,ho,dir){const B=p.B,T=B.T,f=B.fus,s=p.sec[f.first+b],gy=h
  // 짐칸에 있던 가방도 몇 개 나온다
  if(!ho&&S2.length>9)for(let i=0;i<(air?9:3)&&(F.bg=(F.bg||0)+1)<26;i++){const c=T.bn.filter(c=>Math.abs(c.x-xb)<3);if(!c.length)break;const e=c[rnd()*c.length|0],fy=D_[e.dk].fy;F.L.push({k:2,i:-1,b:e,x:e.x,y:fy+1.5,z:e.z,fy,xe:xb+(e.x>xb?.02:-.02),o:e.x>xb?-1:1,s:f.first+(e.x>xb?b:b+1),ho:0,air,w:.02+rnd()*1.2,st:-1,t:0,u:2,pt:1,bn:0,hn:0,gy:-1e9,vt:FLG.vt[2]*(.8+rnd()*.5),key:['case_','pack','tote'][rnd()*3|0],c:pick([[.05,.06,.08],[.35,.05,.05],[.06,.12,.28],[.22,.22,.23],[.12,.20,.14],[.30,.22,.12]],rnd())})}}
 const CABV_out=()=>!(G.cam==='cabin'||G.cam==='walk');
+/* 이어져 있는 덩어리 찾기 */
+function flgRoot(p){const B=p.B,f=new Int32Array(p.n);for(let i=0;i<p.n;i++)f[i]=i;const r=i=>{while(f[i]!==i)i=f[i]=f[f[i]];return i};for(let k=0;k<B.nL;k++)if(p.ok[k])f[r(B.la[k])]=r(B.lb[k]);return r}
+/* 날개가 앞뒤 동체를 같이 붙잡고 있으면 더 많이 붙은 쪽에만 남긴다 */
+function flgWing(p,b){const B=p.B,f=B.fus;let N=B.nf;if(!N){N=B.nf=new Int16Array(p.n).fill(-1);for(let i=0;i<f.n;i++)for(const j of B.secs[f.first+i].ids)N[j]=i}
+ const C={};for(let k=0;k<B.nL;k++){if(!p.ok[k])continue;const a=N[B.la[k]],c=N[B.lb[k]];if((a<0)===(c<0))continue;const q=B.lbay[k];(C[q]=C[q]||[[],[]])[(a<0?c:a)>b?1:0].push(k)}
+ for(const q in C){const[x,y]=C[q];if(x.length&&y.length)for(const k of x.length<y.length?x:y){p.ok[k]=0;if(q>=0){p.bl[q]--;(p.bS||(p.bS=new Int32Array(B.bays.length)))[q]++}}}}
+/* 하늘에서 동체가 끊어지면 앞뒤가 균형을 잃고 따로 돈다 */
+function flgTear(p,F,b){const B=p.B,f=B.fus,q=p.sec[f.first+b],e=p.sec[f.first+b+1],V=q.v,v=len(V);if(v<35||q.c[1]-Math.max(0,hAt(q.c[0],q.c[2]))<B.T.h*2+8||(F.tn=(F.tn||0)+1)>3)return;
+ const i0=B.secs[f.first+b].ids[0],i1=B.secs[f.first+b+1].ids[0];let r=flgRoot(p);if(r(i0)===r(i1)){flgWing(p,b);r=flgRoot(p)}const a=r(i0),c=r(i1);if(a===c)return;const k=Math.min(1.25,Math.sqrt(38/B.T.L))/F.tn,sg=()=>rnd()<.5?-1:1;
+ [[a,q],[c,e]].forEach(([m,s],j)=>{const X=qrot(s.q,[1,0,0]),Y=qrot(s.q,[0,1,0]),Z=qrot(s.q,[0,0,1]),w=j?[sg()*(.05+rnd()*.20),sg()*(.10+rnd()*.22),sg()*(.10+rnd()*.20)]:[sg()*(.06+rnd()*.22),sg()*(.03+rnd()*.08),-(.10+rnd()*.14)],W=mul(add(add(mul(X,w[0]),mul(Y,w[1])),mul(Z,w[2])),k),C=[0,0,0];let M=0;
+  for(let i=0;i<p.n;i++)if(p.w[i]&&r(i)===m){const g=1/p.w[i];M+=g;C[0]+=p.x[i]*g;C[1]+=p.y[i]*g;C[2]+=p.z[i]*g}if(!M)return;for(let i=0;i<3;i++)C[i]/=M;
+  for(let i=0;i<p.n;i++)if(p.w[i]&&r(i)===m){const x=p.x[i]-C[0],y=p.y[i]-C[1],z=p.z[i]-C[2];p.vx[i]+=W[1]*z-W[2]*y;p.vy[i]+=W[2]*x-W[0]*z;p.vz[i]+=W[0]*y-W[1]*x}})}
+/* 끊어진 끝은 뚜껑 없는 통이라 바람을 크게 받는다. 바람을 마주 보는 뒤쪽 조각이 더 빨리 느려져서 앞뒤가 벌어진다 */
+function flgAir(p){const B=p.B,f=B.fus,T=B.T,n=f.n-1,A=Math.PI*T.w*T.h*.6125,{ax,ay,az,w}=p,o=p.fgo||(p.fgo=Float32Array.from({length:n},()=>rnd()*6.2832));
+ for(let b=0;b<n;b++){if(!p.bdead[b])continue;const a=p.sec[f.first+b],c=p.sec[f.first+b+1],k=clamp(.3+(len(sub(c.c,a.c))-Math.abs(B.secs[f.first+b].c[0]-B.secs[f.first+b+1].c[0]))/(T.h*1.5),.3,1);
+  for(let s=0;s<2;s++){const q=s?c:a,V=q.v,v=len(V);if(v<12)continue;const O=qrot(q.q,[s?1:-1,0,0]),u=dot(V,O);
+   // 반대쪽 끝도 뚫려 있으면 바람이 지나간다
+   let j=s?b+1:b-1;while(j>=0&&j<n&&!p.bdead[j])j+=s?1:-1;const h=j>=0&&j<n?.5:1,K=(u>0?-1.15:-.22)*A*Math.min(1,q.sy)*Math.min(1,q.sz)*k*h*v*u;
+   for(let r=0;r<2;r++){const x=f.first+b+s+(s?r:-r),S=B.secs[x];if(x<f.first||x>f.first+n||r&&p.bdead[s?b+1:b-1])continue;const I=S.ids,m=I.length;for(let i=0;i<m;i++){const t=I[i];if(!w[t])continue;let g=K/(2*m)*(1+.45*Math.cos(i/m*6.2832-o[b]))*w[t];g=clamp(g,-60,60);ax[t]+=O[0]*g;ay[t]+=O[1]*g;az[t]+=O[2]*g}}}}}
 /* 새로 끊어지거나 뚫린 곳 찾기 */
 function flgLook(p,dt){const B=p.B,n=B.fus.n-1;let F=p.fg;if(!F){const T=B.T;F=p.fg={L:[],n:0,w:0,bd:new Uint8Array(n),ho:new Uint8Array(n),t:0,c:0,ev:null};T.pp||(T.pp=B.seats.map((q,i)=>person(i,T.L)));flgBench(T,B.seats)}
- for(let i=0;i<n;i++)if(p.bdead[i]&&!F.bd[i]){F.bd[i]=1;flgOpen(p,F,i,0)}
+ for(let i=0;i<n;i++)if(p.bdead[i]&&!F.bd[i]){F.bd[i]=1;flgTear(p,F,i);flgOpen(p,F,i,0)}
  if((F.t-=dt)<0){F.t=.2;if(p.hole)for(let i=0;i<n;i++){if(F.ho[i]||p.bdead[i])continue;let m=0,y=0,z=0;for(let k=0;k<12;k++)if(p.pst[i*12+k]>.5){const a=(k+.5)/12*6.2832;m++;y+=Math.cos(a);z+=Math.sin(a)}if(m<4)continue;F.ho[i]=1;const l=Math.hypot(y,z)||1;flgOpen(p,F,i,1,l<.6?[0,1,0]:[0,y/l,z/l])}
   // 표와 기록
   if(F.n!==F.c){F.c=F.n;let D=0,h=0;p.seat.forEach(v=>{if(v===2)D++;else if(v===1)h++});p.dead=D;p.hurt=h;const w='밖으로 튕겨 나감 '+F.n+'명';if(F.ev&&G.ev.includes(F.ev)){F.ev.s=(two()?(p.idx+1)+'번 ':'')+w;G.evD=true}else{event(p,w,'fo');F.ev=G.ev[G.ev.length-1]}}}}
@@ -4185,7 +4204,7 @@ function flgMove(p,dt){const F=p.fg,E=p.ev;for(let j=F.L.length-1;j>=0;j--){cons
    // 살아 있으면 조금 뒤 일어나 앉고, 탈출한 사람들과 함께 센다
    if(E&&a.k<2&&a.t>1.5&&!a.jn){const W=flgWho(a).filter(i=>p.seat[i]<2);if(W.length){a.jn=1;W.forEach((i,n)=>{const h=p.B.T.pp[i],w=a.yw+(rnd()-.5),x=a.P[0]+(a.k?-Math.sin(w)*(n-W.length/2)*.9+Math.cos(w)*1.1:0),z=a.P[2]+(a.k?Math.cos(w)*(n-W.length/2)*.9+Math.sin(w)*1.1:0);E.n++;E.L.push({i,di:0,h,hu:1,st:7,sd:rnd(),v:0,vr:1,sp:1,ph:0,t:0,yaw:0,pre:[],x:0,z:0,w:0,wx:x,wz:z,wy:hAt(x,z),gy:hAt(x,z),wyw:w,fy:w,iv:10+(rnd()<.5?0:1)})});if(a.k===0){F.L.splice(j,1);continue}}}continue}
   if(a.st===4){a.t+=dt;const P=a.P,V=a.V,k=Math.exp(-dt*1.6);V[0]*=k;V[2]*=k;P[0]+=V[0]*dt;P[2]+=V[2]*dt;const d=a.t<.5?-1.1*Math.sin(a.t*6.28):0;P[1]=-.05+d+.05*Math.sin(G.t*1.3+j);a.Q=flgMix(a.Q0,a.Q1,sst01(a.t/.7))}}}
-function flgStep(dt){if(!dt||RP.on)return;for(const p of PL){if(p.park||p.rp||p.sk||p.lt!=null||p.B.T.mil||!p.soft||!p.B.seats.length)continue;flgLook(p,dt);if(p.fg.L.length)flgMove(p,dt)}}
+function flgStep(dt){if(!dt||RP.on)return;for(const p of PL){if(p.park||p.rp||p.sk||p.lt!=null||!p.soft||!p.B.seats.length)continue;flgLook(p,dt);if(p.fg.L.length)flgMove(p,dt)}}
 /* 그리기: 의자와 가방은 탈것과 함께, 누운 사람은 밖에 나온 사람과 함께, 나는 사람은 따로 */
 function flgOut(){for(const p of PL){const F=p.fg;if(!F||!F.L.length)continue;const L=LIV[lvOf(p)],A=hexc(L.a).map(v=>v*v*.9+.012);for(const a of F.L){if(a.st<0)continue;const P=a.P,d=len(sub(P,CAM.eye));
    if(a.k===1){if(d<900&&seen(P,1.4)){const o=qrot(a.Q,[0,a.st===3?0:.55,0]);a.O=a.st===4?[P[0]-o[0],P[1]-.15-o[1],P[2]-o[2]]:[P[0]-o[0],P[1]-o[1],P[2]-o[2]];vehAdd('fb'+a.b.i.length,a.O,a.Q,A,[.62,.62,.60])}else a.O=null}
@@ -4197,6 +4216,13 @@ function flgDraw(){if(RP.on||PPL.rdy<PA.length*4)return;const K=cv.height/(2*Mat
  if(!any)return;rowsUp();flgRows(8);rowsUp();let k=0;const run=[];FLG.B.forEach((L,g)=>{const m=L.length/6;if(!m)return;const s=k;for(let i=0;i<m&&k<800;i++,k++){const o=i*6,e=k*8,Q=L[o+4];PIF[e]=PIF[e+1]=PIF[e+2]=0;PIF[e+3]=L[o+3]+.00001;PIU.set(L[o+5],e+4);SXF[e]=L[o];SXF[e+1]=L[o+1];SXF[e+2]=L[o+2];SXF[e+3]=0;SXF[e+4]=Q[0];SXF[e+5]=Q[1];SXF[e+6]=Q[2];SXF[e+7]=Q[3]}run.push([g>>2,g&3,s,k-s]);L.length=0});if(!k)return;
  gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ib);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(PIB,0,k*32),gl.STREAM_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,PPL.sb||(PPL.sb=gl.createBuffer()));gl.bufferData(gl.ARRAY_BUFFER,SXF.subarray(0,k*8),gl.STREAM_DRAW);
  common(PPV);const u=PPV.u;gl.uniform4f(u.uCb,0,0,0,0);if(u.uSw)gl.uniform2f(u.uSw,0,0);gl.uniform1i(u.uPo,14);gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,PPL.t);gl.activeTexture(gl.TEXTURE0);pplRun(PPV,run,PPL.ib)}
+/* 처음 부서질 때 덜컥하지 않게: 사람이 다 만들어지면 구부러진 객실과 나는 사람을 안 보이는 한 칸에 한 번 그려 둔다 */
+let flgWd=0;
+function flgWarm(){const p=PL[0];if(flgWd||G.state!=='ready'||!FB.a||PPL.rdy<PA.length*4||!p||p.soft||!decks(p.B.T).length)return;flgWd=1;const k=[p.broke,p.fg];
+ try{for(const q of['fb1','fb2','fb3','fb4','case_','pack','tote'])VM.m[q]||(VM.m[q]=VMK[q]());
+  gl.bindFramebuffer(gl.FRAMEBUFFER,FB.a.f);gl.viewport(0,0,1,1);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.depthRange(0,.9);p.soft=p.broke=true;cabEx(p);
+  const h=(p.B.T.pp||[])[0]||person(0,p.B.T.L);p.fg={L:[3,7,14,40].map(d=>({k:0,st:1,v:0,h,Q:[0,0,0,1],P:add(CAM.eye,mul(CAM.F,d))}))};flgDraw()}catch(e){}
+ p.soft=false;[p.broke,p.fg]=k;p.sx=0;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.depthRange(0,1)}
 landInit();vtInit();puffInit();pplInit();seatInit();poseInit();brdPose0();vehInit();PPS=prog(PSH[0],'void main(){}');PPL.ob=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ob);gl.bufferData(gl.ARRAY_BUFFER,32*2048,gl.DYNAMIC_DRAW);warmUp();window.__wu=0;skyWarm();
 let sv=null;try{sv=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(sv&&sv.y&&typeof sv.y==='object')S.my=sv.y;if(sv&&sv.v===0)S.svA=0;if(sv&&Array.isArray(sv.h))S.hv=[sv.h[0]?1:0,sv.h[1]?1:0];if(sv&&(sv.k===0||sv.k===2))S.sk=sv.k;hvUi();if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;for(const s of S.planes)s.turn=0;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;S.pl=PLC.some(p=>p.id===sv.pl)||sv.pl==='free'?sv.pl:'gmp';if(sv.l&&sv.l.length===2&&sv.l.every(v=>LIV[v]))S.lv=sv.l;S.fx=+sv.fx||0;S.fz=+sv.fz||0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();camera(.1);cityUp(120);ui()}else{setCtl(1);loadScn(0)}
