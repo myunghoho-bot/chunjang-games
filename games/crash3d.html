@@ -1210,7 +1210,7 @@ function tickPlane(p){const B=p.B,dt=H*TK,{x,y,z,vx,vy,vz,ax,ay,az,w}=p;ax.fill(
  // 사람
  if(G.sub%60===0||p.gNow>10){let de=0,hu=0;p.seat.forEach((st,i)=>{const e=p.sec[B.seats[i].sec],t=p.tol[i];if(st<2&&!(p.gone&&p.gone[i])){if(e.pk>TUNE.deathG*t||(e.sy<.42&&e.pk>12)||e.burn>.92&&e.pk>9&&t<1.05)st=2;else if(e.pk>TUNE.injG*t||e.sy<.6)st=1;p.seat[i]=st}if(st===2)de++;else if(st===1)hu++});p.dead=de;p.hurt=hu}
  if(p.gNow>8)p.hardT=G.t;
- if(p.stop==null&&mv<1&&G.t-G.first>1&&p.first){p.stop=G.t;event(p,'멈춤')}
+ if(p.first==null&&p.fire&&mv<.8&&G.sub%60===0)accNow(p);if(p.stop==null&&mv<1&&G.t-G.first>1&&p.first){p.stop=G.t;if(!G.nohit)event(p,'멈춤')}
  // 다른 고리끼리 납작해지지 않는 나무
  if(p.box[2]<700)for(let i=0;i<p.n;i++){if(!w[i])continue;const l=tGrid.get(gk(x[i],z[i]));if(!l)continue;for(const k of l){const t=TREES[k];if(t.on||Math.hypot(t.b[0]-x[i],t.b[2]-z[i])>1.3||y[i]>t.b[1]+t.h)continue;const s=Math.hypot(vx[i],vz[i]);if(s<2)continue;if(p.first==null){p.first=1;firstHit(p,[x[i],y[i],z[i]],'나무에 부딪힘')}t.on=1;t.w=.5+s*.03;t.ax=nrm([vz[i],0,-vx[i]]);const f=Math.min(.6,350*w[i]);vx[i]*=1-f;vz[i]*=1-f;p.cr[i]=Math.min(1,p.cr[i]+.25);part([x[i],y[i],z[i]],[vx[i]*.3,2,vz[i]*.3],1.5,1.5,2,[.06,.1,.03],.6,2)}}
  bbox(p)}
@@ -1286,7 +1286,7 @@ function explode(p,at,K){const k=K||boomK(p),c=at?at.slice():ctr(p),v=vCtr(p),h=
  if(low)for(let i=0;i<36;i++){const a=i/36*6.283+R()*.15,s=(24+R()*16)*Math.sqrt(k);part([c[0]+Math.cos(a)*4*k,h+1,c[2]+Math.sin(a)*4*k],[Math.cos(a)*s,1+R()*2.5,Math.sin(a)*s],2.2+R()*2,2.2*k,4.5,[.46,.4,.32],.42,2)}
  for(let i=0;i<70;i++){const a=R()*6.283,s=(14+R()*38)*Math.sqrt(k);part(add(c,[0,1.5,0]),[v[0]*.3+Math.cos(a)*s,8+R()*28,v[2]*.3+Math.sin(a)*s],1.2+R()*2,.12+R()*.14,0,[1,.7,.3],1,3)}
  if(low)for(let i=0;i<14;i++)mark(c[0]+(R()-.5)*22*k,c[2]+(R()-.5)*22*k,(5+R()*6)*k,1,70);
- fireL=[c[0],c[1]+8,c[2],26];shake(p,p.B.fus.first+(p.B.fus.n>>1),1);snd('boom',2)}
+ fireL=[c[0],c[1]+8,c[2],26];shake(p,p.B.fus.first+(p.B.fus.n>>1),1);snd('boom',2);blast(c,(at?9.5:7.5)*k)}
 /* 누른 자리에 불·폭발·부품 떼기. 광선이 처음 만나는 판(바퀴는 점)을 찾는다 */
 function rayPlane(p,E,d){const B=p.B;let best=null,bt=1e9;
  const tri=(a,b,c)=>{const ax=p.x[a],ay=p.y[a],az=p.z[a],u=[p.x[b]-ax,p.y[b]-ay,p.z[b]-az],v=[p.x[c]-ax,p.y[c]-ay,p.z[c]-az],q=cross(d,v),t0=dot(u,q);if(Math.abs(t0)<1e-9)return 0;const s=[E[0]-ax,E[1]-ay,E[2]-az],k=dot(s,q)/t0;if(k<0||k>1)return 0;const r=cross(s,u),m=dot(d,r)/t0;if(m<0||k+m>1)return 0;return dot(v,r)/t0};
@@ -1309,11 +1309,12 @@ function blowOff(p,old,V,sp,h){freeNodes(p);p.frD=0;if(sp<15)return;const f=p.B.
 function hitPlane(X,Y,tol){const h=pickPlane(X,Y,tol);if(!h)return false;const at=add(CAM.eye,mul(rayAt(X,Y),h.t));if(h.k){if(XP.length>=8)return false;h.p=wakeOne(h.k)}
  const p=h.p,B=p.B,b=bayOf(p,h),nm=b>=0?B.bays[b].part:'동체',ids=h.w!=null?[h.w]:B.secs[h.P.s0].ids.concat(B.secs[h.P.s1].ids);
  const say=t=>{G.ev.push({pre:G.first<0,t:G.first<0?G.t:G.t-G.first,s:(p.park?'세워 둔 비행기 ':PL.length>1?(p.idx+1)+'번 ':'')+t,k:'c'+G.sub+'_'+G.ev.length});G.evD=true};
- if(!p.soft)goSoft(p);p.still=0;p.stop=null;G.end=false;
+ const ab=BRD.on;if(ab)brdAbort();if(!p.soft)goSoft(p);p.still=0;p.stop=null;G.end=false;
  let s0=h.P?h.P.s0:0,bd=1e9;if(h.w!=null)p.sec.forEach((q,i)=>{const d=len(sub(q.c,at));if(d<bd){bd=d;s0=i}});
  if(G.act==='fire'){p.fire=true;p.fireT=G.t;for(const i of[s0,h.P?h.P.s1:s0]){const q=p.sec[i];q.leak=1;q.ig=1;q.wet=0;q.burn=Math.max(q.burn,.35)}for(let i=0;i<8;i++)fireball(at,vCtr(p),Math.min(20,B.T.L*.5),0);say(nm+'에 불이 붙음');snd('boom',.35)}
  else if(G.act==='boom'){say(nm+' 폭발');if(b>=0&&!p.bdead[b])breakBay(p,b);explode(p,at,clamp(B.T.L/38,.3,1.3)*.6)}
  else{if(b<0||p.bdead[b])return true;const n0=G.ev.length,old=p.free,V=vCtr(p),sp=len(V);if(!breakBay(p,b))return true;blowOff(p,old,V,sp,h);if(G.ev.length===n0)say(nm+' 떨어짐');const o=nrm(sub(at,ctr(p)));for(const i of ids)if(p.w[i]){p.vx[i]+=o[0]*2.5;p.vy[i]+=o[1]*2.5-1;p.vz[i]+=o[2]*2.5}const j=ids[0];for(let i=0;i<10;i++)part(at,[p.vx[j]*.8+(R()-.5)*9,p.vy[j]*.8+(R()-.5)*9,p.vz[j]*.8+(R()-.5)*9],.4+R()*.6,.09,0,[1,.75,.35],1,3)}
+ if(G.act!=='cut')accNow(p);if(p.ev)p.ev.rz=p.ev.t+.5;if(ab){const i=G.ev.findIndex(e=>/비상 탈출 시작$/.test(e.s));if(i>=0)G.ev.push(...G.ev.splice(i,1));G.evD=true}
  G.pcs=true;return true}
 function ctr(p){let a=[0,0,0];const f=p.B.fus;for(let i=0;i<f.n;i++)a=add(a,p.sec[f.first+i].c);return mul(a,1/f.n)}
 function vCtr(p){let a=[0,0,0];const f=p.B.fus;if(!p.soft)return p.pose.V;for(let i=0;i<f.n;i++)a=add(a,p.sec[f.first+i].v);return mul(a,1/f.n)}
@@ -1333,7 +1334,7 @@ function stepParts(dt){for(let i=PT.length-1;i>=0;i--){const q=PT[i];q.t+=dt;if(
   q.x+=q.a*dt;q.y+=q.b*dt;q.z+=q.c*dt;const h=q.gy=Math.max(0,hAt(q.x,q.z));if(q.k===5&&q.b<0&&q.y<h+q.s*.3)q.l=Math.min(q.l,q.t+.22);if(q.y<h+.05){q.y=h+.05;if(q.k===3){q.b*=-.35;q.a*=.7;q.c*=.7}else q.b=Math.abs(q.b)*.2}q.s+=q.g*dt/(1+q.t*.35);q.r+=q.w*dt}}
 /* ───────── 진행 ───────── */
 let shk=0;function shake(p,s,a){const c=p.sec[s].c,d=len(sub(c,CAM.eye));shk=Math.min(1,Math.max(shk,a*60/(60+d)))}
-function reset(){if(RP.on)rpClose();bxReset();rscReset();BRD.on=false;BRD.go=0;WK.out=false;const bs=S.scn===14&&!BRD.fly&&S.pl!=='free'&&brdStand();seed=20261223;for(const p of AP)gl.deleteTexture(p.tex);G.state='ready';G.t=0;G.sub=0;G.first=-1;G.ev=[];G.evD=true;G.gh=[];G.end=false;G.hit=null;G.pieces=1;PT.length=0;fireL=[0,-999,0,0];shk=0;acc=0;PL=S.planes.map((s,i)=>mkPlane(s,i));for(const p of PL)place(p,0);buildWorldObjs();for(const p of PL){citySync(p.pose.P[0],p.pose.P[2],2);secFrames(p);p.imp=0;p.pose.wf=null}if(S.ctl){const p=PL[0];p.fly=true;p.om=mul(p.pose.F,p.s.roll*D);p.thr=p.s.v<1?0:.5}
+function reset(){if(RP.on)rpClose();bxReset();rscReset();BRD.on=false;BRD.go=0;BRD.ab=BRD.m=BRD.fe=null;G.nohit=0;WK.out=false;const bs=S.scn===14&&!BRD.fly&&S.pl!=='free'&&brdStand();seed=20261223;for(const p of AP)gl.deleteTexture(p.tex);G.state='ready';G.t=0;G.sub=0;G.first=-1;G.ev=[];G.evD=true;G.gh=[];G.end=false;G.hit=null;G.pieces=1;PT.length=0;fireL=[0,-999,0,0];shk=0;acc=0;PL=S.planes.map((s,i)=>mkPlane(s,i));for(const p of PL)place(p,0);buildWorldObjs();for(const p of PL){citySync(p.pose.P[0],p.pose.P[2],2);secFrames(p);p.imp=0;p.pose.wf=null}if(S.ctl){const p=PL[0];p.fly=true;p.om=mul(p.pose.F,p.s.roll*D);p.thr=p.s.v<1?0:.5}
  predict();const h=G.pred[0].end;scO[0]=Math.round(h[0]-SC/2+Math.cos(S.planes[0].yaw*D)*180);scO[1]=Math.round(h[2]-SC/2+Math.sin(S.planes[0].yaw*D)*180);citySync(h[0],h[2],2);scN=0;scar.fill(0);scarUp(true);if(bs){brdInit();G.pred=[{pts:[],end:h,t:0}];if(G.cam==='walk')brdOut()}if(window.__sw)softWarm()}
 function predict(){G.pred=S.planes.map(s=>{const B=buildType(s.type),pts=[];let end=null,t=0;const low=s.gear?-B.wheelY:B.T.h;for(;t<60;t+=.1){const o=poseOf(s,t);pts.push(o.P);if(o.P[1]-low<Math.max(0,hAt(o.P[0],o.P[2]))||s.v<1){end=o.P;break}}return{pts,end:end||pts[pts.length-1],t}})}
 let acc=0;
@@ -1492,7 +1493,7 @@ cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;
  else if(G.cam==='nose'||G.cam==='pit'){CAM.cy=clamp(CAM.cy-dx*.0042,-2.7,2.7);CAM.cp=clamp(CAM.cp+dy*.0036,-1.2,1.3)}
  else if(G.cam==='chase'){CAM.cy+=dx*.0055;CAM.cp=clamp(CAM.cp+dy*.0045,-1.5,1.4)}
  else{const c=G.cam==='cabin'||G.cam==='walk'?-1:1;CAM.yaw+=dx*.0055*c*(G.cam==='walk'&&BDY.iv>.5?-1:1);CAM.pit=clamp(CAM.pit+dy*.0045*c,-1.35,1.6)}});
-const pu=e=>{const tc=e.pointerType==='touch';if(ptr.size===1&&ptr.has(e.pointerId)&&G.state==='run'&&G.act&&!inCab()&&e.type==='pointerup'&&e.button===0&&moved<(tc?16:8))hitPlane(e.clientX,e.clientY,tc?26:12);else if(ptr.size===1&&ptr.has(e.pointerId)&&e.type==='pointerup'&&e.button===0&&moved<(tc?16:8)&&!G.tool&&canSit()&&(inCab()||WK.sf))seatPick(e.clientX,e.clientY);if(ptr.delete(e.pointerId)&&G.tool&&moved<8&&e.type==='pointerup'&&G.state==='ready'){const h=groundHit(e.clientX,e.clientY);if(h){if(G.tool==='del'){let b=-1,d=35;S.objs.forEach((o,i)=>{const q=Math.hypot(o.x-h[0],o.z-h[2]);if(q<d){d=q;b=i}});if(b>=0)S.objs.splice(b,1)}else if(S.objs.length<14)S.objs.push({k:G.tool,x:h[0],z:h[2],rot:G.rot});changed(true)}}drag=null};
+const pu=e=>{const tc=e.pointerType==='touch';if(ptr.size===1&&ptr.has(e.pointerId)&&G.state==='run'&&G.act&&(!inCab()||BRD.on&&WK.out)&&e.type==='pointerup'&&e.button===0&&moved<(tc?16:8))hitPlane(e.clientX,e.clientY,tc?26:12);else if(ptr.size===1&&ptr.has(e.pointerId)&&e.type==='pointerup'&&e.button===0&&moved<(tc?16:8)&&!G.tool&&canSit()&&(inCab()||WK.sf))seatPick(e.clientX,e.clientY);if(ptr.delete(e.pointerId)&&G.tool&&moved<8&&e.type==='pointerup'&&G.state==='ready'){const h=groundHit(e.clientX,e.clientY);if(h){if(G.tool==='del'){let b=-1,d=35;S.objs.forEach((o,i)=>{const q=Math.hypot(o.x-h[0],o.z-h[2]);if(q<d){d=q;b=i}});if(b>=0)S.objs.splice(b,1)}else if(S.objs.length<14)S.objs.push({k:G.tool,x:h[0],z:h[2],rot:G.rot});changed(true)}}drag=null};
 cv.addEventListener('pointerup',pu);cv.addEventListener('pointercancel',pu);cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{e.preventDefault();CAM.zm=clamp(CAM.zm*Math.exp(e.deltaY*.0011),.3,6);if(G.cam!=='chase')CAM.d=clamp(CAM.d*Math.exp(e.deltaY*.0011),4,2500)},{passive:false});
 /* ───────── 장소와 상황 ───────── */
@@ -1581,10 +1582,10 @@ addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&!MP.on&&!e.ctrlKey
 function ui(){const s=S.planes[sel],T=TYPES[s.type];$('#plc').value=S.pl;scnNames();$('#mt').style.display=canMeet()?'':'none';$('#meet').classList.toggle('on',!!S.meet);{const e=$('#mA'),a=S.meet?S.meet.a:90;if(+e.value!==a)e.value=a;e.nextElementSibling.textContent=S.meet?a+'°':'-';const q=$('#mR'),r=S.meet&&S.meet.r?S.meet.r[sel]:0;if(+q.value!==r)q.value=r;q.nextElementSibling.textContent=S.meet?r+'°':'-';$('#mRn').textContent=(sel+1)+'번 구르기'}$('#scn').value=S.scn;$('#typ').value=s.type;$('#lvs').value=S.lv[sel];$('#lvs').style.display=T.mil?'none':'';$('#spec').textContent='길이 '+(T.len||T.L)+' m, 날개폭 '+T.wing.span+' m, 무게 '+Math.round(T.mass*.85*10+T.fuel*s.fuel/10)/10+' t, '+(T.pax>1?T.pax+'명':'조종사 1명');
  $$('#sls input').forEach((e,i)=>{const v=e.dataset.k==='alt'?altOf(s):s[e.dataset.k]||0;if(document.activeElement!==e||+e.value!==v)e.value=v;e.nextElementSibling.textContent=SL[i][5](s)});$$('#fall button').forEach(b=>b.classList.toggle('on',+b.dataset.f===s.fall));$('#gear').textContent=s.gear?'바퀴 내림':'바퀴 접음';$('#gear').classList.toggle('on',!!s.gear);
  $$('#tabs [data-p]').forEach(b=>{b.classList.toggle('on',+b.dataset.p===sel);b.style.display=+b.dataset.p<S.planes.length?'':'none'});$('#add2').textContent=S.planes.length>1?'2번 빼기':'2번 추가';$$('[data-o]').forEach(b=>b.classList.toggle('on',b.dataset.o===G.tool));$$('#tod button').forEach(b=>b.classList.toggle('on',+b.dataset.t===G.tod));
- $('#act').classList.toggle('on',G.state==='run'&&!inCab()&&!BRD.on);$('#bgo').hidden=!(BRD.on&&G.state==='run');$$('#sls input').forEach(e=>e.disabled=BRD.on&&e.dataset.k!=='fuel');$$('#act button').forEach(b=>b.classList.toggle('on',b.dataset.a===G.act));cv.style.cursor=G.state==='run'&&G.act&&!inCab()?'crosshair':'';$('#go').textContent=G.state==='run'?'처음으로':'시작';$$('#ctl button').forEach(b=>b.classList.toggle('on',+b.dataset.c===S.ctl));$('#pad').classList.toggle('on',G.state==='run'&&!!S.ctl&&matchMedia('(pointer:coarse)').matches);$('#pause').textContent=G.pause?'이어서':'일시정지';$('#pause').classList.toggle('on',G.pause);$('#cam').querySelector('[value=other]').hidden=S.planes.length<2;{const n=!TYPES[S.planes[0].type].doors;$('#cam').querySelector('[value=walk]').hidden=n}
+ $('#act').classList.toggle('on',G.state==='run'&&(!inCab()||BRD.on&&WK.out));$('#bgo').hidden=!(BRD.on&&G.state==='run');$$('#sls input').forEach(e=>e.disabled=BRD.on&&e.dataset.k!=='fuel');$$('#act button').forEach(b=>b.classList.toggle('on',b.dataset.a===G.act));cv.style.cursor=G.state==='run'&&G.act&&(!inCab()||BRD.on&&WK.out)?'crosshair':'';$('#go').textContent=G.state==='run'?'처음으로':'시작';$$('#ctl button').forEach(b=>b.classList.toggle('on',+b.dataset.c===S.ctl));$('#pad').classList.toggle('on',G.state==='run'&&!!S.ctl&&matchMedia('(pointer:coarse)').matches);$('#pause').textContent=G.pause?'이어서':'일시정지';$('#pause').classList.toggle('on',G.pause);$('#cam').querySelector('[value=other]').hidden=S.planes.length<2;{const n=!TYPES[S.planes[0].type].doors;$('#cam').querySelector('[value=walk]').hidden=n}
  $('#lvl').hidden=!(G.cam==='walk'&&!WK.out&&decks(PL[0].B.T).length>1);$('#lvl').textContent=WK.d?'1층으로':'2층으로';{const k=canSit();$('#smb').hidden=!k;$('#sit').hidden=!k||G.cam==='pit'||G.cam==='nose';{const o=$('#cam').querySelector('[value=pit]');if(o)o.disabled=o.hidden=!PIT[PL[0].B.T.id]}$('#sit').textContent=G.cam==='walk'?'앉기':'일어서기';document.body.classList.toggle('cbn',k);if(!k&&SMP.on)smOpen(false)}
  $('#tip').textContent=BRD.on&&G.cam==='walk'?'W A S D 걷기, 끌어서 둘러보기. 계단을 올라 비행기에 탈 수 있습니다':BRD.on?(G.state==='ready'?'시작을 누르면 승객이 탑니다. 보기 칸에서 객실 복도에 서기를 고르면 직접 탈 수 있습니다':'끌어서 둘러보기'):G.cam==='walk'?'W A S D 걷기, 끌어서 둘러보기, Shift 빨리 걷기, E 앉기'+(S.ctl?'. 걷는 동안 자동 조종':''):G.cam==='cabin'&&decks(PL[0].B.T).length?'끌어서 둘러보기. 의자를 누르면 그 자리로 옮겨 앉습니다. E 일어서기':G.tool?(G.tool==='del'?'지울 물건을 누르면 사라집니다':'땅을 누르면 놓입니다. 한 번 더 고르면 끝납니다'):G.state==='ready'?'동그라미: 옮기기, 위 화살표: 높이, 주황 화살표: 방향, 파란 고리: 돌리기':S.ctl&&!PL[0].lost&&!PL[0].first?'↑↓ 기수, ←→ 기울이기, W S 추력, A D 방향, G 바퀴, B 브레이크':''}
-let hudT=0;function hud(now){{const b=$('#bxb'),h=!bxCan();if(b.hidden!==h)b.hidden=h}capUp();if(S.ctl&&G.state==='run'&&G.cam!=='walk'&&!BRD.on&&(G.t>14||PL[0].lost||PL[0].first)&&$('#tip').textContent)$('#tip').textContent='';if(now-hudT<100&&now>0)return;hudT=now;const rows=[];if(BRD.on)rows.push(['탑승',BRD.n+' / '+BRD.N+'명'],['기내 문',BRD.ph<2?'열림':'닫힘']);else PL.forEach((p,i)=>{const v=vCtr(p),c=p.soft?ctr(p):p.pose.P,m=PL.length>1?(i+1)+'번 ':'';rows.push([m+'속도',Math.round(len(v)*3.6)+' km/h']);if(PL.length<2)rows.push(['높이',Math.max(0,Math.round(c[1]-Math.max(0,hAt(c[0],c[2]))-(p.soft?0:wheelH(p.s))))+' m']);rows.push([m+'최대 충격',Math.round(p.maxG*10)/10+' G']);const n=p.B.seats.length;if(p.first||p.wetT!=null)rows.push([m+'생존 / 사망',(n-p.dead)+' / '+p.dead+'명'],[m+'크게 다침',p.hurt+'명']);const ev=evTxt(p);if(ev)rows.push([m+'밖으로 탈출',ev])});if(G.first>=0){rows.push(['부딪힌 뒤',(G.t-G.first).toFixed(1)+' 초']);rows.push(['기체 조각',G.pieces+'개']);const q=rscTxt();if(q)rows.push(['구조대',q])}
+let hudT=0;function hud(now){{const b=$('#bxb'),h=!bxCan();if(b.hidden!==h)b.hidden=h}capUp();if(S.ctl&&G.state==='run'&&G.cam!=='walk'&&!BRD.on&&(G.t>14||PL[0].lost||PL[0].first)&&$('#tip').textContent)$('#tip').textContent='';if(now-hudT<100&&now>0)return;hudT=now;const rows=[];if(BRD.on)rows.push(['탑승',BRD.n+' / '+BRD.N+'명'],['기내 문',BRD.ph<2?'열림':'닫힘']);else PL.forEach((p,i)=>{const v=vCtr(p),c=p.soft?ctr(p):p.pose.P,m=PL.length>1?(i+1)+'번 ':'';rows.push([m+'속도',Math.round(len(v)*3.6)+' km/h']);if(PL.length<2)rows.push(['높이',Math.max(0,Math.round(c[1]-Math.max(0,hAt(c[0],c[2]))-(p.soft?0:wheelH(p.s))))+' m']);rows.push([m+'최대 충격',Math.round(p.maxG*10)/10+' G']);const n=p.B.seats.length;if(p.first||p.wetT!=null||p.dead||p.hurt)rows.push([m+'생존 / 사망',(n-p.dead)+' / '+p.dead+'명'],[m+'크게 다침',p.hurt+'명']);const ev=evTxt(p);if(ev)rows.push([m+'밖으로 탈출',ev])});if(G.first>=0){rows.push([G.nohit?'사고 뒤':'부딪힌 뒤',(G.t-G.first).toFixed(1)+' 초']);rows.push(['기체 조각',G.pieces+'개']);const q=rscTxt();if(q)rows.push(['구조대',q])}
  $('#pad').classList.toggle('on',(G.state==='run'&&!!S.ctl&&!PL[0].lost||G.cam==='walk'&&(inCab()||!!WK.sf))&&matchMedia('(pointer:coarse)').matches);document.body.classList.toggle('wk',G.cam==='walk');document.body.classList.toggle('padon',$('#pad').classList.contains('on'));
  $('#tb').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');if(G.evD){G.evD=false;$('#ev').innerHTML=G.ev.map(e=>'<li><span>'+(e.pre&&G.first>=0?'충돌 전':e.t.toFixed(1)+'초')+'</span>'+e.s+'</li>').join('');$('#ev').scrollTop=9999}
  const c=$('#gr'),w=c.clientWidth,h=c.clientHeight;c.style.display=G.gh.length?'block':'none';if(!G.gh.length)return;if(c.width!==w*2){c.width=w*2;c.height=h*2}const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,w,h);const M=Math.max(10,...G.gh.slice(-3600)),n=Math.max(180,G.gh.length);x.strokeStyle='#38414b';x.beginPath();x.moveTo(0,h-.5);x.lineTo(w,h-.5);x.stroke();x.strokeStyle='#f08a3c';x.lineWidth=1.5;x.beginPath();G.gh.forEach((g,i)=>{const X=i/n*w,Y=h-2-g/M*(h-14);i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke();x.fillStyle='#9aa5b0';x.font='10px "Malgun Gothic"';x.fillText('충격 (G), 최고 '+Math.round(M),2,10)}
@@ -1857,7 +1858,7 @@ void main(){int r=int(iP.w);float sc=float(iQ.w>>24),yw=fract(iP.w)*6.2831853,cy
  vec4 p=vec4(aP,1.);if(((iQ.z>>24)&15u)==10u&&aM.x>1.5&&aM.x<2.5&&abs(aP.z)<.15&&aP.y>1.06&&aP.y<1.46)p.xyz+=aN*(aP.x>0.?.034:.012);vec3 q=Y*(vec3(dot(a,p),dot(b,p),dot(c,p))*sc)+iP.xyz,n=Y*vec3(dot(a.xyz,aN),dot(b.xyz,aN),dot(c.xyz,aN));vec3 W;vQ=iQ;vQ.y|=uint(aM.x+.5)<<27;vB4=vec4(aP,aM.y/255.);
 #ifdef SOFT
  vec4 sq=iB;if(sq.w<0.)sq=-sq;vec3 bd=q-iP.xyz,tr=iA.xyz-qr(sq,iP.xyz);float bh=max(bd.y-.55,0.);bd.xz+=uSw*bh*bh;W=iA.xyz+qr(sq,bd);vR4=vec4(iP.xyz+bd,tr.y);vL4=vec4(n,tr.x);vSq=vec4(sq.xyz,tr.z);
- vQ.z|=(r>=540&&r<558?8u:0u)<<28;vQ.w=(vQ.w&0xffffffu)|uint(fract(iA.w)*255.+.5)<<24;
+ vQ.z|=(r>=540&&r<558||r>=560?8u:0u)<<28;vQ.w=(vQ.w&0xffffffu)|uint(fract(iA.w)*255.+.5)<<24;
 #else
  W=uRm*q+uPk;vR4=vec4(q,0.);vL4=vec4(n,0.);
 #endif
@@ -1951,7 +1952,7 @@ function poseP(s,out,row){const J=PJ[s.g].J,R=[],P=[],eu=a=>a?M3.m(M3.y(a[2]||0)
   const f=s.fo[q];limb(11+o,12+o,13+o,0,W(f),M3.v(Y,f[3]||[1,.15,.08*e]),M3.m(Y,M3.m(M3.y((f[5]||0)-.08*e),M3.z(f[4]||0))))}
  for(let i=0;i<17;i++){const c=i===4?sc*(s.hk||1):sc,r=R[i],b=mul(J[i],c),p=P[i],o=(row*17+i)*12;for(let k=0;k<3;k++){out[o+k*4]=r[k*3]*c;out[o+k*4+1]=r[k*3+1]*c;out[o+k*4+2]=r[k*3+2]*c;out[o+k*4+3]=p[k]-(r[k*3]*b[0]+r[k*3+1]*b[1]+r[k*3+2]*b[2])}}return P}
 /* 그리기: 종류와 자세한 정도마다 한 번에 */
-const PRW=560;
+const PRW=568;
 const PPL={rdy:0,m:[],P:null,pose:new Float32Array(17*12*PRW),t:null,ib:null,n:0};
 function pplInit(){const nW=clamp((navigator.hardwareConcurrency||4)-2,1,3),src='('+(function(G,PJ,PA,k,n){const gen=G(PJ);for(const l of[1,2,3,0])PA.forEach((a,i)=>{if(i%n!==k)return;const m=gen(a[0],a[1],l);postMessage([i,l,m.v,m.i,m.n,m.u],[m.v,m.i.buffer])})}).toString()+')('+PPLGEN.toString()+','+JSON.stringify(PJ)+','+JSON.stringify(PA)+',';
  PPL.P=prog(PSH[0],COM+CABG+PSH[1]);PPL.t=gl.createTexture();gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,PPL.t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,51,PRW);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.activeTexture(gl.TEXTURE0);PPL.ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ib);gl.bufferData(gl.ARRAY_BUFFER,32*2048,gl.DYNAMIC_DRAW);
@@ -2328,7 +2329,7 @@ function pplOutRun(P){gl.uniform1i(P.u.uPo,14);gl.uniformMatrix3fv(P.u.uRm,false
 function pplShadow(vp){if(!OUT.run.length)return;gl.useProgram(PPS.p);gl.uniformMatrix4fv(PPS.u.uVP,false,vp);pplOutRun(PPS)}
 function pplOutDraw(){if(!OUT.run.length)return;common(PPL.P);gl.uniform4f(PPL.P.u.uCb,0,0,0,0);pplOutRun(PPL.P)}
 /* 그림자를 그리기 전에 이번 장면의 탈것과 바깥 사람을 모은다 */
-function sceneOut(){if(RP.on){LMP.k=0;VM.run.length=OUT.run.length=0;VM.gl.length=0;return}if(G.cam!=='cabin')lampDraw();else LMP.k=0;if(BRD.on)brdDraw();if(window.rscDraw)rscDraw();if(window.evcOut)evcOut();vehSend();OUT.run=pplPack(PBO,PPL.ob);rowsUp()}
+function sceneOut(){if(RP.on){LMP.k=0;VM.run.length=OUT.run.length=0;VM.gl.length=0;return}if(G.cam!=='cabin')lampDraw();else LMP.k=0;if(BRD.on)brdDraw();else if(BRD.ab)abDraw();if(window.rscDraw)rscDraw();if(window.evcOut)evcOut();vehSend();OUT.run=pplPack(PBO,PPL.ob);rowsUp()}
 /* 주기장 빈자리에 세우기 */
 function brdStand(){const a=plc().a,s=S.planes[0];if(!a||!TYPES[s.type].doors||!S.ctl){S.scn=a&&S.ctl?1:0;const q=a?aW(a,-1380,0):[s.x,s.z];s.x=q[0];s.z=q[1];if(a)s.yaw=nyaw(a.yaw);s.v=0;s.gam=s.att=s.bank=0;s.gear=1;up(s,0);return false}
  const t=parkTpl(s.type),q=aW(a,a.big?-42:42,-322+t.box[1]);S.meet=null;S.planes.length=1;sel=0;Object.assign(s,{x:q[0],z:q[1],y:t.y,yaw:nyaw(a.yaw-90),gam:0,v:0,att:0,bank:0,roll:0,turn:0,gear:1});return true}
@@ -2355,7 +2356,7 @@ function brdInit(){const B=BRD,p=PL[0],T=p.B.T,D_=decks(T),d=D_[0],xc=p.B.xc,gy=
  const V=(i,g)=>({a:g?6:1,g,c:[u8(pick(SKN,h2(i,31)),h2(i,33)*255),u8(pick(HRC,h2(i,35)),0),u8(i%2?0xd8521a:0xc8d41e,7),u8(0x1c2536,200*(g?.97:1))]});B.R=[];B.D.forEach((q,j)=>B.R.push({...V(j+2,j&1),x:q.x-1.75,z:q.zb-.7,yaw:1.1,k:'wave'}));B.R.push({...V(5,0),x:cx-1.3,z:cz+7.0,yaw:-1.2,k:'load'},{...V(6,0),x:cx+1.4,z:cz+6.6,yaw:2.4,k:'load'},{...V(7,0),x:nx+3.4,z:-3.2,yaw:Math.PI,k:'idle'})}
 const brdAt=(q,u)=>{const U=q.U,P=q.P;let i=1;while(i<U.length-1&&U[i]<u)i++;const a=P[i-1],b=P[i],l=U[i]-U[i-1]||1,k=(u-U[i-1])/l;return[lerp(a[0],b[0],k),lerp(a[1],b[1],k),lerp(a[2],b[2],k),(b[0]-a[0])/l,(b[2]-a[2])/l]};
 /* 줄에 선 사람들을 앞으로 보낸다 */
-function brdStep(dt){const B=BRD;B.t+=dt;if(B.ph===0){let left=0;const pl=G.cam==='walk',T=PL[0].B.T,xc=PL[0].B.xc;
+function brdStep(dt){const B=BRD;B.t+=dt;if(!B.m&&B.t>.3)brdMeet();if(B.ph===0){let left=0;const pl=G.cam==='walk',T=PL[0].B.T,xc=PL[0].B.xc;
   B.Q.forEach((Q,j)=>{const q=B.D[j],ln={};let pu=1e9,me=-1;
    if(pl&&WK.out){let b=.62;for(let i=1;i<q.P.length;i++){const a=q.P[i-1],e=q.P[i],l=q.U[i]-q.U[i-1]||1,t=clamp(((WK.x-a[0])*(e[0]-a[0])+(WK.z-a[2])*(e[2]-a[2]))/l/l,0,1),r=Math.hypot(lerp(a[0],e[0],t)-WK.x,lerp(a[2],e[2],t)-WK.z);if(r<b){b=r;me=q.U[i-1]+l*t}}}
    for(const w of Q){if(w.st===4)continue;left++;if(w.st===0){const vm=(w.u<q.Lg-.2?1.14:w.u<q.Ls?.56:.82)*w.sp,gp=(w.u<q.Lg?.88:.74)*(w.bag===1&&w.u<q.Lg?1.1:1);let lim=w.tg;if(pu<q.LO+w.A-.2)lim=Math.min(lim,pu-gp);if(ln[w.k]!=null)lim=Math.min(lim,ln[w.k]-gp);
@@ -2638,7 +2639,7 @@ function rcCell(i,j){const x=rcO[0]+i*8,z=rcO[1]+j*8,k=j*RN+i,h=hAt(x,z);let v,w
  for(const u of[-3,3])for(const o of[-3,3]){const l=bGrid.get(gk(x+u,z+o));if(l)for(const q of l){const b=BK[q];if(b.hid||b.p[1]-b.h[1]>h+3.5||b.h[1]<.35||b.h[0]*b.h[2]<.35)continue;const d=qrot([-b.q[0],-b.q[1],-b.q[2],b.q[3]],[x-b.p[0],0,z-b.p[2]]);if(Math.abs(d[0])<b.h[0]+4&&Math.abs(d[2])<b.h[2]+4){v=1e9;if(Math.abs(d[0])<b.h[0]+1&&Math.abs(d[2])<b.h[2]+1&&b.h[1]>.8)w=1e9}}}
  for(const q of PARK)if(q.on!==2&&x>q.b[0]-3&&x<q.b[1]+3&&z>q.b[4]-3&&z<q.b[5]+3){v=1e9;w=Math.max(w,6)}
  rcV[k]=v;rcW[k]=w}
-function rcWreck(){for(const p of AP){if(!p.first&&!p.soft)continue;for(let i=0;i<p.n;i++){if(!p.w[i]||p.y[i]>hAt(p.x[i],p.z[i])+7)continue;const k=rcI(p.x[i],p.z[i]);if(k<0)continue;rcW[k]=Math.max(rcW[k],9);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const q=k+a+b*RN;if(q>=0&&q<RN*RN)rcV[q]=1e9}}}
+function rcWreck(){if(BRD.ab)for(const o of BRD.obs){const P=toW(BRD.ab.f,[o[0],BRD.gy,o[1]]),k=rcI(P[0],P[2]);if(k>=0){rcV[k]=1e9;rcW[k]=Math.max(rcW[k],9)}}for(const p of AP){if(!p.first&&!p.soft)continue;for(let i=0;i<p.n;i++){if(!p.w[i]||p.y[i]>hAt(p.x[i],p.z[i])+7)continue;const k=rcI(p.x[i],p.z[i]);if(k<0)continue;rcW[k]=Math.max(rcW[k],9);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const q=k+a+b*RN;if(q>=0&&q<RN*RN)rcV[q]=1e9}}}
  for(const t of TREES){if(t.on)continue;const k=rcI(t.b[0],t.b[2]);if(k>=0&&rcV[k]<1e8)rcV[k]+=4}}
 /* 가까운 곳부터 넓혀 가는 길 찾기. goal<0이면 모든 칸까지의 거리. 한 번에 max칸씩만 하고, 끝나면 true */
 const RQ={n:0,C:null,g:-1,ok:false};
@@ -2663,7 +2664,7 @@ function rscReset(){const r=RSC;r.on=0;r.k=0;r.D=null;r.V.length=r.M.length=r.H.
 const rLit=(p,e)=>e.leak&&!(e.wet>=1)&&(e.fuel>1||G.t-p.fireT<92)&&e.c[1]>hAt(e.c[0],e.c[2])-2;
 function rHot(){const L=[];for(const p of RSC.P)if(p.fire)p.sec.forEach((e,i)=>{if(rLit(p,e))L.push([p,i,e])});return L}
 /* 어디에 떨어졌는지 보고 누가 올지 정한다 */
-function rscGo(C){const r=RSC;r.P=C;const m=C.map(p=>ctr(p)),far=m.length>1&&Math.hypot(m[0][0]-m[1][0],m[0][2]-m[1][2])>620;if(far)r.P=C=[C[0]];const c=r.c=C.length>1?mul(add(m[0],m[1]),.5):m[0];r.on=1;r.t=0;r.row=0;r.k=0;r.D=null;r.big=Math.max(...C.map(p=>p.B.T.L));r.w=0;r.out=0;r.arr=0;
+function rscGo(C){const r=RSC;{const o=ctr(C[0]),X=XP.filter(p=>{if(!p.soft||!p.fire)return false;const q=ctr(p);return Math.hypot(q[0]-o[0],q[2]-o[2])<230});if(X.length)C=C.concat(X)}r.P=C;const m=C.map(p=>ctr(p)),far=m.length>1&&Math.hypot(m[0][0]-m[1][0],m[0][2]-m[1][2])>620;if(far)r.P=C=[C[0]];const c=r.c=C.length>1?mul(add(m[0],m[1]),.5):m[0];r.on=1;r.t=0;r.row=0;r.k=0;r.D=null;r.big=Math.max(...C.map(p=>p.B.T.L));r.w=0;r.out=0;r.arr=0;
  const s=hAt(c[0],c[2])<.6,a=AX&&Math.hypot(AX.x-c[0],AX.z-c[2])<4200?AX:null;r.kd=s?'sea':'land';r.a=a;rcO[0]=Math.round(c[0]/8)*8-RN*4;rcO[1]=Math.round(c[2]/8)*8-RN*4;$('#cam').querySelector('[value=rsc]').hidden=false;$('#tip').textContent=r.tip='보기 칸에서 구조대 따라가기를 고를 수 있습니다'}
 /* 몇 틀에 나눠 준비한다: 지도 → 거리 → 자리 → 차마다 길 */
 function rscPlan(){const r=RSC;if(r.on===1){if(r.kd==='sea'){rscSea();return}for(let k=0;k<10&&r.row<RN;k++,r.row++)for(let i=0;i<RN;i++)rcCell(i,r.row);if(r.row>=RN){rcWreck();r.on=2}return}
@@ -2797,7 +2798,7 @@ function rwStep(w,dt){if(w.w>0){w.w-=dt;return}seaTar(w,dt);w.t+=dt;const dx=w.t
 /* ── 한 걸음 ── */
 function rscStep(dt){const r=RSC;if(!r.on){if(G.first<0||G.t-G.first<4.5)return;const T_=G.t-G.first,lt=T_>40,vm=T_>15?8:4,V_=p=>len(vCtr(p)),C=PL.filter(p=>(p.first||p.wetT!=null)&&p.soft&&!(p.fly&&!p.lost&&p.mv>4)&&(V_(p)<vm||lt));if(!C.length||!lt&&PL.some(p=>(p.first||p.wetT!=null)&&p.soft&&V_(p)>vm+2))return;rscGo(C);return}
  r.t+=dt;if(r.tip&&(r.t>10||G.cam==='rsc')){if($('#tip').textContent===r.tip)$('#tip').textContent='';r.tip=null}if(r.on<4)rscPlan();for(const v of r.V)rvStep(v,dt);for(const h of r.H)rhStep(h,dt);for(const w of r.W)rwStep(w,dt);for(const m of r.M)if(m.st===4)rmHang(m,dt);else rmStep(m,dt);
- r.ft-=dt;if(r.ft<=0){r.ft=.25;jetPlan();const b=r.P.some(p=>p.fire);if(b){r.nf=1;for(const p of r.P)if(p.fire&&!p.sec.some(e=>rLit(p,e))){p.fire=false;event(p,'불을 다 껐습니다','fout')}}}
+ r.ft-=dt;if(r.ft<=0){r.ft=.25;jetPlan();const b=r.P.some(p=>p.fire);if(b){r.nf=1;for(const p of r.P)if(p.fire&&!p.sec.some(e=>rLit(p,e))){p.fire=false;if(p.park){G.ev.push({pre:false,t:G.t-G.first,s:'세워 둔 비행기 불을 다 껐습니다',k:'xf'+G.ev.length});G.evD=true}else event(p,'불을 다 껐습니다','fout')}}}
  if(r.nf&&rnd()<dt*5)for(const p of r.P){const e=p.sec[Math.floor(rnd()*p.sec.length)];if(e.wet>=1&&e.burn>.4&&e.c[1]>hAt(e.c[0],e.c[2])-1)part(add(e.c,[(rnd()-.5)*3,.5,(rnd()-.5)*3]),[(rnd()-.5),1.5+rnd(),(rnd()-.5)],6+rnd()*6,.8,1.3,[.50,.50,.50],.26,0)}
  for(let i=r.J.length-1;i>=0;i--){const j=r.J[i];if(j.big)continue;if(!jetStep(j,dt)&&j.t>.1)r.J.splice(i,1)}
  r.sir.length=0;for(const v of r.V)if(v.st===1)r.sir.push(v)}
@@ -2892,7 +2893,7 @@ function evStart(p){const B=p.B,T=B.T,D_=decks(T),xc=B.xc,n=B.fus.n-1,f0=B.fus.f
  let k=0;for(const X of E.X)for(const q of X.S)if(!X.kd){q.row=EVR.slide+Math.min(k++,19)*2}
  // 사람
  const PP_=T.pp||(T.pp=S2.map((q,i)=>person(i,T.L))),rk={};
- S2.forEach((q,i)=>{if(p.seat[i]===2)return;E.n++;const d=D_[q.dk],e=q.p,ai=d.az.reduce((m,z,k)=>Math.abs(z-e[2])<Math.abs(d.az[m]-e[2])?k:m,0),b=q.sec-f0,s=p.sec[q.sec],B1=bay(xc-e[0]-.25),B0=p.bdead[B1]?(b<=B1?B1-1:B1+1):B1,h=PP_[i],hu=p.seat[i]===1;
+ S2.forEach((q,i)=>{if(p.seat[i]===2||p.gone[i])return;E.n++;const d=D_[q.dk],e=q.p,ai=d.az.reduce((m,z,k)=>Math.abs(z-e[2])<Math.abs(d.az[m]-e[2])?k:m,0),b=q.sec-f0,s=p.sec[q.sec],B1=bay(xc-e[0]-.25),B0=p.bdead[B1]?(b<=B1?B1-1:B1+1):B1,h=PP_[i],hu=p.seat[i]===1;
   if(!(zn[B0]>=0)||s.sy<.62||s.sz<.6||s.rf<.66||s.rs&&Math.abs(e[2])>T.w*.5&&s.rs[e[2]>0?0:1]<.74){E.tr.push(i);return}
   const a={i,di:q.dk,z0:zn[B0],ai,zA:d.az[ai],xs:e[0],zs:e[2],xr:e[0]+.27,x:e[0],z:e[2],yaw:0,st:0,X:null,r:0,v:0,ph:rnd(),h:vestH(p,h),hu,w:1.5+rnd()*1.9+(hu?1e9:0),wt:0,sp:(h.kid?.92:.9+rnd()*.25),vr:h.kid?2.5+rnd()*.4:2.5+rnd()*1.1,sd:rnd(),of:0};E.L.push(a);const key=q.dk+'_'+q.r+'_'+ai+(e[2]>a.zA);(rk[key]=rk[key]||[]).push(a)});
  // 통로 쪽 사람이 먼저 일어난다
@@ -2904,8 +2905,8 @@ function evStart(p){const B=p.B,T=B.T,D_=decks(T),xc=B.xc,n=B.fus.n-1,f0=B.fus.f
 /* 문턱이 지금 세상 어디에 있고 어느 쪽을 보는지 */
 function evSill(E,X,q){const d=decks(E.p.B.T)[X.di];sfJ(E.p,X.x,d.fy,q.zw,EVQ,0);const Q=q.Q=[EVQ[4],EVQ[5],EVQ[6],EVQ[7]],O=qrot(Q,q.o),l=Math.hypot(O[0],O[2]);q.W=[EVQ[0]+RX,EVQ[1],EVQ[2]+RZ];q.up=qrot(Q,[0,1,0])[1];q.hl=l;q.h=l>1e-6?[O[0]/l,O[2]/l]:[1,0]}
 /* 이 자리에 건물이나 다른 비행기가 있나 */
-function evBlk(x,z,y){const c=CELL.get(ck(Math.floor(x/96),Math.floor(z/96)));if(c)for(const B of c.L)if(!B.on&&Math.abs(x-B.x)<B.w/2+1&&Math.abs(z-B.z)<B.d/2+1)return true;const l=bGrid.get(gk(x,z));if(l)for(const k of l){const b=BK[k];if(!b.hid&&!b.sh&&b.h[1]>.5&&Math.abs(x-b.p[0])<b.h[0]+.8&&Math.abs(z-b.p[2])<b.h[2]+.8&&b.p[1]-b.h[1]<y+1.5&&b.p[1]+b.h[1]>y)return true}for(const q of PARK)if(q.on!==2&&x>q.b[0]&&x<q.b[1]&&z>q.b[4]&&z<q.b[5]&&y<9)return true;return false}
-function evOk(E,X,q){evSill(E,X,q);if(hAt(q.W[0]+q.h[0]*3,q.W[2]+q.h[1]*3)<-.5)return seaOk(E,X,q);q.sea=0;const p=E.p,T=p.B.T,W=q.W,h=q.h;if(q.up<.6||q.hl<.72)return q.why=2,0;let run=X.kd?1.35:3,g=hAt(W[0]+h[0]*run,W[2]+h[1]*run),H=W[1]-g;if(!X.kd)for(let k=0;k<3;k++){q.L=q.st>1?q.L:clamp(Math.round(Math.max(.2,H)/.588*2)/2,3.5,15);run=Math.sqrt(Math.max(6,q.L*q.L-H*H));g=hAt(W[0]+h[0]*run,W[2]+h[1]*run);H=W[1]-g}
+function evBlk(x,z,y){if(BRD.ab&&abHit(x,z))return true;const c=CELL.get(ck(Math.floor(x/96),Math.floor(z/96)));if(c)for(const B of c.L)if(!B.on&&Math.abs(x-B.x)<B.w/2+1&&Math.abs(z-B.z)<B.d/2+1)return true;const l=bGrid.get(gk(x,z));if(l)for(const k of l){const b=BK[k];if(!b.hid&&!b.sh&&b.h[1]>.5&&Math.abs(x-b.p[0])<b.h[0]+.8&&Math.abs(z-b.p[2])<b.h[2]+.8&&b.p[1]-b.h[1]<y+1.5&&b.p[1]+b.h[1]>y)return true}for(const q of PARK)if(q.on!==2&&x>q.b[0]&&x<q.b[1]&&z>q.b[4]&&z<q.b[5]&&y<9)return true;return false}
+function evOk(E,X,q){evSill(E,X,q);if(q.sb)return q.why=4,0;if(q.sr)return srOk(E,X,q);if(hAt(q.W[0]+q.h[0]*3,q.W[2]+q.h[1]*3)<-.5)return seaOk(E,X,q);q.sea=0;const p=E.p,T=p.B.T,W=q.W,h=q.h;if(q.up<.6||q.hl<.72)return q.why=2,0;let run=X.kd?1.35:3,g=hAt(W[0]+h[0]*run,W[2]+h[1]*run),H=W[1]-g;if(!X.kd)for(let k=0;k<3;k++){q.L=q.st>1?q.L:clamp(Math.round(Math.max(.2,H)/.588*2)/2,3.5,15);run=Math.sqrt(Math.max(6,q.L*q.L-H*H));g=hAt(W[0]+h[0]*run,W[2]+h[1]*run);H=W[1]-g}
  q.H=H;q.run=run;q.toe=[W[0]+h[0]*(run+.3),g,W[2]+h[1]*(run+.3)];if(g<.7)return q.why=5,0;if(X.kd?H>2.7||H<-.6:H>9.5||H<-.2)return q.why=2,0;
  if(!X.kd&&X.s>T.wing.x-.6&&X.s<T.wing.x+T.wing.rc+.5){let m=1e9;p.B.secs.forEach((s,i)=>{if(s.kind==='wing'&&s.i<2){const c=p.sec[i].c;m=Math.min(m,Math.hypot(c[0]-W[0],c[2]-W[2]))}});if(m<T.w*2+7)return q.why=3,0}
  if(!q.P)for(const u of[run*.6,run+.6,run+4,run+8])if(evBlk(W[0]+h[0]*u,W[2]+h[1]*u,g+.8))return q.why=4,0;
@@ -2935,7 +2936,7 @@ function evRun(E,dt){const p=E.p,T=p.B.T,D_=decks(T);E.t+=dt;if(p.lost==='sea')r
   // 구조대가 오고 가까운 불이 꺼지면 다친 사람도 나온다
   if(RSC.arr)E.ra=(E.ra||0)+.45;if(!E.hu&&(E.ra>5||E.t>70)){E.hu=1;let k=0;for(const a of E.L)if(a.hu&&a.st===0)a.w=E.t+1.5+(k++)*.35+rnd()*2;E.as=1}
   }evJob(E);seaRun(E,dt);
- if(E.as&&E.t>.5){E.as=0;evAssign(E)}
+ if(E.rz&&E.t>E.rz){E.rz=0;evZone(E)}if(E.as&&E.t>.5){E.as=0;evAssign(E)}
  if(E.hu&&E.ra>14&&(E.nx=(E.nx||0)-dt)<=0){E.nx=1;for(const a of E.L)if(a.i>=0&&a.st>=0&&a.st<3&&a.w<E.t&&!a.X&&(a.na=(a.na||0)+1)>8){a.st=-2;E.tr.push(a.i)}}
  if(E.pl&&E.t>9)E.pl.forEach((a,i)=>{if(a.st>=0&&a.st<3&&a.w<E.t&&!a.X&&(a.nw=(a.nw||0)+dt)>5+i*2.5){a.nw=0;pitWin(E,a,i)}});
  // 문과 미끄럼틀
@@ -2953,7 +2954,7 @@ function evRun(E,dt){const p=E.p,T=p.B.T,D_=decks(T);E.t+=dt;if(p.lost==='sea')r
   if(a.st===1)a.yaw=rTurn(a.yaw,a.zs>a.zA?Math.PI/2:-Math.PI/2,dt*7);else if(a.st===2)a.yaw=rTurn(a.yaw,a.ty,dt*7);
   else if(a.st===3){const q=a.q,ze=q.zw-q.sd*.26+0,lo=q.nt.length>1?(a.ln?.24:-.24):0;a.v+=(1.25-a.v)*jt;const d=ze-a.z,m=Math.min(Math.abs(d),a.v*dt);a.z+=Math.sign(d)*m;a.x+=(a.X.x+lo-a.x)*(1-Math.exp(-dt*5));a.ph+=m/(1.17*.68);a.yaw=rTurn(a.yaw,-q.sd*Math.PI/2,dt*8);if(Math.abs(d)<.03)if(q.sea&&!q.sl){a.v=0;seaHop(E,a)}else{a.st=4;a.u=.15;a.v=1.1;a.t=0;a.lz=q.nt.length>1?(a.ln?.52:-.52):0}}
   else if(a.st===4){const q=a.q;a.t+=dt;if(a.hp){const k=Math.min(1,a.t/a.hp.T);a.wx=lerp(a.hp.a[0],a.hp.b[0],k);a.wz=lerp(a.hp.a[2],a.hp.b[2],k);a.wy=lerp(a.hp.a[1],a.hp.b[1],k)+4*a.hp.h*k*(1-k)-(a.hp.a[1]-a.hp.b[1])*0;if(k>=1)evLand(E,a)}
-   else{const end=q.L-.38;a.v=a.u<q.L-slT?Math.min(5.4,a.v+3.3*dt):Math.max(2.0,a.v-6.5*dt);a.u+=a.v*dt;if(a.u>=end)evLand(E,a);else evOn(q,a.u,a.lz,a)}}
+   else if(q.sr)srRun(E,a,q,dt);else{const end=q.L-.38;a.v=a.u<q.L-slT?Math.min(5.4,a.v+3.3*dt):Math.max(2.0,a.v-6.5*dt);a.u+=a.v*dt;if(a.u>=end)evLand(E,a);else evOn(q,a.u,a.lz,a)}}
   else if(a.st===5){const q=a.q;if(a.rs>0){a.rs-=dt;a.v=a.rs>.18?.5:1.2;a.uu+=a.v*dt*.5}else{const far=a.uu>30?.72:1,vm=(a.hu?.95:a.vr*far);a.v+=(vm-a.v)*(1-Math.exp(-dt*2.6));a.uu+=a.v*dt}
    const s=rAt(q.P,a.uu),n=rAt(q.P,a.uu+.8),dx=n[0]-s[0],dz=n[1]-s[1],l=Math.hypot(dx,dz)||1,of=a.of*clamp((a.uu-2)/9,0,1),x=s[0]-dz/l*of,z=s[1]+dx/l*of,k=a.uu<1.5?clamp(a.uu/1.5,0,1):1,ox=a.wx,oz=a.wz;a.wx=lerp(a.lx,x,k);a.wz=lerp(a.lzz,z,k);evFace(a,ox,oz,dt);if(a.uu>q.Ln-q.m.R-2.5){a.st=6;const m=q.m;a.sp_=m.S[m.k++]||[m.x+(rnd()-.5)*20,m.z+(rnd()-.5)*20]}a.ph+=a.v*dt/(a.v>1.75?2.1:1.17)}
   else if(a.st===6){const dx=a.sp_[0]-a.wx,dz=a.sp_[1]-a.wz,d=Math.hypot(dx,dz),vm=Math.min(a.hu?.9:Math.max(1.3,a.vr*.62),d*1.4+.25);a.v+=(vm-a.v)*(1-Math.exp(-dt*3));const m=Math.min(d,a.v*dt);if(d>1e-4){a.wx+=dx/d*m;a.wz+=dz/d*m;a.wyw=rTurn(a.wyw,Math.atan2(dz,dx),dt*6)}a.ph+=m/(a.v>1.75?2.1:1.17);if(d<.06){a.st=7;a.v=0;a.t=0;const c=ctr(p);a.fy=Math.atan2(c[2]-a.wz,c[0]-a.wx)+(a.sd-.5)*1.5;a.iv=a.hu?10+(a.sd<.5?0:1):a.sd<.14?10+(a.sd<.07?0:1):Math.floor(h2(a.i,71)*8)}}
@@ -2996,16 +2997,16 @@ function evcCab(p,d,E_,vis,seen,LS){const E=p.ev,xc=p.B.xc,put=(h,x,z,row,yaw)=>
 /* 밖: 문짝, 미끄럼틀, 나온 사람 */
 const evInR=a=>{const g=a.h.g;if(a.st===1)return EVR.stp+g*2+(Math.abs(a.z-a.zA)>.72?0:1);return a.v>.14?BRW.w7+g*24+Math.floor((((a.ph%1)+1)%1)*24)%24:EVR.idle+g*8+[0,7,5,0][Math.floor(a.sd*4)&3]};
 function evcOut(){let any=0;for(const p of PL){const E=p.ev;if(!E)continue;const T=p.B.T,L=LIV[lvOf(p)],col=hexc(L.c).map(v=>v*v),t=performance.now()/1000;
-  if(p.lost!=='sea')for(const X of E.X)if(!X.kd)for(const q of X.S){if(!q.st)continue;evSill(E,X,q);const W=q.W,op=q.st>1?1:Math.min(1,q.t/1.1),e=op*op*(3-2*op),d=decks(T)[X.di],m=[X.x,d.fy,q.zw],r=qrot(q.Q,[-(1-e)*.96-m[0],-m[1],-q.sd*(1-e)*.24-m[2]]);vehAdd(exdKey(T,X.di,X.s,q.sd),add(W,r),q.Q,col);if(q.st>1&&!(q.sea&&!q.sl)){const g=q.toe[1],H=q.H=W[1]-g,an=q.an=Math.asin(clamp(H/q.L,-.2,.95)),f=EVF.find(v=>q.f<=v+1e-6)||1;vehAdd(slideKey(q.L,q.nt.length>1,f),[W[0]+q.h[0]*.12,W[1]-.06,W[2]+q.h[1]*.12],qYPR(Math.atan2(q.h[1],q.h[0]),-an,0),VC.wh);if(q.ra==null||Math.abs(q.ra-an)>.03){q.ra=an;for(const g of[0,1])setRow(q.row+g,slideP(g,an))}}}
+  if(p.lost!=='sea')for(const X of E.X)if(!X.kd)for(const q of X.S){if(!q.st)continue;evSill(E,X,q);const W=q.W,op=q.st>1?1:Math.min(1,q.t/1.1),e=op*op*(3-2*op),d=decks(T)[X.di],m=[X.x,d.fy,q.zw],r=qrot(q.Q,[-(1-e)*.96-m[0],-m[1],-q.sd*(1-e)*.24-m[2]]);vehAdd(exdKey(T,X.di,X.s,q.sd),add(W,r),q.Q,col);if(q.st>1&&!q.sr&&!(q.sea&&!q.sl)){const g=q.toe[1],H=q.H=W[1]-g,an=q.an=Math.asin(clamp(H/q.L,-.2,.95)),f=EVF.find(v=>q.f<=v+1e-6)||1;vehAdd(slideKey(q.L,q.nt.length>1,f),[W[0]+q.h[0]*.12,W[1]-.06,W[2]+q.h[1]*.12],qYPR(Math.atan2(q.h[1],q.h[0]),-an,0),VC.wh);if(q.ra==null||Math.abs(q.ra-an)>.03){q.ra=an;for(const g of[0,1])setRow(q.row+g,slideP(g,an))}}}
   if(E.R||E.L.some(a=>a.st>8))seaOut(E);
-  for(const a of E.L){if(a.st<4)continue;any=1;let row;if(a.st>7)row=a.row;else if(a.st===4)row=a.hp?EVR.hop+a.h.g*2+(a.t>a.hp.T-.08?0:1):a.u>a.q.L-slT*.8?a.q.row+a.h.g:a.q.row+a.h.g;else if(a.st===5&&a.rs>0)row=EVR.hop+a.h.g*2;else if(a.st===7)row=a.iv>9?EVR.sit+a.h.g*2+(a.iv-10):EVR.idle+a.h.g*8+a.iv;else row=evRow(a);pplOut(a.h.a,a.wx,a.wy,a.wz,row,-a.wyw,a.h.c)}}
+  for(const a of E.L){if(a.dn){any=1;pplOut(a.h.a,a.wx,a.wy,a.wz,DWN.o+a.h.g*4+a.kk,-a.wyw,a.h.c);continue}if(a.st<4)continue;any=1;let row;if(a.st>7)row=a.row;else if(a.dk>G.t)row=EVR.hop+a.h.g*2;else if(a.st===4)row=a.q.sr&&!a.hp?BRW.w7+a.h.g*24+Math.floor((((a.ph%1)+1)%1)*24)%24:a.hp?EVR.hop+a.h.g*2+(a.t>a.hp.T-.08?0:1):a.u>a.q.L-slT*.8?a.q.row+a.h.g:a.q.row+a.h.g;else if(a.st===5&&a.rs>0)row=EVR.hop+a.h.g*2;else if(a.st===7)row=a.iv>9?EVR.sit+a.h.g*2+(a.iv-10):EVR.idle+a.h.g*8+a.iv;else row=evRow(a);pplOut(a.h.a,a.wx,a.wy,a.wz,row,-a.wyw,a.h.c)}}
  if(any){const t=G.t,k=evSr++%20;if(k<16)setRow(EVR.idle+k,evIdle(k&7,k>>3,t));else setRow(EVR.sit+k-16,evSit(k&1,(k-16)>>1,t))}}
 /* 겉면과 객실 벽에서 열린 문 자리를 비운다 */
 const evMask=p=>{const m=[0,0],E=p.ev;if(E)for(const X of E.X)if(!X.kd)for(const q of X.S)if(q.st)m[X.di]|=1<<(decks(p.B.T)[X.di].doors.indexOf(X.s)+(q.sd<0?0:8));return m};
 function evU(p,u){const m=p.ev?evMask(p):null;if(!m||!(m[0]|m[1])){gl.uniform2i(u.uEv,0,0);return}const T=p.B.T,D_=decks(T);gl.uniform2i(u.uEv,m[0],m[1]);gl.uniform4f(u.uEy,D_[0].fy+.005,evTop(T,0),D_[1]?D_[1].fy+.005:0,D_[1]?evTop(T,1):0)}
 function evW(p,u,di){const m=p.ev?evMask(p)[di]:0;gl.uniform1i(u.uEw,m);if(m){const d=decks(p.B.T)[di],a=[-99,-99,-99,-99,-99,-99];d.doors.forEach((s,i)=>a[i]=s);gl.uniform1fv(u.uEs,a)}}
 /* 표에 적을 글 */
-function evTxt(p){const E=p.ev;if(!E||!E.n)return null;return E.L.reduce((n,a)=>n+(a.st>=5&&!a.cr?1:0),0)+' / '+(p.B.seats.length-p.dead)+'명'}
+function evTxt(p){const E=p.ev;if(!E||!E.n)return null;return E.L.reduce((n,a)=>n+(a.st>=5&&!a.cr?1:0),E.xt||0)+' / '+(p.B.seats.length-p.dead)+'명'}
 evPose0();stillInit();
 /* ───────── 물 위에서 탈출: 구명보트와 구명조끼 ───────── */
 /* 문마다 둥근 구명보트가 부풀고, 자리가 차면 떨어져 나가고 새 보트가 펴진다. 문턱이 높으면 미끄럼틀 끝에 보트를 댄다.
@@ -3460,7 +3461,7 @@ function bxRec(){const p=PL[0],t=G.t;if(!p||BX.end||BRD.on||RP.on)return;const h
  const i=BX.n++,d=BX.D,o=i*BXW,s=p.cs||{a:0,e:0,r:0,f:0,s:0},gy=Math.max(0,hAt(c[0],c[2]));BX.T[i]=t;BX.P.set(f.O,i*6);d.set(f.F,o);d.set(f.U,o+3);d.set(V,o+6);d[o+9]=p.thr==null?(p.s.v>1?.55:0):p.thr;d[o+10]=s.a;d[o+11]=s.e;d[o+12]=s.r;d[o+13]=s.f;d[o+14]=s.s;d[o+15]=p.gear?1:0;d[o+16]=BX.g;d[o+17]=Math.max(0,c[1]-gy-(p.gear?Math.abs(T.gear.y)+T.gear.r:T.h));d[o+18]=c[1];d[o+19]=len(V)*3.6;
  let q=0;bxEb(B).forEach((b,k)=>{if(p.bdead[b])q|=1<<k});d[o+20]=(p.apl?1:0)|(p.lost?2:0)|(p.first!=null?4:0)|(G.t-p.gndT<.25?8:0)|(p.fire?16:0)|(p.pwr===0?32:0);d[o+21]=q;d[o+22]=p.s.fuel||0;d[o+23]=p.scr||0;d[o+30]=BX.ax;PDC.s.g=BX.g;p.axg=BX.ax;
  const e=PL[1];if(e){const u=plF(e,e.B.xc-e.B.T.L*.4);BX.P.set(u.O,i*6+3);d.set(u.F,o+24);d.set(u.U,o+27)}BX.lt=t;
- if((p.first!=null||p.wetT!=null)&&BX.hit==null){BX.hit=t;BX.ev.push({t,k:'h'});TLK.q=[]}
+ if((p.first!=null&&!G.nohit||p.wetT!=null)&&BX.hit==null){BX.hit=t;BX.ev.push({t,k:'h'});TLK.q=[]}
  /* 블랙박스에는 따로 건전지가 있어서 비행기 전기가 나가도 계속 적는다 */if((BX.hit!=null||p.soft)&&bxBad(p)===2)bxEnd('hit');else if(p.ev&&p.ev.pl&&p.ev.pl.every(a=>a.st!==0))bxEnd('left');else if(p.stop!=null&&t-p.stop>45||BX.hit!=null&&t-BX.hit>150)bxEnd('off')}
 function bxEnd(why){if(BX.end||!BX.n)return;const t=BX.T[BX.n-1];BX.end={t,why};BX.ev.push({t,k:'e',why});TLK.q=[];TLK.cap=null;event(PL[0],'블랙박스 기록 끝','bxe');if(why==='hit')shut();ui()}
 /* 소리 적기 */
@@ -3629,6 +3630,62 @@ function rpOver(){if(RP.t<RP.t1||RP.play){PV.lt=0;if(G.cam==='pit'&&inPit())pitO
 $('#bxb').onclick=()=>{$('#bxb').blur();rpOpen()};$('#bxx').onclick=rpClose;$('#bxpl').onclick=()=>{$('#bxpl').blur();rpPlay()};$('#bx0').onclick=()=>{$('#bx0').blur();RP.play=1;rpSeek(RP.t0);rpUi()};$('#bxs').onchange=e=>{RP.sp=+e.target.value;e.target.blur()};$('#bxc').onchange=e=>{G.cam=e.target.value;CAM.cy=CAM.cp=0;e.target.blur()};$('#bxls').onclick=()=>{RP.ls=RP.ls?0:1;$('#bxls').classList.toggle('on',!!RP.ls);$('#bxw').classList.toggle('ls',!!RP.ls);$('#bxls').blur();RP.li=-1;rpLay()};addEventListener('resize',()=>{if(RP.on)rpLay()});
 {const c=$('#bxg'),at=e=>rpGeo().T(e.clientX-c.getBoundingClientRect().left);let dn=0,pl=0;c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);dn=1;pl=RP.play;RP.play=0;RP.hv=null;rpSeek(at(e))});c.addEventListener('pointermove',e=>{if(dn)rpSeek(at(e));else if(e.pointerType!=='touch'){RP.hv=at(e);RP.dr=1}});const up=()=>{if(!dn)return;dn=0;if(pl&&RP.t<RP.t1){RP.play=1;rpSeek(RP.t)}rpUi()};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);c.addEventListener('pointerleave',()=>{RP.hv=null;RP.dr=1})}
 addEventListener('keydown',e=>{if(!RP.on)return;e.stopImmediatePropagation();if(e.target.tagName==='SELECT'&&!/^(Escape|Space)$/.test(e.code))return;if(e.code==='Space'){e.preventDefault();rpPlay()}else if(e.code==='Escape')rpClose();else if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();rpSeek(RP.t+(e.code==='ArrowLeft'?-2:2))}},true);
+/* ───────── 폭발에 휘말린 사람, 탑승하던 중에 난 사고 ───────── */
+/* 쓰러진 사람: 바닥에 누워 눈을 감고 있다. 피나 상처는 그리지 않는다. 칸: (남·여) × 4 */
+const DWN={o:560,n:8};
+function downP(g,k){const h=g?.94:1,a=PJ[g].J[13][1],e=k&1?-1:1,b=k>1;return{...standP(g),y:.125,pe:[1.44,0,0],sp:[.05,0,.05*e],ch:[.03,0,.04*e],ne:[-.06,0,.10*e],he:[-.05,0,(b?.62:.28)*e],ha:b?[[-.20*h,.27,.05*e],[-.06,.06,-.36*h]]:[[-.10,.06,.33*h],[-.14,.06,-.35*h]],fo:k===1?[[.84*h,.09,.15,[.1,1,.5],1.15],[.52*h,a,-.17,[.3,1,-.2],.05]]:[[.85*h,.09,.13,[.1,1,.4],1.1+.1*k],[.83*h,.09,-.12,[.1,1,-.5],1.0]]}}
+for(const g of[0,1])for(let k=0;k<4;k++)setRow(DWN.o+g*4+k,downP(g,k));
+/* 목숨을 잃은 사람. 비행기 안(ins)이면 제 자리에 눈을 감고 앉은 모습으로, 밖이면 서로 겹치지 않게 누운 모습으로 */
+function evDown(E,a,ins){const p=E.p;a.v=0;a.hp=null;if(ins){a.st=-1;p.seat[a.i]=2;p.gone[a.i]=0;return}a.dn=1;a.kk=rnd()*4|0;if(a.i>=0){p.seat[a.i]=2;p.gone[a.i]=1}
+ if(a.st===4&&a.q&&a.q.toe){const k=(rnd()<.5?-1:1)*(1.6+rnd()*.5);a.wx=a.q.toe[0]-a.q.h[1]*k;a.wz=a.q.toe[2]+a.q.h[0]*k}const no=(x,z)=>E.L.some(o=>o.dn&&o!==a&&Math.abs(o.wx-x)<1.5&&Math.abs(o.wz-z)<1.5&&Math.hypot(o.wx-x,o.wz-z)<1.35);let x=a.wx,z=a.wz;for(let k=0;k<20&&no(x,z);k++){const r=.8+k*.2,u=rnd()*6.283;x=a.wx+Math.cos(u)*r;z=a.wz+Math.sin(u)*r}a.wx=x;a.wz=z;a.wy=hAt(x,z);a.wyw+=(rnd()-.5)*2.4;a.st=-3}
+/* 폭발: c 터진 곳. R1 안에서는 절반 넘게 목숨을 잃고 그 두 배 안에서는 크게 다친다. 밖에 나와 있던 사람은 놀라서 몸을 낮춘다 */
+function blast(c,R1){const R2=R1*2.1,F=(d,R)=>d>R*2.2?0:Math.exp(-.7*(d/R)**3);
+ for(const p of PL){const B=p.B,T=B.T,E=p.ev;let de=0,hu=0;if(!B.seats.length||!p.sec)continue;
+  if(len(sub(ctr(p),c))<T.L+R2*2.2)B.seats.forEach((q,i)=>{if(p.seat[i]===2||p.gone&&p.gone[i])return;const e=p.sec[q.sec],w=add(e.c,qrot(e.q,sub(q.p,B.secs[q.sec].c))),d=len(sub(w,c))/(p.tol[i]||1);if(rnd()<F(d,R1)){p.seat[i]=2;de++}else if(p.seat[i]<1&&rnd()<F(d,R2)){p.seat[i]=1;hu++}});
+  if(E){E.rz=E.t+.6;E.as=1;const at=(x,z,di)=>{sfJ(p,x,decks(T)[di].fy+.9,z,EVQ,0);return[EVQ[0]+RX,EVQ[1],EVQ[2]+RZ]};
+   for(const a of E.L){if(a.st<0)continue;if(a.st===0){if(a.i>=0&&p.seat[a.i]===2)a.st=-1;else if(a.i>=0&&p.seat[a.i]===1&&!a.hu){a.hu=1;a.w=E.hu?E.t+2+rnd()*5:a.w+1e9}continue}
+    const ins=a.st<4,w=ins?at(a.x,a.z,a.di):[a.wx,a.wy+.9,a.wz],d=len(sub(w,c))/(.85+rnd()*.3);
+    if(a.st<8&&!(ins&&a.i<0)&&rnd()<F(d,R1)){if(!a.cr)de++;evDown(E,a,ins);continue}
+    if(rnd()<F(d,R2)){if(!a.hu&&!a.cr)hu++;a.hu=1;a.vr*=.6;if(a.i>=0)p.seat[a.i]=Math.max(p.seat[a.i],1)}
+    if(a.st>=5&&a.st<8&&d<65)a.dk=G.t+.4+rnd()*.8}
+   }
+  if(de||hu){let m=0,k=0;p.seat.forEach(s=>{if(s===2)m++;else if(s===1)k++});p.dead=m;p.hurt=k;event(p,'폭발로 '+(de?'사망 '+de+'명':'')+(de&&hu?', ':'')+(hu?'부상 '+hu+'명':''),'bl'+G.sub)}}}
+/* 탈출하는 중에 기체가 또 끊어지면 나갈 곳과 길을 다시 센다 */
+function evZone(E){const p=E.p,B=p.B,n=B.fus.n-1,f0=B.fus.first,xc=B.xc,zn=E.zn,old=zn.slice(),bad=i=>{const a=p.sec[f0+i];return a.sy<.62||a.sz<.6||a.rf!=null&&a.rf<.62};let z=0,ch=0;for(let i=0;i<n;i++){if(p.bdead[i]||bad(i)||bad(i+1)){zn[i]=-1;z++}else zn[i]=z;if(zn[i]!==old[i])ch=1}if(!ch)return;
+ for(const X of E.X)if(zn[X.b]>=0)X.z=zn[X.b];
+ decks(B.T).forEach((d,di)=>{for(let i=0;i<n;i++)if(p.bdead[i])for(const e of[-1,1]){const j=i+e;if(j<0||j>=n||zn[j]<0)continue;const s=B.sx0+(e<0?i-.06:i+1.06)/B.sxk;if(s<d.s0+.4||s>d.s1-.4||E.X.some(X=>X.kd&&X.di===di&&Math.abs(X.s-s)<.3))continue;E.X.push({di,s,x:xc-s,z:zn[j],b:j,kd:1,n:0,S:[{sd:0,o:[e,0,0],zw:0,st:0,t:0,f:1,ok:0,nt:d.az.map(()=>0),t0:.6+rnd(),nq:0}]})}});
+ for(const a of E.L){if(a.st<0||a.st>2||a.i<0&&!a.cr)continue;const b=E.bay(xc-(a.st<2?a.xr:a.x)),k=[b,b-1,b+1].find(q=>q>=0&&q<n&&zn[q]>=0);if(k!=null)a.z0=zn[k];else if(a.i>=0){a.st=-2;p.gone[a.i]=0;E.tr.push(a.i)}}E.as=1}
+/* 땅에 서 있는 비행기에 불이 나거나 터지면 그때부터 사고로 치고 사람을 내보낸다 */
+function accNow(p){if(p.park||p.first!=null||p.fly&&p.thr>.12)return;const c=ctr(p);if(len(vCtr(p))>3||c[1]-Math.max(0,hAt(c[0],c[2]))>p.B.T.h*2+9)return;p.first=1;if(G.first<0){G.first=G.t;G.nohit=1}}
+
+/* ── 탑승하던 중 ── */
+/* 모일 곳은 태우는 동안 조금씩 미리 찾아 둔다(한꺼번에 찾으면 화면이 멈칫한다) */
+function brdMeet(){const B=BRD,p=PL[0];if(B.m)return;let E=B.fe;if(!E){const f=plF(p,0),q=B.D[0],h=dirW(f,nrm([-.75,0,-.66]));E=B.fe={p,n:p.B.seats.length,M:[],X:[],L:[],t:9};const Q={toe:toW(f,[q.x,B.gy,q.zb]),h:nrm([h[0],0,h[2]]).filter((v,i)=>i!==1),nt:[0],L:3};E.J=evJobNew(E,Q);p.sec.forEach((e,i)=>{if(!(i&1))E.J.C.push(e.c)})}if(E.J)evJob(E);if(!E.J){B.m=E.M[0];B.fe=null}}
+/* 태우기를 멈춘다: 안에 있던 사람은 계단과 미끄럼틀로, 밖에 있던 사람은 뛰어서 멀리 간다 */
+function brdAbort(){const B=BRD,p=PL[0],T=p.B.T,xc=p.B.xc;if(!B.on)return;const f=plF(p,0),ab=B.ab={f:{F:f.F.slice(),U:f.U.slice(),R:f.R.slice(),O:f.O.slice()},pw:Math.atan2(f.F[2],f.F[0]),bg:[]},W=(x,y,z)=>toW(ab.f,[x,y,z]);
+ for(let i=0;i<60&&!B.m;i++)brdMeet();B.on=false;B.go=0;$('#fd').classList.remove('on');p.fly=false;p.thr=0;if(!p.soft){goSoft(p);secFrames(p)}p.first=1;if(G.first<0){G.first=G.t;G.nohit=1}p.stop=G.t;
+ if(G.cam==='walk'&&WK.out){WK.out=false;setCam('follow')}
+ if(PPL.rdy<PA.length*4){ui();return}
+ p.gone=new Uint8Array(p.B.seats.length);const inn=new Map(),run=[];let xt=0;B.Q.forEach((Q,j)=>{const q=B.D[j];for(const w of Q){if(w.st===4||w.st>1)continue;if(w.u>=q.LO){inn.set(w.i,[w,q]);continue}p.gone[w.i]=1;if(w.u>=1.15)run.push([w,q]);else xt++}});
+ evStart(p);const E=p.ev;E.xt=xt;E.n+=run.length;if(B.m){B.m.E=E;E.M.push(B.m)}
+ // 통로에 서 있던 사람은 그 자리에서 돌아선다
+ for(const a of E.L){const k=inn.get(a.i);if(!k)continue;const[w,q]=k,v=w.u-q.LO;if(v<w.A){a.x=q.x;a.z=w.zi+v}else{a.x=q.x+w.dir*(v-w.A);a.z=w.zA}a.st=2;a.v=w.v;a.yaw=a.ty=w.yaw;a.w=0;p.gone[a.i]=1}
+ // 계단이 붙은 문
+ for(const q of B.D){const X=E.X.find(X=>!X.kd&&X.di===0&&Math.abs(X.s-q.s)<.1);if(!X)continue;const S=X.S[0];q.S=null;if(q.off>.1){S.sb=1;continue}q.pl=q.zw-q.zt;q.hy=Math.hypot(q.H,q.L);q.Lz=q.pl+q.hy;Object.assign(S,{sr:q,st:3,f:1,t:9,t0:0,nt:[0],q0:null});evSill(E,X,S);q.w0=S.W.slice();S.ok=srOk(E,X,S);evRoute(E,S);q.S=S;q.X=X}
+ const mk=(o,x,y,z,yw)=>{const P=W(x,y,z),m=B.m,dx=m?m.x-P[0]:P[0]-ab.f.O[0],dz=m?m.z-P[2]:P[2]-ab.f.O[2],l=Math.hypot(dx,dz)||1,a={i:-1,di:0,hu:0,sd:rnd(),vr:2.5+rnd()*1.1,sp:1,ph:rnd(),v:0,yaw:0,pre:[],X:{kd:1},...o};a.wx=P[0];a.wy=P[1];a.wz=P[2];a.wyw=ab.pw-yw;a.q={toe:P,h:[dx/l,dz/l],L:3,nt:[0]};evRoute(E,a.q);evLand(E,a);a.rs=.3+rnd()*.7;E.L.push(a);return a};
+ for(const[w,q]of run){const s=brdAt(q,w.u);if(w.u>=q.Lg&&q.S){E.L.push({i:w.i,di:0,hu:0,h:w.h,sd:rnd(),vr:w.h.kid?2.6:2.5+rnd(),sp:1,ph:w.ph,v:.3,yaw:0,pre:[],X:q.X,q:q.S,ln:0,lz:0,t:0,u:Math.max(0,q.LO-.45-w.u),st:4,wx:0,wy:0,wz:0,wyw:0});srRun(E,E.L[E.L.length-1],q.S,0)}
+  else{const g=w.u>=q.Lg?[q.x,B.gy,q.zb-.3]:s;mk({i:w.i,h:w.h,...(w.h.kid?{vr:2.6}:0)},g[0],g[1],g[2],w.yaw)}
+  if(w.bag&&w.u<q.Lg){const k=(rnd()<.5?-1:1)*(.7+rnd()*.6);ab.bg.push([w.bag===1?'case_':w.bag===2?'pack':'tote',W(s[0]-s[4]*k,B.gy+(w.bag===1?0:w.bag===2?.18:.02),s[2]+s[3]*k),yawQ(ab.pw-w.yaw+(rnd()-.5)),w.bc])}}
+ for(const a of B.R)mk({cr:1,h:{a:a.a,g:a.g,c:a.c}},a.x,B.gy,a.z,a.yaw);ui()}
+/* 계단: 문과 아직 붙어 있고 불이 가깝지 않으면 쓴다 */
+function srOk(E,X,q){const s=q.sr,f=BRD.ab&&BRD.ab.f;if(!f)return 0;const b=toW(f,[s.x,BRD.gy,s.zb-.25]),h=dirW(f,[0,0,-1]),l=Math.hypot(h[0],h[2])||1,W=q.W,run=s.L+s.pl;q.toe=[b[0],hAt(b[0],b[2]),b[2]];q.h=[h[0]/l,h[2]/l];q.H=s.H;q.L=s.Lz;q.run=run;if(Math.hypot(W[0]-s.w0[0],W[2]-s.w0[2])>.8||Math.abs(W[1]-s.w0[1])>.75)return q.why=4,0;
+ const lx=q.h[0]*(run+6),lz=q.h[1]*(run+6),l2=lx*lx+lz*lz;for(const o of AP)if(o.fire)for(let i=0;i<o.sec.length;i++){const e=o.sec[i];if(!rLit(o,e))continue;const dx=e.c[0]-W[0],dz=e.c[2]-W[2],t=clamp((dx*lx+dz*lz)/l2,0,1);if(Math.hypot(dx-lx*t,dz-lz*t)<(o.B.secs[i].kind==='fus'?2.7:4.6))return q.why=1,0}return q.why=0,1}
+function srRun(E,a,q,dt){const s=q.sr,f=BRD.ab.f,vm=(a.hu?.7:1.5)*(.9+a.sd*.2);a.v+=(vm-a.v)*(1-Math.exp(-dt*4));a.u+=a.v*dt;a.ph+=a.v*dt/(1.17*.6);const u=a.u,k=clamp((u-s.pl)/s.hy,0,1),P=toW(f,[s.x+(a.sd-.5)*.3,BRD.gy+s.H*(1-k),u<s.pl?s.zw-u:s.zt-s.L*k]);a.wx=P[0];a.wy=P[1];a.wz=P[2];a.wyw=Math.atan2(q.h[1],q.h[0]);if(u>=s.Lz)evLand(E,a)}
+/* 둘레에 세워 둔 차와 계단에 걸리는지 */
+function abHit(x,z){const f=BRD.ab.f,l=dirL(f,[x-f.O[0],0,z-f.O[2]]);for(const o of BRD.obs)if(Math.abs(l[0]-o[0])<o[2]+.6&&Math.abs(l[2]-o[1])<o[3]+.6)return true;for(const q of BRD.D)if(Math.abs(l[0]-q.x)<1.3&&l[2]>q.zb-q.off-.4&&l[2]<q.zw)return true;return false}
+/* 사고가 난 뒤에도 계단, 차, 두고 간 가방은 그 자리에 남는다 */
+function abDraw(){const B=BRD,ab=B.ab,f=ab.f,L=LIV[lvOf(PL[0])],A=hexc(L.a).map(v=>v*v),W=(x,y,z)=>toW(f,[x,y,z]),Q=a=>yawQ(ab.pw+a);for(const q of B.D)if(q.off<30)vehAdd(q.k,W(q.x,B.gy,q.zp-q.off),Q(Math.PI/2),A,null,-q.off/.4,0,q.x);
+ for(const[k,x,z,a]of B.V)vehAdd(k,W(x,B.gy,z),Q(a*D),k==='push'?[.62,.40,.02]:k==='tug'?[.70,.42,.02]:k==='belt'?[.68,.68,.66]:A,[.30,.32,.34],0,k==='push'?1:0,x);for(const[x,z]of B.cone)vehAdd('cone',W(x,B.gy,z),Q(0));vehAdd('gate',W(B.gate[0]-.03,B.gy,B.gate[1]),Q(Math.PI));for(const b of ab.bg)vehAdd(b[0],b[1],b[2],b[3])}
 landInit();vtInit();puffInit();pplInit();seatInit();poseInit();brdPose0();vehInit();PPS=prog(PSH[0],'void main(){}');PPL.ob=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,PPL.ob);gl.bufferData(gl.ARRAY_BUFFER,32*2048,gl.DYNAMIC_DRAW);warmUp();window.__wu=0;
 let sv=null;try{sv=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(sv&&sv.y&&typeof sv.y==='object')S.my=sv.y;if(sv&&sv.p&&sv.p.length&&sv.p.every(p=>TYPES[p.type]&&isFinite(p.y+p.x+p.z+p.v))){S.planes=sv.p;for(const s of S.planes)s.turn=0;setCtl(sv.c?1:0);S.objs=(sv.o||[]).filter(o=>OBJ[o.k]);S.scn=sv.s||0;S.pl=PLC.some(p=>p.id===sv.pl)||sv.pl==='free'?sv.pl:'gmp';if(sv.l&&sv.l.length===2&&sv.l.every(v=>LIV[v]))S.lv=sv.l;S.fx=+sv.fx||0;S.fz=+sv.fz||0;S.meet=sv.m&&sv.m.t>0&&sv.m.a>=20&&sv.p.length>1?sv.m:null;reset();frameCam();CAM.t=PL[0].pose.P.slice();camera(.1);cityUp(120);ui()}else{setCtl(1);loadScn(0)}
