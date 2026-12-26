@@ -3827,39 +3827,57 @@ $$('#hv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.v;b.blur();S.hv[i]
 /* 녹음한 소리가 아니라 목청과 입 모양을 셈해서 만든 것이다. 여러 사람이 조금씩 다른 때에, 다른 높이로, 다른 자리에서 짧게 소리친다.
    따로 도는 일꾼(Worker)이 켤 때 한 번만 만들어 두므로 게임은 멈칫하지 않는다. 떨어지거나 부딪힐 때 놀란 소리만 있고, 멈춘 뒤에는 나지 않는다 */
 function yelGen(post){
- const SR=32000;let sd=11;const R=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},rr=(a,b)=>a+(b-a)*R(),mix=(a,b,k)=>a+(b-a)*k,cl=(x,a,b)=>x<a?a:x>b?b:x,ss=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)};
- // 입 모양마다 울리는 높이(여자 기준, Hz)
- const VW={a:[1000,1560,3000,4150],o:[720,1180,2850,3900],i:[430,2450,3150,4300],u:[400,980,2700,3700],m:[440,1450,2750,3800]},BW=[170,200,280,400],AM=[1,.95,1.3,.8];
- /* 한 사람의 한 번. o: {w 사람(0 여자 1 남자 2 아이), f 가장 높은 소리(Hz), T 길이, on 첫 입 모양, tm 입 벌리는 시간, up 높아지는 데 걸리는 시간, f0 f1 처음과 끝 높이, cut 뚝 끊기는지, r 거친 정도} */
- function voice(o){const n=Math.ceil((o.T+.12)*SR),y=new Float32Array(n),sc=o.w===1?.86:o.w===2?1.17:1,A0=VW[o.on],A1=VW[o.v||'a'],N=Math.min(40,Math.floor(11500/(o.f*1.3))),a=new Float32Array(N+1),b=new Float32Array(N+1),tr=rr(5,8.5),tp=R()*6.28,td=R()<.35?rr(.03,.07):rr(.012,.03),mu=o.T*rr(.35,.7),bt=R()<.38?o.T*rr(.3,.75):99,bk=R()<.6?rr(1.12,1.38):rr(.7,.86);
-  let ph=0,sh=1,alt=0,j1=0,j2=0,am=1,ra=0,z1=0,z2=0,F=[0,0,0,0],f=o.f,env=0,e1=0,nz=0;const fn=2*Math.PI*rr(2700,3500)*sc/SR,q=.55,al=Math.sin(fn)/(2*q),nb=al/(1+al),n1=-2*Math.cos(fn)/(1+al),n2=(1-al)/(1+al);
-  for(let s=0;s<n;s+=64){const t=s/SR,k=t/o.T;
-   // 소리 높이: 확 올라갔다가 조금씩 내려온다. 떨림과 흔들림이 섞인다
-   j1+=(R()-.5)*.022-j1*.08;j2+=(R()-.5)*.05-j2*.35;let c=k<o.up/o.T?mix(o.f0,1,Math.pow(ss(0,o.up,t),.8)):mix(1,o.f1,Math.pow(cl((t-o.up)/Math.max(.05,o.T-o.up),0,1),1.7));
-   /* 목소리가 뒤집히는 순간 */c*=mix(1,bk,ss(bt,bt+.03,t)*(1-.6*ss(bt+.1,bt+.45,t)));f=o.f*c*(1+td*Math.sin(tr*6.283*t+tp)+j1+j2*.35);
-   const m=ss(0,o.tm,t);for(let i=0;i<4;i++)F[i]=mix(A0[i],A1[i],m)*sc;
-   // 한 번에 끊기거나 숨이 다하며 잦아든다
-   const g=ss(0,o.at,t)*(o.cut?1-ss(o.T-.03,o.T,t):1-ss(o.T-Math.min(.32,o.T*.4),o.T,t))*(1-.22*ss(.3,1,k));
-   ra+=((t>mu?1:.5)*o.r*(R()<.5?1.2:.6)-ra)*.12;
-   for(let h=1;h<=N;h++){const x=h*f;let G=.03;for(let i=0;i<4;i++){const d=(x*x-F[i]*F[i])/(x*BW[i]*sc);G+=AM[i]/Math.sqrt(d*d+1)}b[h]=G*Math.pow(h,-.58)*(x>6200?6200*6200/(x*x):1)}
-   e1=g;const e=Math.min(64,n-s);for(let q_=0;q_<e;q_++){const u=q_/64;ph+=f/SR;if(ph>=1){ph-=1;alt^=1;sh=(1+(R()-.5)*.24)*(alt?1-ra:1)}am+=(sh-am)*.35;
-     const w=6.2831853*ph,s1=Math.sin(w),c2=2*Math.cos(w);let x0=0,x1=s1,v=(a[1]+(b[1]-a[1])*u)*x1;for(let h=2;h<=N;h++){const x2=c2*x1-x0;x0=x1;x1=x2;v+=(a[h]+(b[h]-a[h])*u)*x2}
-     const r=R()*2-1,bp=nb*r-n1*z1-n2*z2;y[s+q_]=(v*am+(bp-z2)*o.br*(.7+.3*s1))*(env+(e1-env)*u);z2=z1;z1=bp}
-   env=e1;a.set(b)}
-  let p=0;for(let i=0;i<n;i++)p+=y[i]*y[i];p=Math.sqrt(p/(o.T*SR));for(let i=0;i<n;i++)y[i]/=p||1;return y}
- const F_=w=>w===1?rr(360,590):w===2?rr(1000,1500):rr(760,1240);
- /* 종류마다 소리치는 버릇: j 짧게 놀람, d 뚝 떨어질 때 길게, l 부딪히기 직전 */
- function one(kd,w){const f=F_(w),cu=R();if(kd==='j')return{w,f:f*(w===1?.86:.97),T:rr(.2,.58),on:cu<.4?'i':cu<.7?'m':'a',v:R()<.25?'o':'a',tm:rr(.05,.1),up:rr(.05,.11),f0:rr(.6,.8),f1:rr(.7,.92),at:rr(.012,.03),cut:R()<.55,r:rr(.08,.34),br:rr(.3,.7)};
-  if(kd==='d')return{w,f,T:rr(.8,1.9),on:cu<.35?'u':cu<.7?'m':'i',v:R()<.2?'o':'a',tm:rr(.09,.24),up:rr(.12,.42),f0:rr(.52,.74),f1:rr(.6,.88),at:rr(.02,.06),cut:R()<.3,r:rr(.06,.36),br:rr(.25,.6)};
-  return{w,f:f*1.05,T:rr(.9,2.1),on:cu<.45?'i':cu<.75?'m':'a',v:R()<.15?'o':'a',tm:rr(.06,.13),up:rr(.07,.2),f0:rr(.58,.78),f1:rr(.7,.95),at:rr(.012,.035),cut:R()<.4,r:rr(.12,.46),br:rr(.3,.7)}}
- /* 여럿을 섞는다: 가까운 사람은 또렷하게, 먼 사람은 작고 뭉툭하게. 객실 벽에 되울리는 소리를 조금 더한다 */
- function crowd(kd,m,len,sp){const n=Math.ceil(len*SR),L=new Float32Array(n),Q=new Float32Array(n);
-  for(let i=0;i<m;i++){const u=R(),w=u<.5?0:u<.84?1:2,ds=i<3?rr(1.2,2.8):rr(3,15),pn=rr(-.9,.9),g=(w===1?.95:w===2?.8:1)/(1+ds*.24),lp=1-Math.exp(-6.2832*Math.min(11000,15000/(1+ds*.30))/SR);let t=sp*(i<3?rr(.0,.5):Math.pow(R(),1.35)*1.3)+rr(.02,.09);const rp=kd==='l'?(R()<.55?2:1):1;
-   for(let k=0;k<rp;k++){const o=one(kd,w);if(k)o.f*=rr(.94,1.08);if(t+o.T>len-.12)o.T=len-.12-t;if(o.T<.16)break;const y=voice(o),s0=Math.round((t+ds/343)*SR),gl=g*Math.cos((pn+1)*.785),gr=g*Math.sin((pn+1)*.785);let z=0;for(let j=0;j<y.length&&s0+j<n;j++){z+=(y[j]-z)*lp;L[s0+j]+=z*gl;Q[s0+j]+=z*gr}t+=o.T+rr(.14,.4)}}
-  // 되울림
-  for(const[X,dl]of[[L,[.0191,.0237,.0273,.0311]],[Q,[.0203,.0229,.0289,.0327]]]){const d=new Float32Array(n);for(const q of dl){const N=Math.round(q*SR),g=Math.pow(10,-3*q/.34),B=new Float32Array(N);let p=0,z=0;for(let i=0;i<n;i++){const v=B[p];z+=(v-z)*.55;B[p]=X[i]+z*g;p=p+1===N?0:p+1;d[i]+=v*.25}}for(const q of[.0051,.0017]){const N=Math.round(q*SR),B=new Float32Array(N);let p=0;for(let i=0;i<n;i++){const v=B[p],x=d[i]+v*.55;B[p]=x;d[i]=v-x*.55;p=p+1===N?0:p+1}}for(let i=0;i<n;i++)X[i]+=d[i]*.42}
-  let pk=0,e=0;for(let i=0;i<n;i++){e+=L[i]*L[i]+Q[i]*Q[i]}e=Math.sqrt(e/n/2)||1;const g=.26/e,fo=.12*SR;for(let i=0;i<n;i++){const w=Math.min(1,(n-i)/fo);L[i]=Math.tanh(L[i]*g)*w;Q[i]=Math.tanh(Q[i]*g)*w}return[L,Q]}
- for(const[k,kd,m,len,sp]of[['j','j',13,1.25,.3],['d','d',18,2.7,.75],['l','l',20,3.3,.5],['j','j',13,1.25,.26],['d','d',18,2.7,.65],['l','l',20,3.3,.42],['s','d',2,1.9,.5]]){const q=crowd(kd,m,len,sp);post(k,q[0],q[1],SR)}
+ /* 사람 목소리를 흉내 낸 짧은 외침. 목청이 한 번 떨 때마다 길이와 세기를 조금씩 다르게 하고(그래야 기계나 귀신처럼 안 들린다),
+    입 모양(포먼트)을 "으악", "어어", "엄마", "꺅"처럼 빠르게 바꾼다. 길게 끄는 소리, 일정한 떨림, 울림은 넣지 않는다 */
+ const SR=32000,OS=2,FS=SR*OS;let sd=23;const R=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},rr=(a,b)=>a+(b-a)*R(),mix=(a,b,k)=>a+(b-a)*k,cl=(x,a,b)=>x<a?a:x>b?b:x,ss=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},pick=a=>a[Math.floor(R()*a.length)],G=()=>(R()+R()+R()-1.5)*1.155;
+ // 입 모양: 울리는 높이 다섯(남자 기준, Hz). N은 입을 다문 소리(ㅁ)
+ const V={a:[840,1290,2620,3480,4400],A:[930,1380,2750,3550,4500],e:[640,1080,2500,3400,4300],u:[380,1380,2350,3350,4300],i:[320,2150,2850,3600,4500],N:[260,1050,2150,3200,4200],h:[700,1300,2600,3500,4400]},BW=[115,135,190,270,340];
+ /* 한 사람이 외치는 말: [입 모양, 길이(초), 세기, 목청 높이 배수] 를 차례로 잇는다. k 첫소리(ㄲ), q 끝을 뚝 끊기 */
+ const W={
+  ak:()=>({s:[['A',rr(.16,.3),1,1]],q:1}),
+  euak:()=>({s:[['u',rr(.05,.08),.8,.86],['A',rr(.17,.36),1,1]],q:1}),
+  kkya:()=>({k:1,s:[['i',.035,.8,.94],['A',rr(.2,.42),1,1]],q:R()<.7}),
+  eo:()=>({s:[['e',rr(.13,.24),.9,.95]],q:R()<.4}),
+  eoeo:()=>({s:[['e',rr(.1,.16),.85,.9],['-',rr(.03,.06),0,1],['e',rr(.12,.2),1,1],['-',rr(.03,.06),0,1],['a',rr(.14,.26),1,1.04]],q:0}),
+  ah:()=>({s:[['a',rr(.05,.08),.8,.9],['A',rr(.3,.6),1,1]],q:0}),
+  euaa:()=>({s:[['u',rr(.06,.1),.75,.84],['A',rr(.4,.75),1,1]],q:R()<.4}),
+  mama:()=>({s:[['e',rr(.08,.11),.9,.95],['N',.075,.34,.97],['A',rr(.18,.3),1,1.05]],q:R()<.5}),
+  mamaya:()=>({s:[['e',.09,.9,.96],['N',.07,.34,.98],['a',rr(.1,.15),1,1.06],['i',.035,.8,1.02],['a',rr(.15,.28),.95,.95]],q:0}),
+  ya:()=>({s:[['i',.04,.75,.94],['a',rr(.15,.3),1,1]],q:R()<.5}),
+  huk:()=>({b:1,s:[['h',rr(.14,.26),.55,1]],q:0})};
+ const biq=(f,bw)=>{const r=Math.exp(-Math.PI*bw/FS),c=2*r*Math.cos(2*Math.PI*f/FS);return[1-c+r*r,c,-r*r]};
+ /* w 사람(0 여자 1 남자 2 아이), f 목청 높이(Hz) */
+ function voice(wd,w,f,o){const sp=W[wd](),sc=w===1?1:w===2?1.27:1.16,L=sp.s,pre=sp.k?.035:0;let T=pre;const E=[];for(const a of L){E.push([T,a]);T+=a[1]}const tail=sp.q?.012:.07,n=Math.ceil((T+tail+.02)*FS),y=new Float32Array(n);
+  let y1=[0,0,0,0,0],y2=[0,0,0,0,0],q1=[0,0,0],q2=[0,0,0],C=[],F=V[L[0][0]==='-'?'a':L[0][0]].slice(),ph=1,Tc=0,per=1,amp=1,oq=.5,alt=0,tr=0,dr=0,dr2=0,ch=0,g0=0,hp=0,env=0,lp=0;const ro=o.r,brk=R()<.3?rr(.35,.8)*T:9,bkr=R()<.5?rr(1.1,1.28):rr(.74,.9),f0a=rr(.86,.95),fall=rr(.68,.88);
+  for(let i=0;i<n;i++){const t=i/FS;
+   if(i%64===0){let k=0;while(k<E.length-1&&t>=E[k+1][0])k++;const a=E[k][1],tk=t-E[k][0],nx=a[0]==='-'?F:V[a[0]];
+    // 입 모양은 30~45밀리초 만에 옮겨 간다
+    const m=1-Math.exp(-64/FS/(a[0]==='N'?.010:.016));for(let j=0;j<5;j++)F[j]+=((nx[j]*sc)-F[j])*(i?m:1);C=F.map((q,j)=>biq(Math.min(q,FS*.45),BW[j]*(w===1?1:1.18)*(a[0]==='N'?1.6:1)));
+    env=t<pre?0:a[2]*ss(0,.012,t-pre)*(sp.q?1-ss(T-.012,T,t):1-ss(T-.05,T+tail,t));if(a[0]==='-')env=0;
+    dr+=G()*.010-dr*.05;dr2+=G()*.05-dr2*.4;const g=cl((t-pre)/(T-pre),0,1);
+    tr=f*a[3]*mix(f0a,1,ss(0,.055,t-pre))*mix(1,fall,Math.pow(g,1.6))*(1+dr+dr2*.3)*(t>brk?mix(1,bkr,ss(brk,brk+.02,t)):1)*(sp.q?1:1-.25*ss(T-.07,T+tail,t));ch=ro*(.45+.55*ss(.15,.55,g))}
+   // 목청이 한 번 떨 때마다 길이와 세기가 달라진다
+   ph+=1/FS/per;if(ph>=1){ph-=1;alt^=1;per=1/(tr*(1+G()*(.012+.05*ch)));amp=(1+G()*(.10+.28*ch))*(alt?1-.55*ch:1);oq=cl(o.oq+G()*.04,.32,.75);if(amp<.1)amp=.1}
+   let g=0;if(ph<oq){const u=ph/oq;g=u*(2-3*u)*amp}const gd=g-g0;g0=g;const nz=R()*2-1,op=ph<oq?1:.35;hp+=(nz-hp)*.30;
+   let x=sp.b?(nz-hp)*.55:g*.55+gd*o.pr+(nz-hp)*o.br*op;lp+=(x-lp)*.82;x=lp*env;
+   if(sp.k&&t<pre)x+=(nz-hp)*.9*ss(0,.002,t)*(1-ss(.006,.030,t));
+   const x0=x;for(let j=0;j<5;j++){const c=C[j],v=c[0]*x+c[1]*y1[j]+c[2]*y2[j];y2[j]=y1[j];y1[j]=v;x=v}
+   // 크게 외칠 때는 3 kHz 둘레가 쨍하게 울린다
+   for(let j=2;j<5;j++){const c=C[j],k=j-2,v=c[0]*x0+c[1]*q1[k]+c[2]*q2[k];q2[k]=q1[k];q1[k]=v;x+=v*o.hf*(k===1?-1:k?.55:1)}
+   y[i]=x}
+  // 입 밖으로 나오면서 낮은 소리는 약해지고(미분), 큰 소리는 살짝 눌린다
+  const m=n>>1,z=new Float32Array(m);let p=0,e=0;for(let i=0;i<m;i++){const a=y[2*i]*.5+(y[2*i-1]||0)*.25+(y[2*i+1]||0)*.25;z[i]=a-p*.86;p=a;e+=z[i]*z[i]}e=Math.sqrt(e/(T*SR))||1;for(let i=0;i<m;i++)z[i]=Math.tanh(z[i]/e*.55);return z}
+ // 사람마다 목청 높이: 놀라 외치는 높이. 노래처럼 높게 가지 않는다
+ const F0=w=>w===1?rr(215,400):w===2?rr(560,820):rr(400,690);
+ const SAY={j:['ak','ak','euak','kkya','eo','huk','huk','mama','ya','euak'],d:['euaa','eoeo','ah','euak','mamaya','mama','kkya','eoeo','huk','ya','ah'],l:['euaa','ah','mamaya','eoeo','euak','kkya','mama','ak','huk','ah']};
+ function crowd(kd,m,len,sp,rep){const n=Math.ceil(len*SR),L=new Float32Array(n),Q=new Float32Array(n);
+  for(let i=0;i<m;i++){const u=R(),w=u<.46?0:u<.86?1:2,ds=i<4?rr(.9,2.4):rr(2.8,13),pn=rr(-.95,.95),g=(w===1?1.05:w===2?.75:1)/(1+ds*.27),lp=1-Math.exp(-6.2832*Math.min(12000,16000/(1+ds*.34))/SR),f=F0(w),o={r:rr(.05,.62),oq:rr(.38,.6),br:rr(.06,.24),pr:rr(5,11),hf:rr(.11,.27)};let t=sp*(i<4?rr(0,.6):Math.pow(R(),1.2)*1.5)+rr(.015,.08);const nr=Math.ceil(rep*rr(.4,1));
+   for(let k=0;k<nr;k++){const y=voice(pick(SAY[kd]),w,f*rr(.92,1.1),o),T=y.length/SR;if(t+T>len-.06)break;const s0=Math.round((t+ds/343)*SR),al=(pn+1)*.785,gl=g*Math.cos(al),gr=g*Math.sin(al);let z=0;
+     // 객실 천장과 의자에서 한 번씩만 짧게 되돌아온다
+     const r1=Math.round(rr(.004,.007)*SR),r2=Math.round(rr(.009,.014)*SR),b=g*.16;for(let j=0;j<y.length;j++){z+=(y[j]-z)*lp;const q=s0+j;if(q<n){L[q]+=z*gl;Q[q]+=z*gr}if(q+r1<n)Q[q+r1]+=z*b;if(q+r2<n)L[q+r2]+=z*b}
+     t+=T+rr(.07,.42)}}
+  let e=0,c=0;for(let i=0;i<n;i+=1){const v=L[i]*L[i]+Q[i]*Q[i];if(v>1e-6){e+=v;c++}}e=Math.sqrt(e/(c||1)/2)||1;const g=.24/e,fo=.05*SR;for(let i=0;i<n;i++){const w=Math.min(1,(n-i)/fo);L[i]=Math.tanh(L[i]*g)*w;Q[i]=Math.tanh(Q[i]*g)*w}return[L,Q]}
+ for(const[k,kd,m,len,sp,rep]of[['j','j',12,.95,.2,1],['d','d',16,2.1,.5,2.4],['l','l',19,2.7,.4,3.6],['j','j',12,.95,.18,1],['d','d',16,2.1,.42,2.4],['l','l',19,2.7,.34,3.6],['s','d',3,1.5,.4,2]]){const q=crowd(kd,m,len,sp,rep);post(k,q[0],q[1],SR)}
  post(null)}
 const YEL={b:{},w:null,on:0,cur:[],n:{}};
 /* 켜고 처음 누를 때 일꾼을 부른다 */
@@ -3867,7 +3885,7 @@ function yelInit(){if(YEL.on||!AU.c)return;YEL.on=1;const c=AU.c;AU.y=c.createGa
  try{const w=YEL.w=new Worker(URL.createObjectURL(new Blob(['('+yelGen+')((k,a,b,r)=>k?postMessage([k,a,b,r],[a.buffer,b.buffer]):postMessage(null))'],{type:'text/javascript'})));w.onmessage=e=>{const m=e.data;if(!m){w.terminate();YEL.w=null;return}const B=c.createBuffer(2,m[1].length,m[3]);B.copyToChannel(m[1],0);B.copyToChannel(m[2],1);(YEL.b[m[0]]=YEL.b[m[0]]||[]).push(B)};w.onerror=()=>{YEL.w=null}}catch(e){}}
 /* 비명은 기내(객실 자리와 복도)와 블랙박스 다시 듣기에서만 들린다(아이가 정함). 조종석과 바깥 화면에서는 나지 않는다 */
 const yelIn=()=>RP.on||G.cam==='cabin'||G.cam==='walk'&&!WK.out;
-function yelMix(){if(!AU.y)return;const t=AU.c.currentTime,ok=AU.on&&yelIn()&&(RP.on?RP.play:G.state==='run'&&!G.pause)&&(!S.hv||S.hv[1]);AU.y.gain.setTargetAtTime(ok?RP.on?.62:.95:0,t,ok?.04:.02);AU.yf.frequency.setTargetAtTime(RP.on?2600:15000,t,.05)}
+function yelMix(){if(!AU.y)return;const t=AU.c.currentTime,ok=AU.on&&yelIn()&&(RP.on?RP.play:G.state==='run'&&!G.pause)&&(!S.hv||S.hv[1]);AU.y.gain.setTargetAtTime(ok?RP.on?.6:.82:0,t,ok?.04:.02);AU.yf.frequency.setTargetAtTime(RP.on?2600:15000,t,.05)}
 /* k 종류, v 크기, r 블랙박스에서 다시 듣는 중 */
 function yell(k,v,r){YEL.n[k]=(YEL.n[k]||0)+1;if(!r&&bxOk()&&PL.length)BX.ev.push({t:G.t,k:'y',n:k,v});if(window.__yl)window.__yl.push([+G.t.toFixed(2),k,+v.toFixed(2)]);if(!AU.c||!AU.on||S.hv&&!S.hv[1])return;const B=YEL.b[k];if(!B||!B.length)return;const c=AU.c,s=c.createBufferSource(),g=c.createGain();s.buffer=B[YEL.n[k]%B.length];s.playbackRate.value=.95+.1*Math.random();g.gain.value=v;s.connect(g);g.connect(AU.y);s.start();const o={s,g,k};YEL.cur.push(o);s.onended=()=>{const i=YEL.cur.indexOf(o);if(i>=0)YEL.cur.splice(i,1)}}
 /* 지금 나던 소리를 잦아들게 한다 */
